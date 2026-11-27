@@ -1,0 +1,515 @@
+# The texts in fr (docs/i18n.md). Written by the i18n command: a translation left empty is the English.
+language fr
+
+en Open a picture…
+fr Ouvrir une image…
+
+en Pictures
+fr Images
+
+en Open a folder…
+fr Ouvrir un dossier…
+
+en Next picture
+fr Image suivante
+
+en Go
+fr Aller
+
+en Previous picture
+fr Image précédente
+
+en First picture
+fr Première image
+
+en Last picture
+fr Dernière image
+
+en Go to a picture by its name…
+fr Aller à une image par son nom…
+
+en Zoom in
+fr Agrandir
+
+en View
+fr Affichage
+
+en Zoom out
+fr Réduire
+
+en Fit the window
+fr Ajuster à la fenêtre
+
+en Actual pixels (1:1)
+fr Pixels réels (1:1)
+
+en Fill the window
+fr Remplir la fenêtre
+
+en Turn right
+fr Tourner à droite
+
+en Picture
+fr Image
+
+en Turn left
+fr Tourner à gauche
+
+en Show the folder as a grid
+fr Afficher le dossier en grille
+
+en Show the details
+fr Afficher les détails
+
+en Show the thumbnails
+fr Afficher les vignettes
+
+en Slideshow
+fr Diaporama
+
+en Play animations
+fr Lire les animations
+
+en Move to the trash
+fr Mettre à la corbeille
+
+en Undo
+fr Annuler
+
+en Copy the picture
+fr Copier l'image
+
+en Copy the path
+fr Copier le chemin
+
+en Open with another application…
+fr Ouvrir avec une autre application…
+
+en Show in folder
+fr Afficher dans le dossier
+
+en Draw on a copy…
+fr Dessiner sur une copie…
+
+en Order by name
+fr Trier par nom
+
+en Order
+fr Ordre
+
+en Order by date
+fr Trier par date
+
+en Order by size
+fr Trier par taille
+
+en Reverse the order
+fr Inverser l'ordre
+
+en Settings
+fr Paramètres
+
+en Galerie
+fr Galerie
+
+en Keyboard shortcuts
+fr Raccourcis clavier
+
+en New window
+fr Nouvelle fenêtre
+
+en Window
+fr Fenêtre
+
+en Minimize window
+fr Réduire la fenêtre
+
+en Maximize window
+fr Agrandir la fenêtre
+
+en Full screen
+fr Plein écran
+
+en Check for updates
+fr Rechercher des mises à jour
+
+en Install the update
+fr Installer la mise à jour
+
+en Restart to update
+fr Redémarrer pour mettre à jour
+
+en About Galerie
+fr À propos de Galerie
+
+en Open the website
+fr Ouvrir le site
+
+en Report a problem
+fr Signaler un problème
+
+en Release notes
+fr Notes de version
+
+en Open settings folder
+fr Ouvrir le dossier des paramètres
+
+en Copy the version
+fr Copier la version
+
+en Next theme
+fr Thème suivant
+
+en Appearance
+fr Apparence
+
+en Previous theme
+fr Thème précédent
+
+en Compact rows
+fr Lignes compactes
+
+en Animations
+fr Animations
+
+en Larger text
+fr Texte plus grand
+
+en Smaller text
+fr Texte plus petit
+
+en Default text size
+fr Taille de texte par défaut
+
+en Restart Galerie
+fr Redémarrer Galerie
+
+en Quit Galerie
+fr Quitter Galerie
+
+en Open a picture
+fr Ouvrir une image
+
+en Open a folder
+fr Ouvrir un dossier
+
+en Galerie's keys
+fr Les touches de Galerie
+
+en The preferences cannot be written
+fr Les préférences ne peuvent pas être écrites
+
+en Draw on a copy
+fr Dessiner sur une copie
+
+en %s cannot go to the trash
+fr %s ne peut pas aller à la corbeille
+
+en %s is in the trash
+fr %s est dans la corbeille
+
+en Ctrl+Z puts it back
+fr Ctrl+Z la remet en place
+
+en %s cannot be put back: a file has its name
+fr %s ne peut pas être remise : un fichier porte son nom
+
+en %s is back
+fr %s est revenue
+
+en %s cannot be written: it is turned in the view only
+fr %s ne peut pas être écrite : elle est tournée à l'affichage seulement
+
+en %s cannot be copied
+fr %s ne peut pas être copiée
+
+en The picture is copied
+fr L'image est copiée
+
+en %s cannot be written
+fr %s ne peut pas être écrit
+
+en Saved as %s
+fr Enregistrée sous %s
+
+en %s cannot be read
+fr %s ne peut pas être lu
+
+en No pictures in this folder
+fr Aucune image dans ce dossier
+
+en Details
+fr Détails
+
+en File
+fr Fichier
+
+en Name
+fr Nom
+
+en Folder
+fr Dossier
+
+en Size
+fr Taille
+
+en Changed
+fr Modifiée
+
+en Kind
+fr Type
+
+en Pixels
+fr Pixels
+
+en Shown at
+fr Affichée en
+
+en Animation
+fr Animation
+
+en %d frames, %.1f s
+fr %d images, %.1f s
+
+en Transparency
+fr Transparence
+
+en yes
+fr oui
+
+en Histogram
+fr Histogramme
+
+en %s (%d mm in 35 mm)
+fr %s (%d mm en 24 × 36)
+
+en Camera
+fr Appareil
+
+en Lens
+fr Objectif
+
+en Exposure
+fr Exposition
+
+en Flash
+fr Flash
+
+en fired
+fr déclenché
+
+en did not fire
+fr non déclenché
+
+en Taken
+fr Prise le
+
+en Software
+fr Logiciel
+
+en Author
+fr Auteur
+
+en Copyright
+fr Droits
+
+en Description
+fr Description
+
+en Place
+fr Lieu
+
+en Altitude
+fr Altitude
+
+en Under the pointer
+fr Sous le pointeur
+
+en Point at the picture
+fr Pointez l'image
+
+en Colour
+fr Couleur
+
+en Opacity
+fr Opacité
+
+en At
+fr Position
+
+en Galerie in the terminal (on the PATH)
+fr Galerie dans le terminal (dans le PATH)
+
+en Open pictures with Galerie (in Open with)
+fr Ouvrir les images avec Galerie (dans Ouvrir avec)
+
+en Galerie opens pictures by default
+fr Galerie ouvre les images par défaut
+
+en No browser opens %s
+fr Aucun navigateur n'ouvre %s
+
+en No file manager opens %s
+fr Aucun gestionnaire de fichiers n'ouvre %s
+
+en %s cannot start
+fr %s ne peut pas démarrer
+
+en %s cannot be shown in its folder
+fr %s ne peut pas être affiché dans son dossier
+
+en No window could be started
+fr Aucune fenêtre n'a pu démarrer
+
+en Open with
+fr Ouvrir avec
+
+en Show
+fr Afficher
+
+en Galerie %s, on gui_toolkit %s. %s
+fr Galerie %s, sur gui_toolkit %s. %s
+
+en The version is copied
+fr La version est copiée
+
+en Theme: %s
+fr Thème : %s
+
+en Comfortable rows
+fr Lignes confortables
+
+en Animations on
+fr Animations activées
+
+en Animations off
+fr Animations désactivées
+
+en Text size: %v
+fr Taille du texte : %v
+
+en The path is copied
+fr Le chemin est copié
+
+en Date
+fr Date
+
+en The theme's
+fr Celle du thème
+
+en Black
+fr Noir
+
+en Grey
+fr Gris
+
+en White
+fr Blanc
+
+en The order of a folder's pictures: by name (numbers in their order: 2 before 10), by the date they were changed, or by their size.
+fr L'ordre des images d'un dossier : par nom (les nombres dans leur ordre : 2 avant 10), par date de modification, ou par taille.
+
+en Reverse order
+fr Ordre inverse
+
+en The last first: Z to A, the newest first, the largest first.
+fr Les dernières d'abord : de Z à A, les plus récentes d'abord, les plus grandes d'abord.
+
+en Thumbnails under the picture
+fr Vignettes sous l'image
+
+en A strip of the folder's pictures under the one shown. Ctrl+B shows or hides it.
+fr Une bande des images du dossier sous celle affichée. Ctrl+B l'affiche ou la masque.
+
+en Behind the picture
+fr Derrière l'image
+
+en The colour around a picture and under its transparent parts. A neutral one leaves the picture's colours as they are.
+fr La couleur autour d'une image et sous ses parties transparentes. Une couleur neutre laisse les couleurs de l'image telles qu'elles sont.
+
+en Go round
+fr Boucler
+
+en After the last picture of the folder comes the first, and before the first the last.
+fr Après la dernière image du dossier vient la première, et avant la première la dernière.
+
+en Slideshow delay
+fr Durée du diaporama
+
+en How long each picture shows in the slideshow (F5), in seconds.
+fr Combien de temps chaque image reste affichée dans le diaporama (F5), en secondes.
+
+en Width
+fr Largeur
+
+en The window's width at its first start, in logical pixels.
+fr La largeur de la fenêtre à son premier démarrage, en pixels logiques.
+
+en Height
+fr Hauteur
+
+en The window's height at its first start, in logical pixels.
+fr La hauteur de la fenêtre à son premier démarrage, en pixels logiques.
+
+en General
+fr Général
+
+en Scrolling
+fr Défilement
+
+en Input
+fr Saisie
+
+en Delays and menus
+fr Délais et menus
+
+en Keys
+fr Touches
+
+en Updates
+fr Mises à jour
+
+en Rendering
+fr Rendu
+
+en Back to the pictures
+fr Retour aux images
+
+en Reading the folder…
+fr Lecture du dossier…
+
+en %d of %d
+fr %d sur %d
+
+en %s · slideshow
+fr %s · diaporama
+
+en Commands
+fr Commandes
+
+en Open a picture or a folder
+fr Ouvrez une image ou un dossier
+
+en Drop it here, or press Ctrl+O. The whole folder comes with it.
+fr Déposez-le ici, ou appuyez sur Ctrl+O. Tout le dossier vient avec.
+
+en No pictures in %s
+fr Aucune image dans %s
+
+en Opening %s…
+fr Ouverture de %s…
+
+en %s cannot be shown
+fr %s ne peut pas être affichée
+
+en The file cannot be read.
+fr Le fichier ne peut pas être lu.
+
+en It is not a picture Galerie reads.
+fr Ce n'est pas une image que Galerie lit.
+
+en It is damaged, or its kind of picture is one Galerie does not read yet.
+fr Elle est endommagée, ou Galerie ne lit pas encore ce type d'image.
+
+en Slideshow: Esc ends it
+fr Diaporama : Échap pour l'arrêter
