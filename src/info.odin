@@ -18,9 +18,12 @@ import "gt:ui"
 import exif "gt:exif"
 
 INFO_VIEW :: "info"
+// The panels' width, in ems. The edit panel is at the left, the details at the right: each alone in its zone, no row
+// of tabs (two tabs in one zone of 19 ems scrolled, one cut to its outline; wider, the zone's moves took the room).
+PANEL_EM :: 19
 
 info_register :: proc(app: ^App) {
-	ui.view_register(&app.views, INFO_VIEW, info_view, {title = i18n.later("Details"), icon = lucide.INFO, home = .Panel, home_place = {edge = .Right}, extent_em = 19, min_width_em = 13})
+	ui.view_register(&app.views, INFO_VIEW, info_view, {title = i18n.later("Details"), icon = lucide.INFO, home = .Panel, home_place = {edge = .Right}, extent_em = PANEL_EM, min_width_em = 13})
 	// (open at the first start; then as the person left it)
 	_ = ui.view_restore(&app.views, INFO_VIEW, app, first_start_open = true)
 }
@@ -55,8 +58,12 @@ info_view :: proc(v: ^ui.View, app: ^App) {
 info_body :: proc(app: ^App, em: f32) {
 	path := current_path(app)
 	s := slot_of(app, path)
-	// (nothing shown: the body says what to do, the panel says nothing more)
-	if path == "" { return }
+	// (nothing shown: one weak line, so that the panel does not look broken; the body says what to do)
+	if path == "" {
+		ui.space(ui.SPACE_3)
+		if ui.tags("weak") { ui.label(fmt.tprintf("%s###info_none", i18n.tr("No picture is open."))) }
+		return
+	}
 	heading(i18n.tr("File"), em)
 	field(i18n.tr("Name"), filepath.base(path), "name")
 	// (its name: the whole path is a key away, Ctrl+Shift+C)

@@ -274,7 +274,7 @@ fr Ouvrir un dossier
 en Galerie's keys
 fr Les touches de Galerie
 
-en Adjustments
+en Adjust
 fr Réglages
 
 en Resize
@@ -328,11 +328,11 @@ fr Détail
 en Noise
 fr Bruit
 
-en Revert
-fr Revenir à l'original
-
 en Save a copy…
 fr Enregistrer une copie…
+
+en Revert
+fr Revenir à l'original
 
 en Width
 fr Largeur
@@ -531,6 +531,9 @@ fr Aucune image dans ce dossier
 
 en Details
 fr Détails
+
+en No picture is open.
+fr Aucune image n'est ouverte.
 
 en File
 fr Fichier

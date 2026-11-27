@@ -128,7 +128,7 @@ crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	if !sig.dragging && !sig.pointer_pressed { c.grab = .None }
 	if sig.double_clicked { crop_apply(app); return }
 	cd := ui.frame_new(Crop_Draw)
-	cd^ = {lo = lo, hi = hi, rect = c.rect, dim = {0, 0, 0, 0.55}, line = {1, 1, 1, 0.95}, thirds = {1, 1, 1, 0.45}, handle = 7 * k, width = max(1, math.round(1.5 * k))}
+	cd^ = {lo = lo, hi = hi, rect = c.rect, dim = {0, 0, 0, 0.8}, line = {1, 1, 1, 0.95}, thirds = {1, 1, 1, 0.45}, handle = 7 * k, width = max(1, math.round(1.5 * k))}
 	b.custom, b.custom_user = crop_draw, cd
 	crop_bar(app)
 }
@@ -238,8 +238,9 @@ crop_dragged :: proc(app: ^App, from: [4]f32, g: Crop_Grab, d: [2]f32) -> [4]f32
 crop_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	cd := (^Crop_Draw)(user)
 	size := cd.hi - cd.lo
-	f0 := cd.lo + {cd.rect.x, cd.rect.y} * size
-	f1 := f0 + {cd.rect.z, cd.rect.w} * size
+	// (on whole pixels: two bands that meet at a fraction of a pixel both cover it, and their seam shows)
+	f0 := round2(cd.lo + {cd.rect.x, cd.rect.y} * size)
+	f1 := round2(cd.lo + {cd.rect.x + cd.rect.z, cd.rect.y + cd.rect.w} * size)
 	// the outside, darkened: four bands around the frame
 	draw.rect(dc, {cd.lo, {cd.hi.x, f0.y}}, cd.dim)
 	draw.rect(dc, {{cd.lo.x, f1.y}, cd.hi}, cd.dim)
@@ -259,6 +260,9 @@ crop_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	points := [8][2]f32{f0, {f1.x, f0.y}, {f0.x, f1.y}, f1, {mid.x, f0.y}, {mid.x, f1.y}, {f0.x, mid.y}, {f1.x, mid.y}}
 	for p in points { draw.rect(dc, {p - h / 2, p + h / 2}, cd.line, h * 0.2) }
 }
+
+@(private = "file")
+round2 :: proc(v: [2]f32) -> [2]f32 { return {math.round(v.x), math.round(v.y)} }
 
 // The frame's words for a test or the status: its pixels.
 crop_words :: proc(app: ^App) -> string {

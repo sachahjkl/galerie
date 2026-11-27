@@ -30,7 +30,9 @@ shot_start :: proc(t: ^testing.T, path: string, prefs: []string = nil) -> (s: ^s
 
 @(private = "file")
 save :: proc(s: ^session.Session, name: string) {
-	session.frames(s, 4)   // (what the last change set off settles: the halos, the fades)
+	session.frames(s, 4)
+	// (what the last change set off settles: the halos, a dialog's fade-in, a menu's)
+	session.advance(s, 600)
 	session.save_png(s, name)
 	from := session.out_path(s, name)
 	data, err := os.read_entire_file_from_path(from, context.temp_allocator)
@@ -109,7 +111,7 @@ shots :: proc(t: ^testing.T) {
 		save(s, fmt.tprintf("context_menu_%s.png", look))
 		session.key(s, .Escape)
 		session.frames(s, 2)
-		recipe_set(app, current_path(app), {adjust = {exposure = 0.4, contrast = 0.25, saturation = 0.35}, sharpen = 0.5})
+		recipe_set(app, current_path(app), {adjust = {exposure = 0.3, contrast = 0.12, saturation = 0.2}, sharpen = 0.4})
 		session.key(s, .A)
 		session.wait_text(s, "Exposure")
 		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return app.edit.shown_full && app.edit.shown.recipe == recipe_of(app, current_path(app)) }, "the edited picture is drawn")

@@ -13,6 +13,8 @@ import "gt:ui"
 import develop "develop"
 
 ADJUST_VIEW :: "adjust"
+// The sliders' labels' column, in ems: the rest of the row is the slider's and its value's.
+ADJUST_LABEL_EM :: 6.8
 RESIZE_VIEW :: "resize"
 CANVAS_VIEW :: "canvas"
 
@@ -27,7 +29,7 @@ Size_Form :: struct {
 }
 
 adjust_register :: proc(app: ^App) {
-	ui.view_register(&app.views, ADJUST_VIEW, adjust_view, {title = i18n.later("Adjustments"), icon = lucide.SLIDERS_HORIZONTAL, home = .Panel, home_place = {edge = .Right}, extent_em = 19, min_width_em = 14})
+	ui.view_register(&app.views, ADJUST_VIEW, adjust_view, {title = i18n.later("Adjust"), icon = lucide.SLIDERS_HORIZONTAL, home = .Panel, home_place = {edge = .Left}, extent_em = PANEL_EM, min_width_em = 14})
 	ui.view_register(&app.views, RESIZE_VIEW, resize_view, {title = i18n.later("Resize"), icon = lucide.SCALING, width_em = 24})
 	ui.view_register(&app.views, CANVAS_VIEW, canvas_view, {title = i18n.later("Canvas size"), icon = lucide.FRAME, width_em = 24})
 }
@@ -92,12 +94,12 @@ adjust_body :: proc(app: ^App, em: f32) {
 	if a.white == 1 { a.white = 0 }
 	if r != before { recipe_set(app, path, r, control) }
 	ui.space(ui.SPACE_3)
-	ui.next({width = ui.fill(), height = ui.children_sum()})
-	if ui.row() {
-		if ui.button("adjust_revert", i18n.tr("Revert"), icon = lucide.ROTATE_CCW, o = {disabled = develop.is_none(before), icon_font = ui.lucide_icons()}).clicked { recipe_set(app, path, {}) }
-		ui.space(ui.CONTROL_GAP)
-		if ui.button("adjust_save", i18n.tr("Save a copy…"), icon = lucide.SAVE, o = {intent = .Primary, icon_font = ui.lucide_icons()}).clicked { action_run(app, .Save_As) }
-	}
+	// (one under the other, as wide as the panel: their words never wrap in a narrow panel)
+	ui.next({width = ui.fill()})
+	if ui.button("adjust_save", i18n.tr("Save a copy…"), icon = lucide.SAVE, o = {intent = .Primary, icon_font = ui.lucide_icons()}).clicked { action_run(app, .Save_As) }
+	ui.space(ui.SPACE_1)
+	ui.next({width = ui.fill()})
+	if ui.button("adjust_revert", i18n.tr("Revert"), icon = lucide.ROTATE_CCW, o = {disabled = develop.is_none(before), icon_font = ui.lucide_icons()}).clicked { recipe_set(app, path, {}) }
 	ui.space(ui.SPACE_3)
 }
 
@@ -115,7 +117,7 @@ heading :: proc(text, id: string) {
 // that a drag is one undo.
 @(private = "file")
 slide :: proc(control: ^string, label, id: string, v: ^f32, lo, hi, none: f32, format: string) {
-	if ui.dense_row(label, fmt.tprintf("adjust_row_%s", id)) {
+	if ui.dense_row(label, fmt.tprintf("adjust_row_%s", id), ui.font_size() * ADJUST_LABEL_EM) {
 		ui.next({width = ui.fill()})
 		if ui.slider(fmt.tprintf("###adjust_%s", id), v, lo, hi, 0, format, none) { control^ = id }
 	}

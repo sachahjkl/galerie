@@ -128,13 +128,18 @@ tone_table :: proc(a: Adjust) -> (t: [256]u8, identity: bool) {
 		x := (f32(i) / 255 - black) / (white - black)
 		x = clamp(x, 0, 1)
 		if gamma != 1 { x = math.pow(x, 1 / gamma) }
-		x *= gain
+		// (exposure is light: multiplied in linear values, as a camera's stop, then encoded again)
+		if gain != 1 { x = to_srgb(to_linear(x) * gain) }
 		x = (x - 0.5) * slope + 0.5 + clamp(a.brightness, -1, 1)
 		v = u8(clamp(x * 255, 0, 255) + 0.5)
 		if int(v) != i { identity = false }
 	}
 	return
 }
+
+// sRGB's transfer: an encoded value (0 .. 1) to linear light, and back.
+to_linear :: proc(x: f32) -> f32 { return x <= 0.04045 ? x / 12.92 : math.pow((x + 0.055) / 1.055, 2.4) }
+to_srgb :: proc(x: f32) -> f32 { return x <= 0.0031308 ? x * 12.92 : 1.055 * math.pow(max(x, 0), 1 / 2.4) - 0.055 }
 
 @(private = "file")
 apply_table :: proc(img: image.Image, t: ^[256]u8) #no_bounds_check {

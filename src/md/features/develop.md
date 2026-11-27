@@ -10,6 +10,11 @@ are a recipe (`develop.Recipe`) kept by picture while galerie runs; the file cha
 written all go through it, so what is shown is what is written. `k` is the share of the file's pixels the input has:
 a preview at a quarter blurs by a quarter of the radius, resizes to a quarter of the size asked.
 
+The edit panel (A) is docked at the window's left, the details at its right: each alone in its zone, so neither has a
+row of tabs (two tabs in one zone of 19 ems scrolled and one was cut to its outline). The exposure is applied to linear
+light (sRGB decoded, multiplied, encoded again), as a camera's stop: a multiply of the encoded values burnt the light
+tones at a third of a stop.
+
 The order is fixed: the turn, the flips, the crop, the resize, the canvas; then the colours (auto levels, the tones,
 the saturation and the hue, grayscale, invert), the denoise, the blur, the sharpen. The tones are one table of 256
 values (levels, gamma, exposure, brightness, contrast): a pass over the pixels whatever is set.

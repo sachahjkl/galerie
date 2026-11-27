@@ -21,6 +21,12 @@ glance; the details say what the camera wrote, where, and the colour under the p
 | ![The folder's pictures as cards](docs/screenshots/grid.png) | ![A harbour photographed upright, its camera, exposure, date and place](docs/screenshots/details.png) |
 | **Down to the pixel (1, the wheel)** | **Every command at Ctrl+K** |
 | ![A picture zoomed until its pixels are squares, the colour under the pointer](docs/screenshots/zoom.png) | ![The command palette](docs/screenshots/palette.png) |
+| **The menu bar** | **A picture's menu (a right click)** |
+| ![The Image menu open in the title bar: turn, flip, crop, resize, canvas, adjust, filters](docs/screenshots/menu_bar_dark.png) | ![The menu of a picture: copy, turn, flip, crop, adjust, save a copy, export, show in folder](docs/screenshots/context_menu_dark.png) |
+| **Edit without touching the file (A)** | **Crop with a ratio and the thirds (C)** |
+| ![The edit panel at the left: exposure, contrast, levels, colour, detail; the picture edited](docs/screenshots/adjust_dark.png) | ![A crop frame at 3:2 with its handles and the thirds' lines, the outside darkened](docs/screenshots/crop_dark.png) |
+| **Export (Ctrl+Shift+E)** | |
+| ![The export dialog: the picture or the folder, the format, the size, the camera's details](docs/screenshots/export_dark.png) | |
 | **Light** | **The settings (Ctrl+,)** |
 | ![The light theme](docs/screenshots/light.png) | ![The settings](docs/screenshots/settings.png) |
 

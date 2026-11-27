@@ -76,6 +76,8 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 
 @(private = "file")
 build_body :: proc(app: ^App, em: f32, full: bool) {
+	// (the viewer says what the pointer is on; another body has no picture under it)
+	if app.settings_open || app.mode == .Grid { app.shown.on = false }
 	switch {
 	case app.settings_open:
 		settings_build(app)
