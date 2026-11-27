@@ -4,6 +4,7 @@ package galerie
 // the keys, the tools' tips, the command palette (Ctrl+K) and the sheet of the keys (F1).
 
 import "core:slice"
+import develop "develop"
 import i18n "gt:i18n"
 import lucide "gt:lucide"
 import "gt:platform"
@@ -32,11 +33,37 @@ Action :: enum u8 {
 	Play,
 	Trash,
 	Undo,
+	Redo,
 	Copy,
 	Copy_Path,
+	Paste,
+	Rename,
 	Open_With,
 	Reveal,
+	Properties,
 	Draw,
+	Save_As,
+	Export,
+	Print,
+	// the edits that leave the file alone (develop.odin)
+	Flip_Across,
+	Flip_Down,
+	Crop,
+	Resize,
+	Canvas,
+	Adjust,
+	Auto_Levels,
+	Grayscale,
+	Invert,
+	Sharpen,
+	Blur,
+	Denoise,
+	Revert,
+	Backdrop_Theme,
+	Backdrop_Black,
+	Backdrop_Grey,
+	Backdrop_White,
+	Show_Hidden,
 	Sort_Name,
 	Sort_Date,
 	Sort_Size,
@@ -90,6 +117,31 @@ ACTIONS := [Action]ui.Command{
 	.Play          = {id = "play", label = i18n.later("Play animations"), group = i18n.later("View"), keys = {{.P, {}}}, icon = lucide.PLAY, tags = {"gif", "pause", "animation", "movie"}, toggle = true},
 	.Trash         = {id = "trash", label = i18n.later("Move to the trash"), group = i18n.later("Picture"), keys = {{.Delete, {}}}, icon = lucide.TRASH_2, tags = {"delete", "remove", "erase", "bin", "recycle"}},
 	.Undo          = {id = "undo", label = i18n.later("Undo"), group = i18n.later("Picture"), keys = {{.Z, {.Ctrl}}}, icon = lucide.UNDO_2, tags = {"back", "revert", "restore", "put back"}},
+	.Redo          = {id = "redo", label = i18n.later("Redo"), group = i18n.later("Picture"), keys = {{.Y, {.Ctrl}}, {.Z, {.Ctrl, .Shift}}}, icon = lucide.REDO_2, tags = {"again", "forward", "repeat"}},
+	.Paste         = {id = "paste", label = i18n.later("Paste as a new picture"), group = i18n.later("Picture"), keys = {{.V, {.Ctrl}}}, icon = lucide.CLIPBOARD_PASTE, tags = {"clipboard", "screenshot", "new file", "image"}},
+	.Rename        = {id = "rename", label = i18n.later("Rename…"), group = i18n.later("Picture"), keys = {{.F2, {}}}, icon = lucide.PENCIL, tags = {"name", "file name", "move"}},
+	.Properties    = {id = "properties", label = i18n.later("Properties"), group = i18n.later("Picture"), keys = {{.Return, {.Alt}}}, icon = lucide.FILE_TEXT, tags = {"details", "exif", "metadata", "info", "size"}, scope = .Window},
+	.Save_As       = {id = "save_as", label = i18n.later("Save a copy as…"), group = i18n.later("Picture"), keys = {{.S, {.Ctrl, .Shift}}}, icon = lucide.SAVE, tags = {"convert", "png", "jpeg", "webp", "bmp", "format", "write"}, scope = .Window},
+	.Export        = {id = "export", label = i18n.later("Export…"), group = i18n.later("Picture"), keys = {{.E, {.Ctrl, .Shift}}}, icon = lucide.SHARE, tags = {"convert", "batch", "resize", "quality", "format", "folder"}, scope = .Window},
+	.Print         = {id = "print", label = i18n.later("Print…"), group = i18n.later("Picture"), keys = {{.P, {.Ctrl}}}, icon = lucide.PRINTER, tags = {"paper", "printer", "page"}, scope = .Window},
+	.Flip_Across   = {id = "flip_across", label = i18n.later("Flip left to right"), group = i18n.later("Image"), keys = {{.H, {}}}, icon = lucide.FLIP_HORIZONTAL_2, tags = {"mirror", "horizontal", "reverse"}},
+	.Flip_Down     = {id = "flip_down", label = i18n.later("Flip top to bottom"), group = i18n.later("Image"), keys = {{.V, {}}}, icon = lucide.FLIP_VERTICAL_2, tags = {"mirror", "vertical", "upside down"}},
+	.Crop          = {id = "crop", label = i18n.later("Crop…"), group = i18n.later("Image"), keys = {{.C, {}}}, icon = lucide.CROP, tags = {"cut", "trim", "frame", "aspect", "ratio"}},
+	.Resize        = {id = "resize", label = i18n.later("Resize…"), group = i18n.later("Image"), keys = {{.S, {.Shift}}}, icon = lucide.SCALING, tags = {"scale", "resample", "smaller", "larger", "pixels", "dimensions"}},
+	.Canvas        = {id = "canvas", label = i18n.later("Canvas size…"), group = i18n.later("Image"), keys = {{.C, {.Shift}}}, icon = lucide.FRAME, tags = {"border", "margin", "pad", "extend"}},
+	.Adjust        = {id = "adjust", label = i18n.later("Adjust the colours"), group = i18n.later("Image"), keys = {{.A, {}}}, icon = lucide.SLIDERS_HORIZONTAL, tags = {"exposure", "brightness", "contrast", "saturation", "hue", "gamma", "levels", "develop"}, toggle = true, scope = .Window},
+	.Auto_Levels   = {id = "auto_levels", label = i18n.later("Auto levels"), group = i18n.later("Image"), keys = {{.L, {.Shift}}}, icon = lucide.WAND, tags = {"auto", "enhance", "stretch", "histogram"}, toggle = true},
+	.Grayscale     = {id = "grayscale", label = i18n.later("Grayscale"), group = i18n.later("Image"), keys = {{.G, {.Shift}}}, icon = lucide.CONTRAST, tags = {"black and white", "monochrome", "grey", "desaturate"}, toggle = true},
+	.Invert        = {id = "invert", label = i18n.later("Invert the colours"), group = i18n.later("Image"), keys = {{.I, {.Shift}}}, icon = lucide.BLEND, tags = {"negative", "reverse"}, toggle = true},
+	.Sharpen       = {id = "sharpen", label = i18n.later("Sharpen"), group = i18n.later("Image"), keys = {{.H, {.Shift}}}, icon = lucide.TRIANGLE, tags = {"crisp", "unsharp mask", "detail"}, toggle = true},
+	.Blur          = {id = "blur", label = i18n.later("Blur"), group = i18n.later("Image"), keys = {{.B, {.Shift}}}, icon = lucide.DROPLET, tags = {"soften", "gaussian", "smooth"}, toggle = true},
+	.Denoise       = {id = "denoise", label = i18n.later("Reduce the noise"), group = i18n.later("Image"), keys = {{.N, {.Shift}}}, icon = lucide.SPARKLES, tags = {"denoise", "grain", "smooth", "clean"}, toggle = true},
+	.Revert        = {id = "revert", label = i18n.later("Revert the edits"), group = i18n.later("Image"), icon = lucide.ROTATE_CCW, tags = {"reset", "original", "undo all"}},
+	.Backdrop_Theme = {id = "backdrop_theme", label = i18n.later("Backdrop: the theme's"), group = i18n.later("View"), icon = lucide.PALETTE, tags = {"background", "behind"}, toggle = true},
+	.Backdrop_Black = {id = "backdrop_black", label = i18n.later("Backdrop: black"), group = i18n.later("View"), icon = lucide.SQUARE, tags = {"background", "behind", "dark"}, toggle = true},
+	.Backdrop_Grey = {id = "backdrop_grey", label = i18n.later("Backdrop: grey"), group = i18n.later("View"), icon = lucide.SQUARE, tags = {"background", "behind", "neutral"}, toggle = true},
+	.Backdrop_White = {id = "backdrop_white", label = i18n.later("Backdrop: white"), group = i18n.later("View"), icon = lucide.SQUARE, tags = {"background", "behind", "light"}, toggle = true},
+	.Show_Hidden   = {id = "show_hidden", label = i18n.later("Show hidden pictures"), group = i18n.later("View"), keys = {{.H, {.Ctrl}}}, icon = lucide.EYE, tags = {"dot files", "hidden", "all"}, toggle = true, scope = .Window},
 	.Copy          = {id = "copy", label = i18n.later("Copy the picture"), group = i18n.later("Picture"), keys = {{.C, {.Ctrl}}}, icon = lucide.COPY, tags = {"clipboard", "image"}},
 	.Copy_Path     = {id = "copy_path", label = i18n.later("Copy the path"), group = i18n.later("Picture"), keys = {{.C, {.Ctrl, .Shift}}}, icon = lucide.LINK, tags = {"clipboard", "file name", "location"}},
 	.Open_With     = {id = "open_with", label = i18n.later("Open with another application…"), group = i18n.later("Picture"), icon = lucide.APP_WINDOW, tags = {"editor", "external", "default app", "gimp"}},
@@ -141,6 +193,16 @@ action_enabled :: proc(app: ^App, a: Action) -> bool {
 	case .Draw:          return ready
 	case .Play:          return ready && len(s.picture.frames) > 1
 	case .Undo:          return viewing && len(app.undo) > 0
+	case .Redo:          return viewing && len(app.redo) > 0
+	case .Paste:         return viewing && (app.folder.dir != "" || current_path(app) != "")
+	case .Rename, .Properties: return shown
+	case .Save_As, .Print: return ready
+	case .Export:        return viewing && (ready || len(app.folder.entries) > 0)
+	case .Flip_Across, .Flip_Down, .Crop, .Resize, .Canvas, .Auto_Levels, .Grayscale, .Invert, .Sharpen, .Blur, .Denoise:
+		return ready && picture_mode
+	case .Adjust:        return viewing
+	case .Revert:        return ready && recipe_edited(app, current_path(app))
+	case .Backdrop_Theme, .Backdrop_Black, .Backdrop_Grey, .Backdrop_White, .Show_Hidden: return true
 	case .Go_To:         return len(app.folder.entries) > 0
 	case .Grid, .Slideshow: return viewing && len(app.folder.entries) > 0
 	case .Sort_Name, .Sort_Date, .Sort_Size, .Sort_Reverse, .Info, .Strip: return true
@@ -167,6 +229,18 @@ action_on :: proc(app: ^App, a: Action) -> bool {
 	case .Sort_Date:    return app.settings.sort == .Date
 	case .Sort_Size:    return app.settings.sort == .Size
 	case .Sort_Reverse: return app.settings.reverse
+	case .Adjust:       return adjust_shown(app)
+	case .Auto_Levels:  return .Auto_Levels in recipe_of(app, current_path(app)).toggles
+	case .Grayscale:    return .Grayscale in recipe_of(app, current_path(app)).toggles
+	case .Invert:       return .Invert in recipe_of(app, current_path(app)).toggles
+	case .Sharpen:      return recipe_of(app, current_path(app)).sharpen > 0
+	case .Blur:         return recipe_of(app, current_path(app)).blur > 0
+	case .Denoise:      return recipe_of(app, current_path(app)).denoise > 0
+	case .Backdrop_Theme: return app.settings.backdrop == .Theme
+	case .Backdrop_Black: return app.settings.backdrop == .Black
+	case .Backdrop_Grey:  return app.settings.backdrop == .Grey
+	case .Backdrop_White: return app.settings.backdrop == .White
+	case .Show_Hidden:  return app.settings.hidden
 	}
 	return false
 }
@@ -201,8 +275,33 @@ action_run :: proc(app: ^App, a: Action) {
 	case .Play:          app.playing = !app.playing
 	case .Trash:         trash_current(app)
 	case .Undo:          undo_last(app)
+	case .Redo:          redo_last(app)
 	case .Copy:          copy_current(app)
 	case .Copy_Path:     act_copy_path(app)
+	case .Paste:         paste_new(app)
+	case .Rename:        rename_ask(app)
+	case .Properties:    if !info_shown(app) { info_toggle(app) }
+	case .Save_As:       save_as_ask(app)
+	case .Export:        export_open(app)
+	case .Print:         print_current(app)
+	case .Flip_Across:   recipe_change(app, proc(r: ^develop.Recipe) { r.flip.x = !r.flip.x })
+	case .Flip_Down:     recipe_change(app, proc(r: ^develop.Recipe) { r.flip.y = !r.flip.y })
+	case .Crop:          crop_begin(app)
+	case .Resize:        resize_open(app)
+	case .Canvas:        canvas_open(app)
+	case .Adjust:        adjust_toggle(app)
+	case .Auto_Levels:   recipe_change(app, proc(r: ^develop.Recipe) { r.toggles ~= {.Auto_Levels} })
+	case .Grayscale:     recipe_change(app, proc(r: ^develop.Recipe) { r.toggles ~= {.Grayscale} })
+	case .Invert:        recipe_change(app, proc(r: ^develop.Recipe) { r.toggles ~= {.Invert} })
+	case .Sharpen:       recipe_change(app, proc(r: ^develop.Recipe) { r.sharpen = r.sharpen > 0 ? 0 : SHARPEN_DEFAULT })
+	case .Blur:          recipe_change(app, proc(r: ^develop.Recipe) { r.blur = r.blur > 0 ? 0 : BLUR_DEFAULT })
+	case .Denoise:       recipe_change(app, proc(r: ^develop.Recipe) { r.denoise = r.denoise > 0 ? 0 : DENOISE_DEFAULT })
+	case .Revert:        recipe_set(app, current_path(app), {})
+	case .Backdrop_Theme: pref_set_string(app, BACKDROP_PREF, "theme")
+	case .Backdrop_Black: pref_set_string(app, BACKDROP_PREF, "black")
+	case .Backdrop_Grey:  pref_set_string(app, BACKDROP_PREF, "grey")
+	case .Backdrop_White: pref_set_string(app, BACKDROP_PREF, "white")
+	case .Show_Hidden:   pref_toggle(app, HIDDEN_PREF, !app.settings.hidden)
 	case .Open_With:     act_open_with(app)
 	case .Reveal:        act_reveal(app)
 	case .Draw:          draw_on_current(app)
@@ -300,6 +399,9 @@ Palette_Key :: struct {
 	settings: bool,
 	mode:     Mode,
 	undo:     int,
+	redo:     int,
+	edits:    develop.Recipe,
+	adjust:   bool,
 	updates:  [3]bool,   // an updater, an update on offer, one in place
 }
 
@@ -316,7 +418,8 @@ palette_give :: proc(app: ^App) {
 	ps := &app.palette_state
 	s := slot_of(app, current_path(app))
 	key := Palette_Key{
-		app.index, app.folder.revision, s != nil ? s.state : .Asked, app.settings_open, app.mode, len(app.undo),
+		app.index, app.folder.revision, s != nil ? s.state : .Asked, app.settings_open, app.mode, len(app.undo), len(app.redo),
+		recipe_of(app, current_path(app)), adjust_shown(app),
 		{has_updater(app), update_available(app), update_installed(app)},
 	}
 	if !ps.made || key != ps.made_for {

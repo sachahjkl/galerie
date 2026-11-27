@@ -40,7 +40,14 @@ One small native program, written in [Odin](https://odin-lang.org) on
   histogram, the colour under the pointer. A panel you can dock, float or open in a window of its own.
 - **Formats**: PNG, JPEG, WebP, GIF (animated), BMP, SVG. A camera's picture shows upright.
 - **Turn** (R): a JPEG keeps the turn in its file, its pixels untouched. **Trash** (Delete) and back (Ctrl+Z).
-  **Copy** (Ctrl+C), **Open with**, **Draw on a copy** (Ctrl+E).
+  **Copy** (Ctrl+C), **Paste as a new picture** (Ctrl+V), **Rename** (F2), **Open with**, **Draw on a copy** (Ctrl+E).
+- **Edit without touching the file**: flip, crop with a ratio and the thirds (C), resize, canvas size; exposure,
+  brightness, contrast, gamma, levels, saturation, hue (A); auto levels, grayscale, invert, sharpen, blur, denoise.
+  Every edit is previewed at once and undone with Ctrl+Z; the file changes only when you save a copy.
+- **Save a copy and export** (Ctrl+Shift+S, Ctrl+Shift+E): PNG, JPEG, WebP (or lossless), BMP; one picture or the
+  whole folder, resized, the camera's details kept or left out, with a count and a Stop. **Print** (Ctrl+P).
+- **A menu bar** in the title bar (File, Edit, View, Image) and a menu on every picture (a right click).
+- **Drag a picture out** to another program: a thumbnail, or the picture with Ctrl held.
 - **Full screen** (F11) and **slideshow** (F5), on the backdrop you choose.
 - **Command palette** (Ctrl+K): every command and setting found by typing.
 - **One window per person**: `galerie picture.jpg` while galerie runs opens the picture there.
@@ -58,7 +65,13 @@ One version, everything in it; a licence only says you support it. What comes ne
 | The wheel, 0, 1, 2, +, - | zoom at the pointer; fit; one to one; fill; zoom in, out |
 | R, Shift+R | turn right, left |
 | G, I, Ctrl+B | the grid; the details; the thumbnails |
-| Delete, Ctrl+Z | to the trash; undo |
+| Delete, Ctrl+Z, Ctrl+Y | to the trash; undo; redo |
+| H, V, C, A | flip across, down; crop (Enter crops, Esc leaves); the edit panel |
+| Shift+S, Shift+C | resize; canvas size |
+| Shift+L, Shift+G, Shift+I, Shift+H, Shift+B, Shift+N | auto levels, grayscale, invert, sharpen, blur, denoise |
+| Ctrl+Shift+S, Ctrl+Shift+E, Ctrl+P | save a copy as; export; print |
+| Ctrl+V, F2, Ctrl+H | paste as a new picture; rename; hidden pictures |
+| Shift+wheel | pan across |
 | Ctrl+C, Ctrl+Shift+C, Ctrl+E | copy the picture, its path; draw on a copy |
 | F11, F5, P | full screen; slideshow; animations |
 | Ctrl+K, F1, Ctrl+, | the command palette; every key; settings |

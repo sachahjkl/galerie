@@ -91,6 +91,42 @@ shots :: proc(t: ^testing.T) {
 		session.wait_until(s, app, strip_ready, "the picture is drawn, light")
 		save(s, "light.png")
 	}
+	// the menus, the edit panel, the crop, the export, dark then light
+	for look in ([2]string{"dark", "light"}) {
+		s, app := shot_start(t, dusk, {"--pref", fmt.tprintf("appearance.mode=%s", look)})
+		session.wait_until(s, app, strip_ready, "the picture and the strip are drawn")
+		k := app.main.state.scale
+		session.click(s, "mb_image")
+		session.wait_text(s, "Flip left to right")
+		session.move(s, session.center(session.get(s, "mb_image")) + {0, 30 * k})
+		save(s, fmt.tprintf("menu_bar_%s.png", look))
+		session.key(s, .Escape)
+		session.frames(s, 2)
+		session.move(s, picture_centre(app) * k)
+		session.frames(s, 2)
+		session.click_at(s, picture_centre(app) * k, .Right)
+		session.wait_text(s, "Save a copy as…")
+		save(s, fmt.tprintf("context_menu_%s.png", look))
+		session.key(s, .Escape)
+		session.frames(s, 2)
+		recipe_set(app, current_path(app), {adjust = {exposure = 0.4, contrast = 0.25, saturation = 0.35}, sharpen = 0.5})
+		session.key(s, .A)
+		session.wait_text(s, "Exposure")
+		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return app.edit.shown_full && app.edit.shown.recipe == recipe_of(app, current_path(app)) }, "the edited picture is drawn")
+		save(s, fmt.tprintf("adjust_%s.png", look))
+		session.key(s, .A)
+		session.key(s, .C)
+		session.frames(s, 2)
+		app.edit.crop.ratio = 4
+		// (3:2 on a picture of 1.6: a share as wide as 0.9375 of its height's share)
+		app.edit.crop.rect = {0.12, 0.1, 0.6, 0.64}
+		session.frames(s, 2)
+		save(s, fmt.tprintf("crop_%s.png", look))
+		session.key(s, .Escape)
+		session.key(s, .E, {.Ctrl, .Shift})
+		session.wait_text(s, "Keep the camera")
+		save(s, fmt.tprintf("export_%s.png", look))
+	}
 	{
 		s, _ := shot_start(t, "")
 		session.wait_text(s, "Open a picture or a folder")

@@ -46,6 +46,9 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 				window_keys(app)
 				switch {
 				case app.settings_open: settings_keys(app)
+				case app.edit.crop.on:
+					crop_keys(app)
+					actions_keys(app)
 				case:
 					escape_key(app)
 					if app.mode == .Grid { grid_keys(app) }
@@ -53,6 +56,8 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 				}
 				actions_build(app)
 				slideshow_follow(app)
+				rename_follow(app)
+				export_follow(app)
 				ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
 				if ui.column() { build_body(app, em, full) }
 				menus_build(app, em)
@@ -112,6 +117,10 @@ build_title :: proc(app: ^App, em: f32) {
 		ui.space(ui.SPACE_2)
 		glyph(lucide.IMAGE, em * 1.8, ui.color("accent"), em * 1.3)
 		ui.space(ui.ICON_GAP)
+		if !app.settings_open {
+			menu_bar(app, em)
+			ui.space(ui.CONTROL_GAP)
+		}
 		// the title: what is shown; its empty part moves the window
 		title := APP_TITLE
 		switch {
@@ -133,10 +142,11 @@ build_title :: proc(app: ^App, em: f32) {
 				ui.space(ui.CONTROL_GAP)
 				tool(app, .Rotate_Left, em)
 				tool(app, .Rotate_Right, em)
+				tool(app, .Crop, em)
+				tool(app, .Adjust, em)
 				tool(app, .Trash, em)
 				ui.space(ui.CONTROL_GAP)
 				tool(app, .Grid, em)
-				tool(app, .Slideshow, em)
 				tool(app, .Info, em)
 			}
 			ui.space(ui.CONTROL_GAP)
@@ -175,6 +185,9 @@ build_status :: proc(app: ^App, em: f32) {
 					case n > 0 && app.index >= 0:      msg = fmt.tprintf(i18n.tr("%d of %d"), app.index + 1, n)
 					}
 					if app.slideshow { msg = fmt.tprintf(i18n.tr("%s · slideshow"), msg) }
+					if recipe_edited(app, current_path(app)) { msg = fmt.tprintf(i18n.tr("%s · edited, the file unchanged"), msg) }
+					if app.edit.crop.on { msg = fmt.tprintf(i18n.tr("%s · crop %s: Enter crops, Esc leaves"), msg, crop_words(app)) }
+					if w := export_words(app); w != "" { msg = w }
 				}
 				ui.next({width = ui.fill(), flags = {.Selectable}})
 				ui.label(fmt.tprintf("%s###status", msg))

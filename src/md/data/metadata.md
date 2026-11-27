@@ -23,7 +23,10 @@ more than 1000 entries, an offset past the block, a count past the bytes: the va
 - A file with metadata but no orientation tag is refused: adding an entry to the first directory moves every offset
   after it, and a mistake there damages the camera's data. The turn stays in the view. A full TIFF rewrite is refused
   for now: it is the one kind of edit that can lose a person's data silently.
-- The pixels are never decoded again: the turn is lossless, the file's quality stays.
+- The pixels are never encoded again: the turn is lossless, the file's quality stays. Once the file holds the turn,
+  galerie decodes it again (its slot and an edit's pixels let go): the view's turn is then the view's own, and an edit
+  or an export reads the same pixels as the screen. Kept before, the view's turn counted the written one too, and an
+  edit made from the new file turned it twice.
 - The file is written by the toolkit's `fsx.write_atomic` with `fsx.DOCUMENT`: beside, then renamed over the
   original, on the disk when it returns, so a failure leaves it whole. A link is followed (the file it names is
   written, the link stays) and the file keeps its mode and owner. Its date becomes now: the thumbnails know a changed

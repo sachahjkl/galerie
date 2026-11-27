@@ -76,6 +76,84 @@ fr Mettre à la corbeille
 en Undo
 fr Annuler
 
+en Redo
+fr Rétablir
+
+en Paste as a new picture
+fr Coller comme nouvelle image
+
+en Rename…
+fr Renommer…
+
+en Properties
+fr Propriétés
+
+en Save a copy as…
+fr Enregistrer une copie sous…
+
+en Export…
+fr Exporter…
+
+en Print…
+fr Imprimer…
+
+en Flip left to right
+fr Retourner de gauche à droite
+
+en Image
+fr Image
+
+en Flip top to bottom
+fr Retourner de haut en bas
+
+en Crop…
+fr Recadrer…
+
+en Resize…
+fr Redimensionner…
+
+en Canvas size…
+fr Taille du canevas…
+
+en Adjust the colours
+fr Régler les couleurs
+
+en Auto levels
+fr Niveaux automatiques
+
+en Grayscale
+fr Niveaux de gris
+
+en Invert the colours
+fr Inverser les couleurs
+
+en Sharpen
+fr Netteté
+
+en Blur
+fr Flou
+
+en Reduce the noise
+fr Réduire le bruit
+
+en Revert the edits
+fr Annuler les retouches
+
+en Backdrop: the theme's
+fr Fond : celui du thème
+
+en Backdrop: black
+fr Fond : noir
+
+en Backdrop: grey
+fr Fond : gris
+
+en Backdrop: white
+fr Fond : blanc
+
+en Show hidden pictures
+fr Afficher les images cachées
+
 en Copy the picture
 fr Copier l'image
 
@@ -196,11 +274,140 @@ fr Ouvrir un dossier
 en Galerie's keys
 fr Les touches de Galerie
 
+en Adjustments
+fr Réglages
+
+en Resize
+fr Redimensionner
+
+en Canvas size
+fr Taille du canevas
+
+en Open a picture to edit it.
+fr Ouvrez une image pour la retoucher.
+
+en Light
+fr Lumière
+
+en Exposure
+fr Exposition
+
+en Brightness
+fr Luminosité
+
+en Contrast
+fr Contraste
+
+en Gamma
+fr Gamma
+
+en Levels
+fr Niveaux
+
+en Black
+fr Noir
+
+en White
+fr Blanc
+
+en Colour
+fr Couleur
+
+en Saturation
+fr Saturation
+
+en Hue
+fr Teinte
+
+en Invert
+fr Inverser
+
+en Detail
+fr Détail
+
+en Noise
+fr Bruit
+
+en Revert
+fr Revenir à l'original
+
+en Save a copy…
+fr Enregistrer une copie…
+
+en Width
+fr Largeur
+
+en Height
+fr Hauteur
+
+en Keep the ratio
+fr Garder les proportions
+
+en Resampling
+fr Rééchantillonnage
+
+en Sharp (Lanczos)
+fr Net (Lanczos)
+
+en Smooth (bilinear)
+fr Doux (bilinéaire)
+
+en Average (box)
+fr Moyenne (boîte)
+
+en Quick
+fr Rapide
+
+en Cancel
+fr Annuler
+
+en Picture at
+fr Image placée
+
+en Added space
+fr Espace ajouté
+
+en Transparent
+fr Transparent
+
+en Set the canvas
+fr Appliquer le canevas
+
 en The preferences cannot be written
 fr Les préférences ne peuvent pas être écrites
 
+en Free
+fr Libre
+
+en Original
+fr Originale
+
+en Swap
+fr Pivoter
+
+en Portrait or landscape
+fr Portrait ou paysage
+
+en Leave the crop
+fr Quitter le recadrage
+
+en Crop
+fr Recadrer
+
+en Crop the picture
+fr Recadrer l'image
+
 en Draw on a copy
 fr Dessiner sur une copie
+
+en Rename the picture
+fr Renommer l'image
+
+en Its new name, in the same folder.
+fr Son nouveau nom, dans le même dossier.
+
+en Rename
+fr Renommer
 
 en %s cannot go to the trash
 fr %s ne peut pas aller à la corbeille
@@ -226,11 +433,95 @@ fr %s ne peut pas être copiée
 en The picture is copied
 fr L'image est copiée
 
+en %s cannot be renamed: the name is taken or the folder refuses
+fr %s ne peut pas être renommée : le nom est pris ou le dossier refuse
+
+en The clipboard holds no picture
+fr Le presse-papiers ne contient pas d'image
+
+en Pasted as %s
+fr Collée sous le nom %s
+
 en %s cannot be written
 fr %s ne peut pas être écrit
 
 en Saved as %s
 fr Enregistrée sous %s
+
+en Export
+fr Exporter
+
+en Exporting %d of %d…
+fr Export de %d sur %d…
+
+en Printing is not offered on this system
+fr L'impression n'est pas proposée sur ce système
+
+en The picture could not be printed
+fr L'image n'a pas pu être imprimée
+
+en Export stopped: %d of %d written
+fr Export arrêté : %d sur %d écrites
+
+en %d of %d pictures could not be written
+fr %d images sur %d n'ont pas pu être écrites
+
+en %d pictures exported
+fr %d images exportées
+
+en Save a copy as
+fr Enregistrer une copie sous
+
+en Stop
+fr Arrêter
+
+en Close
+fr Fermer
+
+en The picture shown
+fr L'image affichée
+
+en The folder (%d)
+fr Le dossier (%d)
+
+en Format
+fr Format
+
+en Quality
+fr Qualité
+
+en Lossless: every pixel as it is
+fr Sans perte : chaque pixel tel quel
+
+en No larger than
+fr Pas plus grande que
+
+en Longest side
+fr Plus grand côté
+
+en Keep the camera's details (EXIF)
+fr Garder les détails de l'appareil (EXIF)
+
+en Folder
+fr Dossier
+
+en Beside each picture
+fr À côté de chaque image
+
+en Choose…
+fr Choisir…
+
+en Export to a folder
+fr Exporter dans un dossier
+
+en Beside
+fr À côté
+
+en %d of %d written
+fr %d sur %d écrites
+
+en Done: %d of %d written
+fr Terminé : %d sur %d écrites
 
 en %s cannot be read
 fr %s ne peut pas être lu
@@ -246,9 +537,6 @@ fr Fichier
 
 en Name
 fr Nom
-
-en Folder
-fr Dossier
 
 en Size
 fr Taille
@@ -289,9 +577,6 @@ fr Appareil
 en Lens
 fr Objectif
 
-en Exposure
-fr Exposition
-
 en Flash
 fr Flash
 
@@ -328,9 +613,6 @@ fr Sous le pointeur
 en Point at the picture
 fr Pointez l'image
 
-en Colour
-fr Couleur
-
 en Opacity
 fr Opacité
 
@@ -361,8 +643,20 @@ fr %s ne peut pas être affiché dans son dossier
 en No window could be started
 fr Aucune fenêtre n'a pu démarrer
 
+en Edit
+fr Édition
+
+en Recent pictures
+fr Images récentes
+
 en Open with
 fr Ouvrir avec
+
+en Backdrop
+fr Fond
+
+en Filters
+fr Filtres
 
 en Show
 fr Afficher
@@ -397,14 +691,8 @@ fr Date
 en The theme's
 fr Celle du thème
 
-en Black
-fr Noir
-
 en Grey
 fr Gris
-
-en White
-fr Blanc
 
 en The order of a folder's pictures: by name (numbers in their order: 2 before 10), by the date they were changed, or by their size.
 fr L'ordre des images d'un dossier : par nom (les nombres dans leur ordre : 2 avant 10), par date de modification, ou par taille.
@@ -439,14 +727,17 @@ fr Durée du diaporama
 en How long each picture shows in the slideshow (F5), in seconds.
 fr Combien de temps chaque image reste affichée dans le diaporama (F5), en secondes.
 
-en Width
-fr Largeur
+en Hidden pictures
+fr Images cachées
+
+en A folder's pictures whose names start with a dot are listed too. Ctrl+H shows or hides them.
+fr Les images d'un dossier dont le nom commence par un point sont aussi listées. Ctrl+H les affiche ou les cache.
+
+en The pictures opened last, the newest first, one path a line: File > Recent.
+fr Les dernières images ouvertes, la plus récente d'abord, un chemin par ligne : Fichier > Images récentes.
 
 en The window's width at its first start, in logical pixels.
 fr La largeur de la fenêtre à son premier démarrage, en pixels logiques.
-
-en Height
-fr Hauteur
 
 en The window's height at its first start, in logical pixels.
 fr La hauteur de la fenêtre à son premier démarrage, en pixels logiques.
@@ -483,6 +774,12 @@ fr %d sur %d
 
 en %s · slideshow
 fr %s · diaporama
+
+en %s · edited, the file unchanged
+fr %s · retouchée, fichier inchangé
+
+en %s · crop %s: Enter crops, Esc leaves
+fr %s · recadrage %s : Entrée recadre, Échap quitte
 
 en Commands
 fr Commandes

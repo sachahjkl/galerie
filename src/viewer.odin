@@ -14,6 +14,7 @@ import lucide "gt:lucide"
 import "gt:platform"
 import "gt:render"
 import "gt:ui"
+import develop "develop"
 import picture "picture"
 
 // From this many screen pixels per pixel of the picture, its pixels are drawn as squares (a pixel peeper's view).
@@ -22,6 +23,8 @@ PIXELATED_FROM :: 3.0
 ZOOM_MOST :: 64.0
 // The squares under a transparent picture, in logical pixels.
 CHECKER_PX :: 8.0
+// What a notch of the wheel with Shift pans, in logical pixels.
+PAN_WHEEL_PX :: 80.0
 // How long "Opening…" waits before it shows: a picture read ahead comes before it.
 OPENING_SHOWN_MS :: 150
 
@@ -83,15 +86,36 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 	if q % 2 == 1 { content = {content.y, content.x} }
 	d := ui.frame_new(Picture_Draw)
 	d^ = {texture = tex, checker = app.checker, quarters = q, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
+	// (with edits: their texture, turned already, its size at one to one the recipe's; the crop shows the whole while it
+	// is drawn)
+	r := recipe_of(app, s.path)
+	if app.edit.crop.on { r.crop = {} }
+	edited := !develop.is_none(r)
+	if edited {
+		if etex, econtent, esize, ok := edit_texture(app, s, r); ok {
+			d^ = {texture = etex, checker = app.checker, size = esize, opaque = false}
+			content = econtent
+		}
+	}
 	ui.next({width = ui.fill(), height = ui.fill()})
 	res := ui.preview("###picture", &app.preview, content, picture_draw, d, {buttons = !full && !app.slideshow, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
-	// (Shift and the wheel go through the folder)
+	// (Shift and the wheel pan across, as in every editor; the folder is the arrows' and the strip's)
 	if res.box != nil && ui.pointer_on(res.box) {
-		if w, _ := ui.wheel_free(); w.y != 0 { _ = step(app, w.y > 0 ? 1 : -1) }
+		if w, _ := ui.wheel_free(); w != {} {
+			along := w.y != 0 ? w.y : w.x
+			app.preview.pan.x -= along * PAN_WHEEL_PX * ui.scale()
+			ui.wake_within(&app.main.state, 1)
+		}
 	}
-	drag_out_over_picture(app, s.path)
 	where_it_lies(app, res, content)
-	pointer_pixel(app, s, q)
+	if app.edit.crop.on {
+		crop_build(app, res)
+	} else {
+		drag_out_over_picture(app, s.path)
+	}
+	if edited { app.shown.on = false } else { pointer_pixel(app, s, q) }
+	// (a right press on the picture: its menu)
+	if res.box != nil && !app.edit.crop.on && ui.context_take(res.box) { picture_menu_open(app) }
 	if wait := slot_animate(app, s, app.playing); wait > 0 { ui.wake_within(&app.main.state, int(wait)) }
 }
 

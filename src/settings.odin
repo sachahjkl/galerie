@@ -18,6 +18,11 @@ STRIP_PREF     :: "view.strip"
 BACKDROP_PREF  :: "view.backdrop"
 WRAP_PREF      :: "view.wrap"
 SLIDE_PREF     :: "view.slideshow_seconds"
+HIDDEN_PREF    :: "view.hidden"
+RECENT_PREF    :: "files.recent"
+
+// The pictures File > Recent keeps.
+RECENT_KEPT :: 10
 
 // The order of a folder's pictures.
 Sort :: enum u8 { Name, Date, Size }
@@ -49,6 +54,8 @@ PREF_DEFS := [?]config.Def{
 	{name = BACKDROP_PREF, title = i18n.later("Behind the picture"), description = i18n.later("The colour around a picture and under its transparent parts. A neutral one leaves the picture's colours as they are."), kind = .String, default = {s = "theme"}, choices = BACKDROP_CHOICES[:], choice_labels = BACKDROP_LABELS[:], tags = {"background", "backdrop", "black", "grey", "colour"}},
 	{name = WRAP_PREF, title = i18n.later("Go round"), description = i18n.later("After the last picture of the folder comes the first, and before the first the last."), kind = .Bool, default = {b = true}, tags = {"loop", "wrap", "cycle", "next"}},
 	{name = SLIDE_PREF, title = i18n.later("Slideshow delay"), description = i18n.later("How long each picture shows in the slideshow (F5), in seconds."), kind = .Int, default = {i = 4}, min = 1, max = 120, bounded = true, value_kind = .Duration, unit = .Second, tags = {"slideshow", "delay", "seconds", "interval"}},
+	{name = HIDDEN_PREF, title = i18n.later("Hidden pictures"), description = i18n.later("A folder's pictures whose names start with a dot are listed too. Ctrl+H shows or hides them."), kind = .Bool, default = {b = false}, tags = {"hidden", "dot files", "all"}},
+	{name = RECENT_PREF, title = i18n.later("Recent pictures"), description = i18n.later("The pictures opened last, the newest first, one path a line: File > Recent."), kind = .String, default = {s = ""}, hidden = true, tags = {"recent", "history"}},
 	{name = "window.width", title = i18n.later("Width"), description = i18n.later("The window's width at its first start, in logical pixels."), kind = .Int, default = {i = 1200}, min = 320, max = 6000, bounded = true, value_kind = .Length, unit = .Pixel, tags = {"size", "window"}},
 	{name = "window.height", title = i18n.later("Height"), description = i18n.later("The window's height at its first start, in logical pixels."), kind = .Int, default = {i = 800}, min = 240, max = 6000, bounded = true, value_kind = .Length, unit = .Pixel, tags = {"size", "window"}},
 }
@@ -61,6 +68,8 @@ Settings :: struct {
 	backdrop:     Backdrop,
 	wrap:         bool,
 	slide_ms:     f64,
+	hidden:       bool,
+	recent:       [dynamic]string,   // owned, the newest first
 	look:         prefs_page.Appearance,
 	size:         [2]int,
 	system_title: bool,
@@ -113,6 +122,11 @@ prefs_read :: proc(p: ^config.Prefs, allocator := context.allocator) -> (s: Sett
 	s.strip = config.bool_of(p, STRIP_PREF)
 	s.wrap = config.bool_of(p, WRAP_PREF)
 	s.slide_ms = f64(config.int_of(p, SLIDE_PREF)) * 1000
+	s.hidden = config.bool_of(p, HIDDEN_PREF)
+	s.recent = make([dynamic]string, allocator)
+	for line in strings.split_lines(config.string_of(p, RECENT_PREF), context.temp_allocator) {
+		if line != "" && len(s.recent) < RECENT_KEPT { append(&s.recent, strings.clone(line, allocator)) }
+	}
 	s.look = prefs_page.appearance_read(p, allocator)
 	s.system_title = config.bool_of(p, prefs_page.SYSTEM_TITLE_PREF)
 	s.size = {int(config.int_of(p, "window.width")), int(config.int_of(p, "window.height"))}
@@ -122,5 +136,7 @@ prefs_read :: proc(p: ^config.Prefs, allocator := context.allocator) -> (s: Sett
 
 settings_free :: proc(s: ^Settings) {
 	prefs_page.appearance_destroy(&s.look)
+	for r in s.recent { delete(r) }
+	delete(s.recent)
 	s^ = {}
 }

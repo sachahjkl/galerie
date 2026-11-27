@@ -4,7 +4,6 @@
 
 - **Compare side by side.** Two or four pictures in one window, their zoom and their place tied, to choose the best of
   a burst.
-- **Crop, resize and export.** A part of a picture, or a smaller copy, saved in the format chosen, the original kept.
 
 ## Next
 
@@ -28,6 +27,11 @@
 - **Pictures past the graphics card's largest texture.** A panorama of 30 000 pixels shown at its full sharpness, in
   tiles, instead of reduced to the card's limit.
 - **A drawing sharp at every zoom.** An SVG drawn again at the zoom shown instead of once at 2048 pixels.
+
+- **Set as wallpaper.** The picture shown as the desktop's background, from its menu: waits for a call of the
+  toolkit (the desktop portal on Linux, the system's setting on Windows).
+- **Edits previewed on the graphics card.** The tones drawn by a table (LUT) effect of the toolkit's draw, so that a
+  slider moves a 50 MP picture as fast as a small one (src/md/features/develop.md).
 
 ## Maybe
 

@@ -32,8 +32,8 @@ strip_cell :: proc(app: ^App, em: f32, i: int) {
 	radius := em * 0.35
 	cell := st.cell
 	side := max(st.height - 2 * st.gap, 1)
-	// (ui.cell_row_next's place, with the cell's corners)
-	ui.next({fixed_x = ui.cell_row_left(st, i) - st.shown, fixed_y = st.gap, fixed_w = cell, fixed_h = side, radius = radius})
+	ui.cell_row_next(st, i)
+	ui.next_merge({radius = radius})
 	cb := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.tprintf("###cell%d", e.id))
 	ui.a11y_default(cb, {role = .Button, name = e.name})
 	sig := ui.signal(cb)

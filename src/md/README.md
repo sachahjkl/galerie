@@ -29,7 +29,9 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
 - The body: the picture or the grid (G), or the settings, or the empty view (nothing opened).
 - The window: windowed or full screen; the slideshow makes it full screen and gives it back as it was.
 - An animation: playing (its next frame due at a time) or paused (P).
-- An edit: asked → done or refused, in the order asked; done pushes its undo (Ctrl+Z).
+- An edit: asked → done or refused, in the order asked; done pushes its undo (Ctrl+Z), and an undo its redo.
+- A recipe of edits, its preview, the crop: features/develop.md. An export: idle → running (n of m) → done, cancelled
+  or failed.
 - A turn: in the file (a JPEG: its orientation written) or in the view only (another kind, or a JPEG whose metadata
   cannot take it), kept by path while galerie runs.
 
@@ -50,6 +52,9 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
   backdrop, animations, the pixel under the pointer, the slideshow
 - [features/strip.md](features/strip.md): the strip and the grid, their virtual cells, the thumbnails
 - [features/details.md](features/details.md): the details' panel, a view of the toolkit, the histogram
+- [features/menus.md](features/menus.md): the menu bar in the title bar, the context menus, one table for every act
+- [features/develop.md](features/develop.md): the edits as a recipe, previewed on a worker, undone, the crop
+- [features/export.md](features/export.md): save as, export one picture or the folder, print
 - [features/drag-out.md](features/drag-out.md): a picture's file dragged out to another program, from the strip or with
   Ctrl from the picture
 - [features/edits.md](features/edits.md): the trash, the turn written, the clipboard, a drawing saved, undo

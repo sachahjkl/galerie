@@ -1,0 +1,206 @@
+package galerie
+
+// The menus, the edits that leave the file alone, the crop, the export, the rename: the whole program, headless.
+
+import "base:runtime"
+import "core:fmt"
+import "core:os"
+import "core:path/filepath"
+import "core:strings"
+import "core:testing"
+import exif "gt:exif"
+import image "gt:image"
+import session "gt:testkit/session"
+import "gt:testkit"
+import develop "develop"
+
+// The edited picture is on the screen: the newest preview came back.
+@(private = "file")
+edit_shown :: proc(s: ^session.Session, app: ^App) -> bool {
+	ev := &app.edit
+	return ev.texture != 0 && ev.shown_path == current_path(app) && ev.shown.recipe == recipe_of(app, current_path(app)) && ev.shown_full
+}
+
+// The menu bar's Image menu flips the picture; Ctrl+Z puts it back, Ctrl+Y does it again; the file is untouched.
+@(test)
+the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
+	dir := samples(t)
+	path := sample_path(dir, .Dusk)
+	before, _ := os.read_entire_file_from_path(path, context.temp_allocator)
+	s, app := start(t, path)
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.click(s, "mb_image")
+	session.wait_text(s, "Flip left to right")
+	session.save_png(s, "menu_image.png")
+	session.click_text(s, "Flip left to right")
+	testing.expect(t, recipe_of(app, path).flip.x, "flipped in the recipe")
+	session.wait_until(s, app, edit_shown, "the flipped picture is drawn")
+	session.key(s, .Z, {.Ctrl})
+	testing.expect(t, !recipe_edited(app, path), "undone")
+	session.key(s, .Y, {.Ctrl})
+	testing.expect(t, recipe_of(app, path).flip.x, "done again")
+	after, _ := os.read_entire_file_from_path(path, context.temp_allocator)
+	testing.expect(t, string(after) == string(before), "the file is untouched")
+}
+
+// Grayscale is previewed on a worker: the picture drawn is grey where the file is blue.
+@(test)
+an_edit_is_previewed_on_a_worker :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.key(s, .G, {.Shift})
+	testing.expect(t, .Grayscale in recipe_of(app, current_path(app)).toggles)
+	session.wait_until(s, app, edit_shown, "the grey picture is drawn")
+	session.frames(s, 3)
+	img := session.capture(s)
+	c := (app.shown.lo + app.shown.hi) * 0.5
+	px := session.pixel(img, int(c.x), int(c.y * 0.6 + app.shown.lo.y * 0.4))
+	testing.expectf(t, abs(int(px.r) - int(px.b)) <= 3 && abs(int(px.g) - int(px.b)) <= 3, "grey on the screen: %v", px)
+	testing.expect_value(t, app.loader.on_ui, 0)
+}
+
+// A slider dragged is one undo; another control is another.
+@(test)
+a_gesture_is_one_undo :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	p := current_path(app)
+	n := len(app.undo)
+	for v in ([?]f32{0.2, 0.4, 0.6}) { recipe_set(app, p, {adjust = {exposure = v}}, "exposure") }
+	testing.expect_value(t, len(app.undo), n + 1)
+	recipe_set(app, p, {adjust = {exposure = 0.6, contrast = 0.3}}, "contrast")
+	testing.expect_value(t, len(app.undo), n + 2)
+	undo_last(app)
+	undo_last(app)
+	testing.expect(t, !recipe_edited(app, p), "two undos: none")
+	testing.expect_value(t, len(app.redo), 2)
+}
+
+// C, a frame dragged from its corner, Enter: the picture is that part; its size at one to one is the crop's.
+@(test)
+a_crop_is_drawn_and_applied :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.key(s, .C)
+	testing.expect(t, app.edit.crop.on, "the crop is on")
+	session.frames(s, 2)
+	session.save_png(s, "crop.png")
+	lo, hi := app.shown.lo, app.shown.hi
+	k := app.main.state.scale
+	session.drag(s, hi * k - 1, (lo + (hi - lo) * 0.5) * k)
+	session.frames(s, 2)
+	r := app.edit.crop.rect
+	testing.expectf(t, r.z < 0.6 && r.w < 0.6 && r.x == 0 && r.y == 0, "the corner dragged to the middle: %v", r)
+	session.key(s, .Return)
+	testing.expect(t, !app.edit.crop.on, "Enter applies")
+	rec := recipe_of(app, current_path(app))
+	testing.expect(t, rec.crop.z > 0, "the recipe has the crop")
+	session.wait_until(s, app, edit_shown, "the cropped picture is drawn")
+	sl := slot_of(app, current_path(app))
+	want := develop.size_of(rec, sl.picture.source.x, sl.picture.source.y)
+	testing.expect(t, want.x < sl.picture.source.x / 2 + 2, "the crop's size is half")
+}
+
+// The folder exported to JPEG, no larger than 100 pixels, the camera's details kept and upright; the originals stay.
+@(test)
+the_folder_is_exported :: proc(t: ^testing.T) {
+	dir := samples(t)
+	out := testkit.temp_folder(t, "galerie-export")
+	s, app := start(t, sample_path(dir, .Harbour))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	recipe_set(app, current_path(app), {toggles = {.Invert}})
+	f := &app.export.form
+	f.all, f.format, f.quality, f.sized, f.longest, f.keep = 1, int(develop.Format.Jpeg), 80, true, 100, true
+	f.folder = strings.clone(out, runtime.heap_allocator())   // (the App's: freed by it)
+	session.key(s, .E, {.Ctrl, .Shift})
+	session.wait_text(s, "Keep the camera")
+	session.save_png(s, "export_dialog.png")
+	testing.expect(t, export_from_form(app), "the export starts")
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "the export ends")
+	testing.expect_value(t, app.export.failed, 0)
+	testing.expect_value(t, len(app.export.written), len(app.folder.entries))
+	for w in app.export.written {
+		testing.expect_value(t, filepath.dir(w), filepath.dir(fmt.tprintf("%s/x", out)))
+		data, err := os.read_entire_file_from_path(w, context.temp_allocator)
+		testing.expect(t, err == nil)
+		img, _, ok := image.decode(data, context.temp_allocator)
+		testing.expectf(t, ok && max(img.width, img.height) <= 100, "%s: %v × %v", w, img.width, img.height)
+		if strings.contains(w, "Harbour") {
+			info := exif.read(data, context.temp_allocator)
+			testing.expectf(t, info.model != "" && info.orientation == 1, "the camera's details kept, upright: %q %d", info.model, info.orientation)
+			testing.expect(t, img.width > img.height, "turned as its file said: wider than tall")
+		}
+	}
+	testing.expect(t, os.exists(sample_path(dir, .Harbour)), "the original stays")
+}
+
+// Save as writes the edited picture in the format of its name; Ctrl+P prints it (headless: counted).
+@(test)
+save_as_and_print :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	recipe_set(app, current_path(app), {size = {120, 75}})
+	to := fmt.tprintf("%s/copy.webp", testkit.temp_folder(t, "galerie-save"))
+	testing.expect(t, save_as(app, current_path(app), to))
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "written")
+	data, err := os.read_entire_file_from_path(to, context.temp_allocator)
+	testing.expect(t, err == nil, "the copy is written")
+	img, _, ok := image.decode(data, context.temp_allocator)
+	if image.webp_available() { testing.expectf(t, ok && img.width == 120 && img.height == 75, "its size is the recipe's: %v × %v", img.width, img.height) }
+	session.key(s, .P, {.Ctrl})
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 }, "printed")
+}
+
+// F2 renames the picture; Ctrl+Z gives it its name back.
+@(test)
+a_picture_is_renamed_and_back :: proc(t: ^testing.T) {
+	dir := samples(t)
+	path := sample_path(dir, .Dusk)
+	s, app := start(t, path)
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.key(s, .F2)
+	session.wait_text(s, "Rename the picture")
+	session.key(s, .A, {.Ctrl})
+	session.type_text(s, "Evening.png")
+	session.key(s, .Return)
+	to := fmt.tprintf("%s%cEvening.png", dir, filepath.SEPARATOR)
+	session.wait_until(s, to, proc(s: ^session.Session, to: string) -> bool { return os.exists(to) }, "renamed")
+	testing.expect(t, !os.exists(path), "the old name is gone")
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !app.folder.listing && strings.has_suffix(current_path(app), "Evening.png") }, "shown under its new name")
+	session.key(s, .Z, {.Ctrl})
+	session.wait_until(s, path, proc(s: ^session.Session, p: string) -> bool { return os.exists(p) }, "its name back")
+}
+
+// A right click on the picture opens its menu with the edits and the copies.
+@(test)
+the_picture_has_its_menu :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	k := app.main.state.scale
+	// (the pointer there first, as a hand moves it before it clicks: what is under it is known from the last frame)
+	session.move(s, picture_centre(app) * k)
+	session.frames(s, 2)
+	session.click_at(s, picture_centre(app) * k, .Right)
+	session.wait_text(s, "Save a copy as…")
+	session.wait_text(s, "Flip left to right")
+	session.save_png(s, "context_menu.png")
+}
+
+// A picture whose name starts with a dot is listed only when asked (Ctrl+H).
+@(test)
+hidden_pictures_are_listed_when_asked :: proc(t: ^testing.T) {
+	dir := samples(t)
+	data, _ := os.read_entire_file_from_path(sample_path(dir, .Dusk), context.temp_allocator)
+	_ = os.write_entire_file(fmt.tprintf("%s/.hidden.png", dir), data)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	n := len(app.folder.entries)
+	session.key(s, .H, {.Ctrl})
+	Count :: struct { app: ^App, n: int }
+	session.wait_until(s, Count{app, n + 1}, proc(s: ^session.Session, c: Count) -> bool { return !c.app.folder.listing && len(c.app.folder.entries) == c.n }, "the hidden picture listed")
+}

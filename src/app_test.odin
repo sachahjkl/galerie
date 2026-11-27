@@ -198,13 +198,21 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 	s, app := start(t, path)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .R)
-	testing.expect_value(t, slot_of(app, path).turn, 1)
 	Turned :: struct { path: string, o: int }
 	turned :: proc(s: ^session.Session, w: Turned) -> bool {
 		data, err := os.read_entire_file_from_path(w.path, context.temp_allocator)
 		return err == nil && exif.read(data, context.temp_allocator).orientation == w.o
 	}
 	session.wait_until(s, Turned{path, 3}, turned, "the file says a half turn")
+	// (the file holds the turn: its pixels are read again with it, and the picture shows standing)
+	standing :: proc(s: ^session.Session, app: ^App) -> bool {
+		sl := slot_of(app, current_path(app))
+		if sl == nil || sl.state != .Ready { return false }
+		w, h := sl.picture.source.x, sl.picture.source.y
+		if ((sl.turn % 4) + 4) % 2 == 1 { w, h = h, w }
+		return h > w
+	}
+	session.wait_until(s, app, standing, "the picture shows turned: taller than wide")
 	after, _ := os.read_entire_file_from_path(path, context.temp_allocator)
 	testing.expect_value(t, len(after), len(before))
 	diff := 0
@@ -212,6 +220,7 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 	testing.expect_value(t, diff, 1)   // (one byte: the orientation's)
 	session.key(s, .Z, {.Ctrl})
 	session.wait_until(s, Turned{path, 6}, turned, "the file says a quarter again")
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !standing(s, app) && slot_of(app, current_path(app)).state == .Ready }, "the picture shows as before: wider than tall")
 	testing.expect_value(t, slot_of(app, path).turn, 0)
 }
 

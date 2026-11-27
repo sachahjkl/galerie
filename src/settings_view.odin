@@ -66,10 +66,10 @@ settings_changed :: proc(user: rawptr, name: string) {
 // galerie's values read again from the registry, and what follows them: another order lists the folder again.
 settings_reread :: proc(app: ^App) {
 	context.allocator = runtime.heap_allocator()   // (the settings are the App's, whoever calls: the page, a command)
-	order := [2]int{int(app.settings.sort), int(app.settings.reverse)}
+	order := [3]int{int(app.settings.sort), int(app.settings.reverse), int(app.settings.hidden)}
 	settings_free(&app.settings)
 	app.settings = prefs_read(&app.prefs)
 	app.announcer.mode = announce_mode(app)
 	app_title_follow(app)
-	if order != {int(app.settings.sort), int(app.settings.reverse)} { folder_sort_again(app) }
+	if order != {int(app.settings.sort), int(app.settings.reverse), int(app.settings.hidden)} { folder_sort_again(app) }
 }

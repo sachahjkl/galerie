@@ -14,5 +14,7 @@ gui_toolkit's standard settings (its docs/settings.md). galerie's own:
 | `view.backdrop` | `theme` | behind the picture: `theme`, `black`, `grey`, `white` |
 | `view.wrap` | `true` | after the last picture comes the first, before the first the last |
 | `view.slideshow_seconds` | `4` | how long each picture shows in the slideshow (F5) |
+| `view.hidden` | `false` | a folder's pictures whose names start with a dot are listed too (Ctrl+H) |
+| `files.recent` | `""` | the pictures opened last, the newest first, one path a line (File > Recent); galerie writes it |
 | `window.width` | `1200` | the window's width at its first start, in logical pixels |
 | `window.height` | `800` | the window's height at its first start, in logical pixels |

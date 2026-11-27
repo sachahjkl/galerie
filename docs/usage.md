@@ -16,10 +16,10 @@ numbers: `2` before `10`; by date; by size; reversed).
 | Key or action | What it does |
 |---|---|
 | Right, Page Down, Space; Left, Page Up, Backspace | the next picture; the previous one |
-| Shift and the wheel | the next or previous picture |
+| Shift and the wheel | moves the picture across |
 | Home, End | the first, the last picture |
-| The wheel | zooms in or out where the pointer is |
-| A drag | moves a picture larger than the window |
+| The wheel | zooms in or out where the pointer is; over the strip, moves the strip |
+| A drag | moves a picture larger than the window; with Ctrl, or from a thumbnail, gives the file to another program |
 | A double click | from fitted to one to one, and back |
 | 0, 1, 2, +, - | fit the window; one pixel of the picture per pixel of the screen; fill the window; zoom in, out |
 | G | the folder as a grid of cards (+ and - change their size; Enter shows the card's picture) |
@@ -29,6 +29,10 @@ numbers: `2` before `10`; by date; by size; reversed).
 | F11, F5, Esc | full screen; slideshow; leave either |
 | Ctrl+G | a picture by its name (`@` in the palette) |
 | Ctrl+K, F1 | every command and setting; every key |
+| Ctrl+H | the hidden pictures (names that start with a dot) |
+
+The menu bar is in the title bar: File, Edit, View, Image. Every line says its key; a line that cannot act now is
+greyed.
 
 The details are a panel at the window's right. Its strip's menu floats it, docks it elsewhere or opens it in a window
 of its own; galerie remembers where.
@@ -42,12 +46,31 @@ details say the size shown.
 |---|---|
 | R, Shift+R | turn right, left. A JPEG's file keeps the turn in its metadata: its pixels are not decoded again, nothing is lost. Another kind of picture is turned in the view while galerie runs |
 | Delete | moves the picture to the system's trash |
-| Ctrl+Z | puts back what was moved to the trash, or turns back |
+| Ctrl+Z, Ctrl+Y | puts back what was moved to the trash, turns back, undoes an edit or a rename; does it again |
+| F2 | renames the picture |
+| Ctrl+V | the picture on the clipboard saved as a new PNG in the folder, then shown |
 | Ctrl+C, Ctrl+Shift+C | copies the picture, its path |
 | Ctrl+E | draws on a copy: arrows, boxes, text, a highlighter, a blur; Done saves "<name> (drawn).png" beside it |
 
-A right click on the picture, a card or a thumbnail opens its menu: the same acts, Show in folder, Open with, and the
-system's own acts for the file.
+A right click on the picture, a card or a thumbnail opens its menu: the same acts, the edits, Save a copy, Export,
+Show in folder, Open with, Properties, and the system's own acts for the file.
+
+## Edit
+
+The edits leave the file alone: galerie keeps them while it runs and writes them only in a copy. Each one shows at
+once (a reduced picture first, then the whole) and Ctrl+Z undoes it. The status bar says "edited, the file unchanged".
+
+| Key | What it does |
+|---|---|
+| H, V | flips left to right; top to bottom |
+| C | crops: drag the frame's inside, edges or corners; a ratio (free, the picture's own, 1:1, 4:3, 3:2, 16:9, 5:4; Swap for portrait); the thirds' lines guide. Enter crops, Esc leaves |
+| Shift+S, Shift+C | resizes (a size, the ratio kept, the resampling); the canvas size (the picture placed by thirds, the space added transparent, black or white) |
+| A | the edit panel: exposure, brightness, contrast, gamma, black and white levels, saturation, hue, sharpen, blur, noise; a double click on a slider puts it back |
+| Shift+L, Shift+G, Shift+I | auto levels, grayscale, invert |
+| Shift+H, Shift+B, Shift+N | sharpen, blur, reduce the noise (the panel sets how much) |
+| Ctrl+Shift+S | saves a copy with the edits; the format is the name's (PNG, JPEG, WebP, BMP); the camera's details stay |
+| Ctrl+Shift+E | exports the picture or the whole folder: the format, the quality, lossless WebP, a longest side, the camera's details kept or not, the folder. A bar counts, Stop stops between two pictures. A name taken gets a number: nothing is written over |
+| Ctrl+P | prints the picture with its edits through the system's dialog |
 
 ## Formats
 

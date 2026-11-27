@@ -100,6 +100,7 @@ card :: proc(app: ^App, at: int, side, height, em: f32) {
 		go_to(app, at)
 		picture_menu_open(app)
 	}
+	drag_out_follow(app, b, sig, e.path)
 	if ui.parent(b) { card_body(app, e, shown, side, em) }
 }
 

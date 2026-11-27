@@ -92,6 +92,12 @@ App :: struct {
 	edits:         tasks.Pool,          // the file's own changes, one at a time, in their order (edits.odin)
 	lister:        tasks.Pool,          // the folder's listings, the newest first (folder.odin)
 	undo:          [dynamic]Undo,       // what Ctrl+Z puts back (edits.odin)
+	redo:          [dynamic]Undo,       // what Ctrl+Y does again
+	edit:          Edit_View,           // the edits that leave the file alone (edit.odin)
+	export:        Export_View,         // save as, export, print (export.odin)
+	rename_field:  ui.Line_Edit,
+	size_form:     Size_Form,           // the resize and canvas dialogs (adjust.odin)
+	rename_path:   string,              // owned: the picture the rename prompt is for
 	turns:         map[string]int,      // quarters a picture is turned in the view only, by path (keys owned)
 
 	// the view of them
@@ -197,6 +203,9 @@ app_open :: proc(o: App_Options) -> ^App {
 	app.turns = make(map[string]int)
 	app.checker = checker_texture(&app.shared.r)
 	loader_start(&app.loader, render.max_texture_size(&app.shared.r))
+	edit_start(app)
+	export_start(app)
+	adjust_register(app)
 	thumbs_start(app)
 	debug_panel_register(app)
 	if o.path != "" { open_path(app, o.path) }
@@ -220,6 +229,8 @@ app_close :: proc(app: ^App) {
 	ui.post_close(&app.main.state)
 	// (their answers find the window closed: each job frees what it was given; the textures are the renderer's)
 	loader_stop(app)
+	edit_stop(app)
+	export_stop(app)
 	thumbs_stop(app)
 	folder_stop(app)
 	tasks.stop(&app.edits, edit_lost)
@@ -254,6 +265,9 @@ app_free :: proc(app: ^App) {
 	delete(app.opening)
 	undo_clear(app)
 	delete(app.undo)
+	delete(app.redo)
+	ui.line_edit_destroy(&app.rename_field)
+	delete(app.rename_path)
 	for k in app.turns { delete(k) }
 	delete(app.turns)
 	grid_destroy(&app.grid)
@@ -387,9 +401,20 @@ picture_arrived :: proc(app: ^App, s: ^Slot) {
 		// (the picture the person opened, not each one gone through: a key held through a folder wrote the desktop's
 		// list once per picture)
 		if app.recent && !app.headless { launch(app, .Recent, s.path, id = mime_of(s.picture.format)) }
+		if app.recent { recent_note(app, s.path) }
 		app.recent = false
 	}
 	app.slide_due = ui.now_ms() + app.settings.slide_ms
+}
+
+// The picture opened goes first in File > Recent (a preference galerie writes, files.recent).
+recent_note :: proc(app: ^App, path: string) {
+	lines := make([dynamic]string, context.temp_allocator)
+	append(&lines, path)
+	for r in app.settings.recent {
+		if r != path && len(lines) < RECENT_KEPT { append(&lines, r) }
+	}
+	pref_set_string(app, RECENT_PREF, strings.join(lines[:], "\n", context.temp_allocator))
 }
 
 mime_of :: proc(f: picture.Format) -> string {

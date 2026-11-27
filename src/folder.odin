@@ -46,6 +46,7 @@ Listing :: struct {
 	path:    string,   // what was opened: a picture or a folder (owned)
 	sort:    Sort,
 	reverse: bool,
+	hidden:  bool,     // the names that start with a dot are listed too
 	// the answer
 	dir:     string,   // owned
 	entries: []Entry,  // owned, each string too
@@ -60,7 +61,7 @@ folder_list :: proc(app: ^App, path: string) {
 	f.ticket += 1
 	f.listing = true
 	l := new(Listing, heap)
-	l^ = {app = app, ticket = f.ticket, path = strings.clone(path, heap), sort = app.settings.sort, reverse = app.settings.reverse}
+	l^ = {app = app, ticket = f.ticket, path = strings.clone(path, heap), sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
 	if !tasks.add(&app.lister, listing_work, l) { listing_free(l) }
 }
 
@@ -90,6 +91,8 @@ listing_work :: proc(data: rawptr) {
 	list := make([dynamic]Entry)
 	for fi in infos {
 		if fi.type == .Directory || !picture.name_shows(fi.name) { continue }
+		// (a hidden picture opened by its path is shown, its folder's other hidden ones not)
+		if !l.hidden && strings.has_prefix(fi.name, ".") && fi.fullpath != opened { continue }
 		append(&list, Entry{
 			name = strings.clone(fi.name), path = strings.clone(fi.fullpath), size = fi.size,
 			modified = time.to_unix_nanoseconds(fi.modification_time) / 1e6,
