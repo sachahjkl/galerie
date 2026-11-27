@@ -73,8 +73,8 @@ a_thumbnail_drags_its_file_out :: proc(t: ^testing.T) {
 	cell := session.get(s, fmt.tprintf("cell%d", e.id))
 	from := session.center(cell)
 	session.drag(s, from, from + {0, -120})
-	testing.expect_value(t, len(app.dragged), 1)
-	if len(app.dragged) == 1 { testing.expect_value(t, app.dragged[0], e.path) }
+	testing.expect_value(t, len(app.drag_out.recorded), 1)
+	if len(app.drag_out.recorded) == 1 { testing.expect_value(t, app.drag_out.recorded[0], e.path) }
 }
 
 // The frame of the picture shown is drawn over its thumbnail: its colour on all four sides, dark and light.

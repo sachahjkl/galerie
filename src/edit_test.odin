@@ -14,11 +14,10 @@ import session "gt:testkit/session"
 import "gt:testkit"
 import develop "develop"
 
-// The edited picture is on the screen: the newest preview came back.
+// The edited picture is on the screen: GPU-only colour edits are ready immediately, CPU edits wait for the worker.
 @(private = "file")
 edit_shown :: proc(s: ^session.Session, app: ^App) -> bool {
-	ev := &app.edit
-	return ev.texture != 0 && ev.shown_path == current_path(app) && ev.shown.recipe == recipe_of(app, current_path(app)) && ev.shown_full
+	return edit_ready(app)
 }
 
 // The menu bar's Image menu flips the picture; Ctrl+Z puts it back, Ctrl+Y does it again; the file is untouched.
@@ -43,20 +42,40 @@ the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
 	testing.expect(t, string(after) == string(before), "the file is untouched")
 }
 
-// Grayscale is previewed on a worker: the picture drawn is grey where the file is blue.
+// Grayscale and tone LUT adjustments preview on the graphics card without running the CPU develop worker, and match
+// the pixels develop.apply writes; a spatial filter (blur) runs on the worker.
 @(test)
-an_edit_is_previewed_on_a_worker :: proc(t: ^testing.T) {
+an_edit_is_previewed_on_gpu_and_worker :: proc(t: ^testing.T) {
 	dir := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.frames(s, 2)
+	c := (app.shown.lo + app.shown.hi) * 0.5
+	sample_y := int(c.y * 0.6 + app.shown.lo.y * 0.4)
+	base_px := session.pixel(session.capture(s), int(c.x), sample_y)
+
+	// Tone LUT (exposure +1 EV) previews on the GPU with zero develop worker answers.
+	recipe_set(app, current_path(app), {adjust = {exposure = 1}})
+	session.frames(s, 3)
+	testing.expect_value(t, app.edit.answers, 0)
+	lit_px := session.pixel(session.capture(s), int(c.x), sample_y)
+	lut, _ := develop.tone_lut({exposure = 1})
+	testing.expectf(t, abs(int(lit_px.r) - int(lut[base_px.r][0])) <= 3 && abs(int(lit_px.g) - int(lut[base_px.g][1])) <= 3 && abs(int(lit_px.b) - int(lut[base_px.b][2])) <= 3,
+		"exposure LUT on GPU: base %v -> got %v, want %v", base_px, lit_px, [3]u8{lut[base_px.r][0], lut[base_px.g][1], lut[base_px.b][2]})
+
+	// Grayscale also previews on the GPU without waking the develop worker.
+	recipe_set(app, current_path(app), {})
 	session.key(s, .G, {.Shift})
 	testing.expect(t, .Grayscale in recipe_of(app, current_path(app)).toggles)
-	session.wait_until(s, app, edit_shown, "the grey picture is drawn")
 	session.frames(s, 3)
-	img := session.capture(s)
-	c := (app.shown.lo + app.shown.hi) * 0.5
-	px := session.pixel(img, int(c.x), int(c.y * 0.6 + app.shown.lo.y * 0.4))
+	testing.expect_value(t, app.edit.answers, 0)
+	px := session.pixel(session.capture(s), int(c.x), sample_y)
 	testing.expectf(t, abs(int(px.r) - int(px.b)) <= 3 && abs(int(px.g) - int(px.b)) <= 3, "grey on the screen: %v", px)
+
+	// A spatial filter (blur) runs on the develop worker, never on the UI thread.
+	session.key(s, .B, {.Shift})
+	session.wait_until(s, app, edit_shown, "the blurred picture is drawn")
+	testing.expect(t, app.edit.answers > 0, "blur ran on the develop worker")
 	testing.expect_value(t, app.loader.on_ui, 0)
 }
 
@@ -236,11 +255,12 @@ a_picture_is_renamed_and_back :: proc(t: ^testing.T) {
 	session.wait_until(s, path, proc(s: ^session.Session, p: string) -> bool { return os.exists(p) }, "its name back")
 }
 
-// A right click on the picture opens its menu with the edits and the copies.
+// A right click on the picture opens its menu with the edits, the copies and Set as wallpaper.
 @(test)
 the_picture_has_its_menu :: proc(t: ^testing.T) {
 	dir := samples(t)
-	s, app := start(t, sample_path(dir, .Dusk))
+	path := sample_path(dir, .Dusk)
+	s, app := start(t, path)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	k := app.main.state.scale
 	// (the pointer there first, as a hand moves it before it clicks: what is under it is known from the last frame)
@@ -249,7 +269,11 @@ the_picture_has_its_menu :: proc(t: ^testing.T) {
 	session.click_at(s, picture_centre(app) * k, .Right)
 	session.wait_text(s, "Save a copy as…")
 	session.wait_text(s, "Flip left to right")
+	session.wait_text(s, "Set as wallpaper")
 	session.save_png(s, "context_menu.png")
+	session.click_text(s, "Set as wallpaper")
+	testing.expect_value(t, len(app.opened), 1)
+	if len(app.opened) == 1 { testing.expect_value(t, app.opened[0], fmt.tprintf("Wallpaper:%s", path)) }
 }
 
 // A picture whose name starts with a dot is listed only when asked (Ctrl+H).

@@ -46,6 +46,8 @@ Picture_Draw :: struct {
 	quarters: int,
 	size:     [2]f32,   // the texture's pixels
 	opaque:   bool,
+	filters:  [5]draw.Filter,
+	filter_n: int,
 }
 
 viewer_build :: proc(app: ^App, em: f32, full: bool) {
@@ -86,18 +88,20 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 	if q % 2 == 1 { content = {content.y, content.x} }
 	d := ui.frame_new(Picture_Draw)
 	d^ = {texture = tex, checker = app.checker, quarters = q, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
-	// (with edits: their texture, turned already, its size at one to one the recipe's; the crop shows the whole while it
-	// is drawn)
-	// (the crop's frame is in shares of the picture before its crop and its canvas: a canvas shown would shift it)
+	// (with edits: geometry, auto levels and spatial filters run on the develop worker; pointwise colours and the tone
+	// table run on the graphics card through draw.push_effects. The crop's frame is in shares of the picture before its
+	// crop and its canvas: a canvas shown would shift it)
 	r := recipe_of(app, s.path)
 	if app.edit.crop.on { r.crop, r.canvas = {}, {} }
 	edited := !develop.is_none(r)
-	if edited {
-		if etex, econtent, esize, ok := edit_texture(app, s, r); ok {
+	cpu_r, gpu_r := develop.split_gpu(r)
+	if !develop.is_none(cpu_r) {
+		if etex, econtent, esize, ok := edit_texture(app, s, cpu_r); ok {
 			d^ = {texture = etex, checker = app.checker, size = esize, opaque = false}
 			content = econtent
 		}
 	}
+	if !develop.is_none(gpu_r) { d.filter_n = edit_gpu_filters(app, gpu_r, d.filters[:]) }
 	// (the crop's bar above the picture, not over it: over it, it covered the frame's top edge and its handles)
 	if app.edit.crop.on { crop_bar(app) }
 	ui.next({width = ui.fill(), height = ui.fill()})
@@ -194,10 +198,13 @@ picture_draw :: proc(dc: ^draw.Context, dst: ui.Rect, user: rawptr) {
 		_ = draw.set_image_filter(dc, before)
 	}
 	// (large pixels: squares, as an editor shows them; smaller: smooth, its mips when it is reduced)
+	// (GPU colour filters wrap only the picture texture, never the transparency checkerboard behind it)
 	k := (rect.max.x - rect.min.x) / max(d.size.x, 1)
+	if d.filter_n > 0 { draw.push_effects(dc, rect, {alpha = 1, filters = d.filters[:d.filter_n]}) }
 	before := draw.set_image_filter(dc, k >= PIXELATED_FROM ? .Pixelated : .Smooth)
 	draw.image(dc, d.texture, rect)
 	_ = draw.set_image_filter(dc, before)
+	if d.filter_n > 0 { draw.pop_layer(dc) }
 }
 
 // The colour behind the picture.

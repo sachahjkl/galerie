@@ -10,6 +10,7 @@ import "core:os"
 import "core:strings"
 import "core:sync"
 import base "gt:base"
+import "gt:draw"
 import host "gt:host"
 import image "gt:image"
 import "gt:render"
@@ -68,6 +69,11 @@ Edit_View :: struct {
 	shown_path: string,         // owned
 	shown_full: bool,
 	answers:  int,              // (tests) answers taken
+	// GPU LUT preview: one 256-entry texture updated when tone adjustments change
+	lut_tex:     render.Texture,
+	lut_table:   image.Lut,
+	lut_version: u64,
+	lut_valid:   bool,
 	// one undo a gesture
 	join_control: string,       // not owned: a control's id, a constant ("": the gesture ended)
 	join_ms:  f64,
@@ -85,6 +91,7 @@ edit_stop :: proc(app: ^App) {
 	ev := &app.edit
 	tasks.stop(&ev.pool, proc(data: rawptr) { develop_job_free((^Develop_Job)(data)) })
 	if ev.texture != 0 { render.destroy_texture(&app.shared.r, ev.texture) }
+	if ev.lut_tex != 0 { render.destroy_texture(&app.shared.r, ev.lut_tex) }
 	source_release(ev.source)
 	heap := runtime.heap_allocator()
 	for k in ev.recipes { delete(k, heap) }
@@ -183,6 +190,58 @@ edit_texture :: proc(app: ^App, s: ^Slot, r: develop.Recipe) -> (tex: render.Tex
 		content = {f32(osz.x), f32(osz.y)}
 	}
 	return ev.texture, content, {f32(ev.tex_size.x), f32(ev.tex_size.y)}, true
+}
+
+// GPU filters for the pointwise colour portion of a recipe (develop.split_gpu), in the exact order develop.colour
+// applies them: tones LUT, saturation, hue, BT.601 grayscale, invert. Updates the 256-entry LUT texture only when the
+// table changes. Returns the number of filters written into `out` (at most 5).
+edit_gpu_filters :: proc(app: ^App, gpu: develop.Recipe, out: []draw.Filter) -> (n: int) {
+	ev := &app.edit
+	if lut, identity := develop.tone_lut(gpu.adjust); !identity {
+		if ev.lut_tex == 0 {
+			ev.lut_tex = draw.lut_texture(&app.shared.r, &lut)
+			ev.lut_table, ev.lut_valid = lut, ev.lut_tex != 0
+			ev.lut_version += 1
+		} else if !ev.lut_valid || ev.lut_table != lut {
+			draw.lut_texture_update(&app.shared.r, ev.lut_tex, &lut)
+			ev.lut_table, ev.lut_valid = lut, true
+			ev.lut_version += 1
+		}
+		if ev.lut_tex != 0 && n < len(out) {
+			out[n] = draw.filter_lut(ev.lut_tex, ev.lut_version)
+			n += 1
+		}
+	}
+	if gpu.adjust.saturation != 0 && n < len(out) {
+		out[n] = draw.filter_saturate(1 + clamp(gpu.adjust.saturation, -1, 1))
+		n += 1
+	}
+	if gpu.adjust.hue != 0 && n < len(out) {
+		out[n] = draw.filter_hue_rotate(gpu.adjust.hue)
+		n += 1
+	}
+	if .Grayscale in gpu.toggles && n < len(out) {
+		// (matches image.grayscale's BT.601 weights: (77 r + 150 g + 29 b + 128) >> 8)
+		r, g, b: f32 = 77.0 / 256.0, 150.0 / 256.0, 29.0 / 256.0
+		out[n] = draw.filter_matrix({r, g, b, 0, 0, r, g, b, 0, 0, r, g, b, 0, 0, 0, 0, 0, 1, 0})
+		n += 1
+	}
+	if .Invert in gpu.toggles && n < len(out) {
+		out[n] = draw.filter_invert(1)
+		n += 1
+	}
+	return n
+}
+
+// Whether the current picture's edits are ready on screen: GPU-only colour edits are ready immediately; recipes with
+// a CPU stage wait for the develop worker's full pass.
+edit_ready :: proc(app: ^App) -> bool {
+	p := current_path(app)
+	r := recipe_of(app, p)
+	cpu, _ := develop.split_gpu(r)
+	if develop.is_none(cpu) { return true }
+	ev := &app.edit
+	return ev.texture != 0 && ev.shown_path == p && ev.shown.recipe == cpu && ev.shown_full
 }
 
 ////////////////////////////////

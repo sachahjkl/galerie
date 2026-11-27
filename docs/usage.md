@@ -32,7 +32,7 @@ numbers: `2` before `10`; by date; by size; reversed).
 | Ctrl+H | the hidden pictures (names that start with a dot) |
 
 The menu bar is in the title bar: File, Edit, View, Image. Every line says its key; a line that cannot act now is
-greyed.
+greyed. Press Alt with a menu's letter (or F10 / Alt alone) to open and move through the menus from the keyboard.
 
 The details are a panel at the window's right. Its strip's menu floats it, docks it elsewhere or opens it in a window
 of its own; galerie remembers where.
@@ -53,12 +53,13 @@ details say the size shown.
 | Ctrl+E | draws on a copy: arrows, boxes, text, a highlighter, a blur; Done saves "<name> (drawn).png" beside it |
 
 A right click on the picture, a card or a thumbnail opens its menu: the same acts, the edits, Save a copy, Export,
-Show in folder, Open with, Properties, and the system's own acts for the file.
+Show in folder, Open with, Properties, Set as wallpaper, and the system's own acts for the file.
 
 ## Edit
 
-The edits leave the file alone: galerie keeps them while it runs and writes them only in a copy. Each one shows at
-once (a reduced picture first, then the whole) and Ctrl+Z undoes it. The status bar says "edited, the file unchanged".
+The edits leave the file alone: galerie keeps them while it runs and writes them only in a copy. Tone and colour
+adjustments preview directly on the graphics card; geometry and spatial filters run off the interface thread (a reduced
+picture first, then the whole) and Ctrl+Z undoes each change. The status bar says "edited, the file unchanged".
 
 | Key | What it does |
 |---|---|

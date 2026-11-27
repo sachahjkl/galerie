@@ -206,9 +206,9 @@ PASTE_KEY_NAME :: "galerie_paste"
 // At each build: the clipboard's picture once its owner gave it, written on the edits' thread (decoded there when it
 // is not a PNG).
 paste_follow :: proc(app: ^App) {
-	a, ok := ui.paste_answer(ui.key_from_string(0, PASTE_KEY_NAME), {.Image})
+	a, ok := ui.paste_answer(ui.key_from_string(0, PASTE_KEY_NAME), {.Image, .Nothing})
 	if !ok || app.paste_dir == "" { return }
-	if len(a.image.data) == 0 { say(app, i18n.tr("The clipboard holds no picture")); return }
+	if a.kind == .Nothing || len(a.image.data) == 0 { say(app, i18n.tr("The clipboard holds no picture")); return }
 	heap := runtime.heap_allocator()
 	j := new(Edit_Job, heap)
 	j^ = {app = app, kind = .Paste, to = strings.clone(app.paste_dir, heap), mime = strings.clone(a.image.mime, heap)}

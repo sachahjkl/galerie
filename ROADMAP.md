@@ -28,11 +28,6 @@
   tiles, instead of reduced to the card's limit.
 - **A drawing sharp at every zoom.** An SVG drawn again at the zoom shown instead of once at 2048 pixels.
 
-- **Set as wallpaper.** The picture shown as the desktop's background, from its menu: waits for a call of the
-  toolkit (the desktop portal on Linux, the system's setting on Windows).
-- **Edits previewed on the graphics card.** The tones drawn by a table (LUT) effect of the toolkit's draw, so that a
-  slider moves a 50 MP picture as fast as a small one (src/md/features/develop.md).
-
 ## Maybe
 
 - **Video.** Short clips beside the photographs: the toolkit's gt:h264 decodes one kind; the others wait for a system

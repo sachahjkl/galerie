@@ -56,6 +56,19 @@ has_colour :: proc(r: Recipe) -> bool {
 	return a != {} && a != Adjust{gamma = 1, white = 1} || r.toggles != {} || r.sharpen > 0 || r.blur > 0 || r.denoise > 0
 }
 
+// Splits `r` into what must run on the CPU worker (`cpu`) and what can run on the graphics card after it (`gpu`).
+// When a spatial filter after colour (denoise, blur, sharpen) is set, the whole recipe runs on the CPU so those
+// filters see the exact colour-adjusted pixels.
+split_gpu :: proc(r: Recipe) -> (cpu, gpu: Recipe) {
+	if r.denoise > 0 || r.blur > 0 || r.sharpen > 0 { return r, {} }
+	cpu = r
+	cpu.adjust = {}
+	cpu.toggles -= {.Grayscale, .Invert}
+	gpu.adjust = r.adjust
+	gpu.toggles = r.toggles & {.Grayscale, .Invert}
+	return
+}
+
 // The size the recipe makes of a picture of `w` by `h` (its own pixels): what the export says before it runs.
 size_of :: proc(r: Recipe, w, h: int) -> [2]int {
 	s := [2]int{w, h}
@@ -131,8 +144,8 @@ apply_owned :: proc(img: image.Image, r: Recipe, k: f32 = 1, allocator := contex
 // The colours of `img` changed in place, as the recipe says (`k`: as apply's).
 colour :: proc(img: image.Image, r: Recipe, k: f32 = 1) {
 	if .Auto_Levels in r.toggles { auto_levels(img) }
-	table, identity := tone_table(r.adjust)
-	if !identity { apply_table(img, &table) }
+	lut, identity := tone_lut(r.adjust)
+	if !identity { image.lut_apply(img, &lut) }
 	if r.adjust.saturation != 0 { image.saturation(img, 1 + clamp(r.adjust.saturation, -1, 1)) }
 	if r.adjust.hue != 0 { image.hue_rotate(img, r.adjust.hue) }
 	if .Grayscale in r.toggles { image.grayscale(img) }
@@ -145,9 +158,9 @@ colour :: proc(img: image.Image, r: Recipe, k: f32 = 1) {
 	if r.sharpen > 0 { image.sharpen(img, r.sharpen) }
 }
 
-// The tones as one table: the levels, the gamma, the exposure, then the brightness and the contrast. identity: it
-// changes nothing.
-tone_table :: proc(a: Adjust) -> (t: [256]u8, identity: bool) {
+// The tones as one 256-entry table (levels, gamma, exposure, brightness, contrast), for both image.lut_apply (CPU)
+// and draw.filter_lut (GPU). `identity`: the table changes nothing.
+tone_lut :: proc(a: Adjust) -> (l: image.Lut, identity: bool) {
 	black := clamp(a.black, 0, 0.99)
 	white := a.white > 0 ? clamp(a.white, black + 0.01, 1) : 1
 	gamma := a.gamma > 0 ? clamp(a.gamma, 0.1, 10) : 1
@@ -155,14 +168,15 @@ tone_table :: proc(a: Adjust) -> (t: [256]u8, identity: bool) {
 	c := clamp(a.contrast, -1, 0.99)
 	slope := math.tan((c + 1) * math.PI / 4)
 	identity = true
-	for &v, i in t {
+	for &e, i in l {
 		x := (f32(i) / 255 - black) / (white - black)
 		x = clamp(x, 0, 1)
 		if gamma != 1 { x = math.pow(x, 1 / gamma) }
 		// (exposure is light: multiplied in linear values, as a camera's stop, then encoded again)
 		if gain != 1 { x = to_srgb(to_linear(x) * gain) }
 		x = (x - 0.5) * slope + 0.5 + clamp(a.brightness, -1, 1)
-		v = u8(clamp(x * 255, 0, 255) + 0.5)
+		v := u8(clamp(x * 255, 0, 255) + 0.5)
+		e = {v, v, v, u8(i)}
 		if int(v) != i { identity = false }
 	}
 	return
@@ -171,15 +185,6 @@ tone_table :: proc(a: Adjust) -> (t: [256]u8, identity: bool) {
 // sRGB's transfer: an encoded value (0 .. 1) to linear light, and back.
 to_linear :: proc(x: f32) -> f32 { return x <= 0.04045 ? x / 12.92 : math.pow((x + 0.055) / 1.055, 2.4) }
 to_srgb :: proc(x: f32) -> f32 { return x <= 0.0031308 ? x * 12.92 : 1.055 * math.pow(max(x, 0), 1 / 2.4) - 0.055 }
-
-@(private = "file")
-apply_table :: proc(img: image.Image, t: ^[256]u8) #no_bounds_check {
-	n := img.width * img.height * 4
-	for i := 0; i < n; i += 4 {
-		p := img.pixels[i:][:4]
-		p[0], p[1], p[2] = t[p[0]], t[p[1]], t[p[2]]
-	}
-}
 
 // Each channel stretched so that its darkest 0.5 % is black and its lightest 0.5 % white (the transparent pixels
 // count for nothing).
@@ -237,13 +242,6 @@ canvas :: proc(img: image.Image, w, h: int, anchor: Anchor, fill: image.Color, a
 		case 1:  place[a] = room
 		}
 	}
-	// (the rows that land inside the canvas, cut at its edges)
-	for y in 0 ..< img.height {
-		ty := place.y + y
-		if ty < 0 || ty >= h { continue }
-		x0, x1 := max(0, -place.x), min(img.width, w - place.x)
-		if x1 <= x0 { continue }
-		copy(out.pixels[(ty * w + place.x + x0) * 4:][:(x1 - x0) * 4], img.pixels[(y * img.width + x0) * 4:][:(x1 - x0) * 4])
-	}
+	image.place(out, img, place.x, place.y)
 	return out
 }

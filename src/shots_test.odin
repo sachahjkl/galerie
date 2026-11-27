@@ -114,7 +114,7 @@ shots :: proc(t: ^testing.T) {
 		recipe_set(app, current_path(app), {adjust = {exposure = 0.3, contrast = 0.12, saturation = 0.2}, sharpen = 0.4})
 		session.key(s, .A)
 		session.wait_text(s, "Exposure")
-		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return app.edit.shown_full && app.edit.shown.recipe == recipe_of(app, current_path(app)) }, "the edited picture is drawn")
+		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return edit_ready(app) }, "the edited picture is drawn")
 		save(s, fmt.tprintf("adjust_%s.png", look))
 		session.key(s, .A)
 		session.key(s, .C)

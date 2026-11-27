@@ -48,8 +48,7 @@ App :: struct {
 	pool:          tasks.Pool,   // what waits on the system: the launches, the applications of "Open with" (launch.odin)
 	install:       prefs_page.Install,   // the install: its offer, its dialog, the settings' page (integration.odin)
 	opened:        [dynamic]string,      // headless: what a launch would have started (owned)
-	dragged:       [dynamic]string,      // headless: the files a drag would have taken out (owned)
-	drag_out:      Drag_Out,             // drag_out.odin
+	drag_out:      ui.Drag_Out,          // drag_out.odin
 
 	// the settings and what follows them
 	prefs:         config.Prefs,
@@ -278,8 +277,7 @@ app_free :: proc(app: ^App) {
 	delete(app.exe)
 	for o in app.opened { delete(o) }
 	delete(app.opened)
-	for d in app.dragged { delete(d) }
-	delete(app.dragged)
+	ui.drag_out_destroy(&app.drag_out)
 	ui.palette_destroy(&app.palette)
 	ui.shortcuts_sheet_destroy(&app.sheet)
 	prefs_page.destroy(&app.settings_page)

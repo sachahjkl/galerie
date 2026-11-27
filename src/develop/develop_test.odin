@@ -22,18 +22,37 @@ at :: proc(img: image.Image, x, y: int) -> image.Color {
 // No adjustment is the identity; each one moves the tones the way it says.
 @(test)
 the_tones_move_as_they_say :: proc(t: ^testing.T) {
-	_, none := tone_table({})
+	_, none := tone_lut({})
 	testing.expect(t, none, "no adjustment changes nothing")
-	_, none = tone_table({gamma = 1, white = 1})
+	_, none = tone_lut({gamma = 1, white = 1})
 	testing.expect(t, none, "gamma 1 and white 1 change nothing")
-	lit, _ := tone_table({exposure = 1})
+	lit, _ := tone_lut({exposure = 1})
 	// (a stop doubles the light, in linear values: 60 encoded is 0.045 linear, twice that is 85 encoded)
-	testing.expectf(t, abs(int(lit[60]) - 85) <= 1, "a stop up: 60 becomes %d", lit[60])
-	mid, _ := tone_table({gamma = 2})
-	testing.expect(t, mid[64] > 64, "a gamma above 1 lightens the middle tones")
-	lv, _ := tone_table({black = 0.2, white = 0.8})
-	testing.expect_value(t, lv[51], 0)
-	testing.expect_value(t, lv[204], 255)
+	testing.expectf(t, abs(int(lit[60][0]) - 85) <= 1, "a stop up: 60 becomes %d", lit[60][0])
+	testing.expect_value(t, lit[60][3], u8(60))
+	mid, _ := tone_lut({gamma = 2})
+	testing.expect(t, mid[64][0] > 64, "a gamma above 1 lightens the middle tones")
+	lv, _ := tone_lut({black = 0.2, white = 0.8})
+	testing.expect_value(t, lv[51][0], u8(0))
+	testing.expect_value(t, lv[204][0], u8(255))
+}
+
+// Pointwise colour splits onto the GPU unless a post-colour spatial filter (denoise, blur, sharpen) is active.
+@(test)
+split_gpu_keeps_order :: proc(t: ^testing.T) {
+	cpu, gpu := split_gpu({adjust = {exposure = 0.5}, toggles = {.Grayscale}})
+	testing.expect(t, is_none(cpu), "pure colour needs no CPU pass")
+	testing.expect_value(t, gpu.adjust.exposure, f32(0.5))
+	testing.expect(t, .Grayscale in gpu.toggles)
+
+	cpu, gpu = split_gpu({flip = {true, false}, adjust = {contrast = 0.2}, toggles = {.Auto_Levels, .Invert}})
+	testing.expect(t, cpu.flip.x && .Auto_Levels in cpu.toggles && .Invert not_in cpu.toggles && cpu.adjust == {})
+	testing.expect(t, .Invert in gpu.toggles && .Auto_Levels not_in gpu.toggles && gpu.adjust.contrast == 0.2)
+
+	cpu, gpu = split_gpu({adjust = {exposure = 0.5}, blur = 2})
+	testing.expect(t, is_none(gpu), "blur keeps the whole recipe on the CPU")
+	testing.expect_value(t, cpu.adjust.exposure, f32(0.5))
+	testing.expect_value(t, cpu.blur, f32(2))
 }
 
 // The shape first (turn, flip, crop, size, canvas), then the colours; the size said before is the size made.

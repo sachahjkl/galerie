@@ -137,6 +137,29 @@ act_open_with :: proc(app: ^App) {
 
 act_reveal :: proc(app: ^App) { launch(app, .Reveal, current_path(app)) }
 
+// The picture shown as the desktop's background, through the toolkit's portal / system call on the chores.
+// Headless, the act is recorded in `app.opened` and never touches the desktop.
+act_wallpaper :: proc(app: ^App) {
+	p := current_path(app)
+	if p == "" { return }
+	if app.headless {
+		append(&app.opened, fmt.aprintf("Wallpaper:%s", p, allocator = runtime.heap_allocator()))
+		return
+	}
+	ui.wallpaper_set(p, wallpaper_done, app)
+}
+
+@(private = "file")
+wallpaper_done :: proc(user: rawptr, result: platform.Wallpaper_Result) {
+	app := (^App)(user)
+	switch result {
+	case .Set:         ui.announce(&app.announcer, .Good, i18n.tr("The picture is set as wallpaper"))
+	case .Cancelled:
+	case .Unsupported: say(app, i18n.tr("Setting the wallpaper is not offered on this desktop"))
+	case .Failed:      say(app, i18n.tr("The wallpaper could not be set"))
+	}
+}
+
 act_copy_path :: proc(app: ^App) {
 	platform.set_clipboard(app.main.win, current_path(app))
 	ui.announce(&app.announcer, .Good, i18n.tr("The path is copied"))

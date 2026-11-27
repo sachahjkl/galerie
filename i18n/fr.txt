@@ -166,6 +166,9 @@ fr Ouvrir avec une autre application…
 en Show in folder
 fr Afficher dans le dossier
 
+en Set as wallpaper
+fr Définir comme fond d'écran
+
 en Draw on a copy…
 fr Dessiner sur une copie…
 
@@ -696,6 +699,15 @@ fr Animations désactivées
 
 en Text size: %v
 fr Taille du texte : %v
+
+en The picture is set as wallpaper
+fr L'image est définie comme fond d'écran
+
+en Setting the wallpaper is not offered on this desktop
+fr Définir le fond d'écran n'est pas proposé sur ce bureau
+
+en The wallpaper could not be set
+fr Le fond d'écran n'a pas pu être défini
 
 en The path is copied
 fr Le chemin est copié

@@ -40,6 +40,7 @@ Action :: enum u8 {
 	Rename,
 	Open_With,
 	Reveal,
+	Wallpaper,
 	Properties,
 	Draw,
 	Save_As,
@@ -146,6 +147,7 @@ ACTIONS := [Action]ui.Command{
 	.Copy_Path     = {id = "copy_path", label = i18n.later("Copy the path"), group = i18n.later("Picture"), keys = {{.C, {.Ctrl, .Shift}}}, icon = lucide.LINK, tags = {"clipboard", "file name", "location"}},
 	.Open_With     = {id = "open_with", label = i18n.later("Open with another application…"), group = i18n.later("Picture"), icon = lucide.APP_WINDOW, tags = {"editor", "external", "default app", "gimp"}},
 	.Reveal        = {id = "reveal", label = i18n.later("Show in folder"), group = i18n.later("Picture"), icon = lucide.FOLDER_SEARCH, tags = {"file manager", "explorer", "where"}},
+	.Wallpaper     = {id = "wallpaper", label = i18n.later("Set as wallpaper"), group = i18n.later("Picture"), icon = lucide.WALLPAPER, tags = {"desktop", "background", "screen"}},
 	.Draw          = {id = "draw", label = i18n.later("Draw on a copy…"), group = i18n.later("Picture"), keys = {{.E, {.Ctrl}}}, icon = lucide.PEN_TOOL, tags = {"annotate", "mark", "arrow", "highlight", "blur", "crop", "edit"}},
 	.Sort_Name     = {id = "sort_name", label = i18n.later("Order by name"), group = i18n.later("Order"), icon = lucide.ARROW_DOWN_A_Z, tags = {"sort", "alphabetical"}, toggle = true},
 	.Sort_Date     = {id = "sort_date", label = i18n.later("Order by date"), group = i18n.later("Order"), icon = lucide.CALENDAR, tags = {"sort", "time", "newest", "oldest"}, toggle = true},
@@ -191,7 +193,7 @@ action_enabled :: proc(app: ^App, a: Action) -> bool {
 	case .Next, .Previous, .First, .Last:     return many && picture_mode
 	case .Zoom_In, .Zoom_Out, .Fit, .Actual, .Fill: return ready && picture_mode
 	case .Rotate_Right, .Rotate_Left, .Trash, .Copy, .Copy_Path, .Open_With, .Reveal: return shown
-	case .Draw:          return ready
+	case .Draw, .Wallpaper: return ready
 	case .Play:          return ready && len(s.picture.frames) > 1
 	case .Undo:          return viewing && len(app.undo) > 0
 	case .Redo:          return viewing && len(app.redo) > 0
@@ -305,6 +307,7 @@ action_run :: proc(app: ^App, a: Action) {
 	case .Show_Hidden:   pref_toggle(app, HIDDEN_PREF, !app.settings.hidden)
 	case .Open_With:     act_open_with(app)
 	case .Reveal:        act_reveal(app)
+	case .Wallpaper:     act_wallpaper(app)
 	case .Draw:          draw_on_current(app)
 	case .Sort_Name:     sort_set(app, "name")
 	case .Sort_Date:     sort_set(app, "date")

@@ -43,6 +43,7 @@ file_menu :: proc(app: ^App) {
 		open_with_ask(app, current_path(app))
 		open_with_items(app)
 	}
+	item(app, .Wallpaper)
 	item(app, .Trash)
 	ui.menu_separator()
 	item(app, .Settings)
@@ -160,6 +161,7 @@ menus_build :: proc(app: ^App, em: f32) {
 		item(app, .Reveal)
 		if ui.menu_submenu(i18n.tr("Open with"), icon = ACTIONS[.Open_With].icon) { open_with_items(app) }
 		item(app, .Properties)
+		item(app, .Wallpaper)
 		ui.menu_separator()
 		item(app, .Rename)
 		item(app, .Trash)

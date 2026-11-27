@@ -15,24 +15,30 @@ row of tabs (two tabs in one zone of 19 ems scrolled and one was cut to its outl
 light (sRGB decoded, multiplied, encoded again), as a camera's stop: a multiply of the encoded values burnt the light
 tones at a third of a stop.
 
-The order is fixed: the turn, the flips, the crop, the resize, the canvas; then the colours (auto levels, the tones,
-the saturation and the hue, grayscale, invert), the denoise, the blur, the sharpen. The tones are one table of 256
-values (levels, gamma, exposure, brightness, contrast): a pass over the pixels whatever is set.
+The order is fixed: the turn, the flips, the crop, the resize, the canvas (`image.place`); then the colours (auto
+levels, the tones, the saturation and the hue, grayscale, invert), the denoise, the blur, the sharpen. The tones are
+one 256-entry `image.Lut` (levels, gamma, exposure, brightness, contrast): `image.lut_apply` writes it into the file
+and `draw.filter_lut` previews the same table on the graphics card.
 
 ## The preview, never on the interface's thread
 
-- A change of the recipe asks the develop pool (one thread, the newest first) for the edited picture. Its first job
-  for a picture decodes the file and keeps two sources, shared by count with the jobs after it: the slot's size and
-  a reduced one (DEVELOP_PREVIEW_SIDE on its longer side). Each job makes the reduced result first and posts it, then the
-  full one unless a newer ask came meanwhile.
+- **Pointwise colour on the graphics card (`develop.split_gpu`).** When no spatial filter after colour (`denoise`,
+  `blur`, `sharpen`) is active, the pointwise colour steps come at the end of the pipeline and run on the graphics card
+  through `draw.push_effects` around the picture texture (outside the transparency checkerboard, so transparent areas
+  stay neutral): the tone table via `draw.filter_lut` (`draw.lut_texture`, updated only when the table changes), then
+  saturation (`draw.filter_saturate`), hue (`draw.filter_hue_rotate`), grayscale (the same BT.601 matrix as
+  `image.grayscale`), and invert (`draw.filter_invert`). Dragging exposure, brightness, contrast, gamma, levels,
+  saturation, or hue on a 50 MP picture never runs the CPU worker; the file written uses the same table and matrices.
+- **Geometry, auto levels, and spatial filters on the develop pool.** A change to the CPU portion of the recipe (or to
+  the full recipe when `denoise`, `blur`, or `sharpen` is active, because those depend on colour-adjusted neighbours)
+  asks the develop pool (one thread, the newest first) for the edited picture. Its first job for a picture decodes the
+  file and keeps two sources, shared by count with the jobs after it: the slot's size and a reduced one
+  (DEVELOP_PREVIEW_SIDE on its longer side). Each job makes the reduced result first and posts it, then the full one
+  unless a newer ask came meanwhile.
 - The interface takes an answer only when it is the newest asked (its ticket); it makes the texture of it. The picture
   shows unedited until the first answer: a slider moved shows its effect within a reduced pass, tens of milliseconds.
-- The picture drawn is the edited texture, turned already: its size at one to one is the recipe's (`size_of`), so
-  1:1 still shows the file's pixels.
-- Refused: the GPU's effects (`draw.push_effects`: brightness, contrast, saturate, hue, invert, blur). They do not
-  have levels, gamma, a curve or a denoise, and a second path would show what the file would not get. The toolkit's gap:
-  a table (LUT) filter in its draw effects; with it the tones could be previewed on the GPU and written by the same
-  table.
+- The picture drawn is the edited texture (or the slot's own texture when the CPU portion is empty), turned already:
+  its size at one to one is the recipe's (`size_of`), so 1:1 still shows the file's pixels.
 
 ## Undo
 
