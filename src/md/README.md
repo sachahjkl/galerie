@@ -15,9 +15,8 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
   A step to the next picture finds it decoded and its texture made: it shows at the frame of the key.
 - A frame draws one texture through the toolkit's `ui.preview` (zoom, pan, the double click), and only the cells of
   the strip and the grid in view. Nothing in a frame grows with the folder or the picture.
-- The decoders are the toolkit's (`gt:image`: PNG, JPEG, WebP, BMP; `gt:svg`) and galerie's own where the toolkit has
-  none yet: every frame of a GIF, a picture's metadata, a JPEG's orientation written. They move to the toolkit when a
-  second program needs them (features/formats.md).
+- The decoders are the toolkit's: `gt:image` (PNG, JPEG with the native decoder, WebP, BMP), `gt:gif` (every frame),
+  `gt:svg`, and `gt:exif` for the metadata and a JPEG's orientation written (features/formats.md).
 
 ## State machines
 
@@ -51,6 +50,8 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
   backdrop, animations, the pixel under the pointer, the slideshow
 - [features/strip.md](features/strip.md): the strip and the grid, their virtual cells, the thumbnails
 - [features/details.md](features/details.md): the details' panel, a view of the toolkit, the histogram
+- [features/drag-out.md](features/drag-out.md): a picture's file dragged out to another program, from the strip or with
+  Ctrl from the picture
 - [features/edits.md](features/edits.md): the trash, the turn written, the clipboard, a drawing saved, undo
 - [features/formats.md](features/formats.md): the formats read, GIF's frames, SVG, what comes next and how
 - [features/window.md](features/window.md): the toolkit's settings, palette, licence, updates and install around the

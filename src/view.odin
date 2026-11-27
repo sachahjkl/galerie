@@ -1,8 +1,8 @@
 package galerie
 
-// The window, built each frame from the App: the title bar (the window's own, with the tools), the last crash's bar,
-// then the picture or the grid (or the settings, or the empty view), the strip under the picture, and the status bar.
-// The details are a panel of the views' frame, around all of it. Full screen keeps the picture alone. A frame computes
+// The window, built each frame from the App: the title bar (the window's own, with the menus and the tools), the last
+// crash's bar, then the views' frame around the picture or the grid (or the settings, or the empty view) and the strip
+// under the picture, and the status bar. The details are a panel of the views' frame, between the two bars. Full screen keeps the picture alone. A frame computes
 // nothing in proportion to the folder: the strip and the grid build the cells in view only.
 
 import "core:fmt"
@@ -27,56 +27,63 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 	// (the user's themes file: a task looks at it now and then; app_params shows what it read)
 	if prefs_page.themes_file_poll(&app.themes_file, &h.state) { host.host_settle(h) }
 	full := is_full(app)
-	// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
-	if ui.views_frame(&app.views) {
-		window_keys(app)
-		switch {
-		case app.settings_open: settings_keys(app)
-		case:
-			escape_key(app)
-			if app.mode == .Grid { grid_keys(app) }
-			actions_keys(app)
+	// The window, top to bottom: the title bar (the menus, the tools, the window's buttons) across the whole width, the
+	// views' frame (the details' panel beside the pictures, never beside the title bar), the status bar across. Since
+	// the frame's side zones go its full height, a title bar inside it ended where a side panel began.
+	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
+	page := ui.build_box({.Draw_Background}, "###page")
+	if ui.parent(page) {
+		if !full {
+			build_title(app, em)
+			ui.hline(ui.fill())
+			crash_bar.bar(&app.crash_bar, {name = APP_TITLE, version = APP_VERSION, repository = "sachahjkl/galerie"})
 		}
-		actions_build(app)
-		slideshow_follow(app)
 		ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
-		page := ui.build_box({.Draw_Background}, "###page")
-		if ui.parent(page) { build_page(app, em, full) }
-		menus_build(app, em)
-		// (the install's dialog and the settings' Installation page; headless, nothing is read or offered)
-		install_follow(app)
+		frame := ui.build_box({}, "###frame")
+		if ui.parent(frame) {
+			// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
+			if ui.views_frame(&app.views) {
+				window_keys(app)
+				switch {
+				case app.settings_open: settings_keys(app)
+				case:
+					escape_key(app)
+					if app.mode == .Grid { grid_keys(app) }
+					actions_keys(app)
+				}
+				actions_build(app)
+				slideshow_follow(app)
+				ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
+				if ui.column() { build_body(app, em, full) }
+				menus_build(app, em)
+				// (the install's dialog and the settings' Installation page; headless, nothing is read or offered)
+				install_follow(app)
+			}
+		}
+		if !full {
+			ui.hline(ui.fill())
+			build_status(app, em)
+		}
 	}
 	thumbs_frame(app)
 	loader_upload_ahead(app)
 }
 
 @(private = "file")
-build_page :: proc(app: ^App, em: f32, full: bool) {
-	if !full {
-		build_title(app, em)
-		ui.hline(ui.fill())
-		crash_bar.bar(&app.crash_bar, {name = APP_TITLE, version = APP_VERSION, repository = "sachahjkl/galerie"})
-	}
-	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
-	if ui.column() {
-		switch {
-		case app.settings_open:
-			settings_build(app)
-		case current_path(app) == "" && len(app.folder.entries) == 0:
-			empty_view(app)
-		case app.mode == .Grid:
-			grid_build(app, em)
-		case:
-			viewer_build(app, em, full)
-			if app.settings.strip && !full && len(app.folder.entries) > 1 {
-				ui.hline(ui.fill())
-				strip_build(app, em)
-			}
+build_body :: proc(app: ^App, em: f32, full: bool) {
+	switch {
+	case app.settings_open:
+		settings_build(app)
+	case current_path(app) == "" && len(app.folder.entries) == 0:
+		empty_view(app)
+	case app.mode == .Grid:
+		grid_build(app, em)
+	case:
+		viewer_build(app, em, full)
+		if app.settings.strip && !full && len(app.folder.entries) > 1 {
+			ui.hline(ui.fill())
+			strip_build(app, em)
 		}
-	}
-	if !full {
-		ui.hline(ui.fill())
-		build_status(app, em)
 	}
 }
 

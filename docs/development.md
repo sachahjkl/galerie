@@ -21,8 +21,8 @@ odin run tools/galerietool -collection:gt=ext/gui_toolkit/src -out:build/galerie
 
 | Command | What it does |
 |---|---|
-| `build [release]` | the toolkit's native library (text, WebP) when its sources changed, then `build/galerie` (debug; `release`: optimised) |
-| `test [names]` | the tests of `src`, `src/picture`, `src/exif` and the tool, with no window of the system |
+| `build [release]` | the toolkit's native library (text, WebP, JPEG) when its sources changed, then `build/galerie` (debug; `release`: optimised) |
+| `test [names]` | the tests of `src`, `src/picture`, `src/develop` and the tool, with no window of the system |
 | `shots [--out folder]` | the README's and the site's pictures: the program's own frames, headless, on pictures the tests paint |
 | `check` | the changelog and the roadmap, the scopes, `odin check -vet` for this system, Windows and macOS and of the tool, the tests, a release build |
 | `changelog new <type> <text>`, `check`, `preview` | a fragment of `changelog.d/`, their check, what the next version brings |

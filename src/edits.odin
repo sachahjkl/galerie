@@ -12,13 +12,14 @@ import "core:path/filepath"
 import "core:strings"
 import "core:time"
 import base "gt:base"
+import fsx "gt:fsx"
 import host "gt:host"
 import i18n "gt:i18n"
 import "gt:platform"
 import png "gt:png"
 import tasks "gt:tasks"
 import "gt:ui"
-import exif "exif"
+import exif "gt:exif"
 import picture "picture"
 
 // The changes Ctrl+Z puts back, the last first.
@@ -204,7 +205,8 @@ edit_work :: proc(data: rawptr) {
 		j.turned = result
 		if result == .Refused { j.ok = true; return }
 		defer delete(out, heap)
-		j.ok = write_beside(j.path, out)
+		// (a person's file: on the disk when it returns, its mode and owner kept, a link written through)
+		j.ok = fsx.write_atomic(j.path, out, fsx.DOCUMENT)
 		if j.ok { j.file = file_stamp(j.path) }
 	case .Copy:
 		bytes, err := os.read_entire_file_from_path(j.path, heap)
@@ -222,35 +224,8 @@ edit_work :: proc(data: rawptr) {
 		j.out = free_name(j.path, "drawn", heap)
 		data := png.encode(j.rgba, j.size.x, j.size.y, allocator = heap)
 		defer delete(data, heap)
-		j.ok = os.write_entire_file(j.out, data) == nil
+		j.ok = fsx.write_atomic(j.out, data, fsx.DOCUMENT)
 	}
-}
-
-// Writes `data` in place of `path`: beside it first, then renamed over it, so that a failure leaves the file whole.
-// A link is followed (the file it names is written, the link stays a link) and the file keeps its permissions. Its
-// date becomes now: the thumbnails know a changed file by it.
-write_beside :: proc(path: string, data: []u8) -> bool {
-	target := path
-	for _ in 0 ..< 8 {
-		fi, err := os.lstat(target, context.temp_allocator)
-		if err != nil || fi.type != .Symlink { break }
-		to, link_err := os.read_link(target, context.temp_allocator)
-		if link_err != nil { return false }
-		if !filepath.is_abs(to) { to, _ = filepath.join({filepath.dir(target), to}, context.temp_allocator) }
-		target = to
-	}
-	fi, err := os.stat(target, context.temp_allocator)
-	if err != nil { return false }
-	tmp := fmt.tprintf("%s.galerie-%d", target, time.now()._nsec)
-	if os.write_entire_file(tmp, data) != nil {
-		_ = os.remove(tmp)
-		return false
-	}
-	if os.chmod(tmp, fi.mode) != nil || os.rename(tmp, target) != nil {
-		_ = os.remove(tmp)
-		return false
-	}
-	return true
 }
 
 @(private = "file")

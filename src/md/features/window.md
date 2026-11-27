@@ -2,6 +2,16 @@
 
 Around the pictures, galerie is a program of the suite: the toolkit gives the same pieces as feuille's and classeur's.
 
+## The frame of the window
+
+Top to bottom: the title bar (the icon, the menus, the picture's name, the tools, the window's buttons) across the
+whole window; the views' frame (`ui.views_frame`) with the pictures and the strip in its centre and the panels around;
+the status bar across. The title bar is outside the frame on purpose: the frame's side zones go its full height
+(`.Content` corners, since the toolkit's 0.365), so a title bar inside the content column ended where the details'
+panel began, and the window's buttons sat beside the panel instead of at the window's corner. The test
+`the_title_bar_spans_the_window_above_the_details` holds the buttons at the window's right edge with the panel open.
+The headless window has the integrated title bar too, so the tests and the screenshots see what a person sees.
+
 - **Settings** (Ctrl+,): `prefs_page`, the toolkit's standard settings and galerie's (docs/configuration.md); the
   themes as cards, galerie's own first: a neutral dark that does not tint a picture, a gilded accent.
 - **The palette** (Ctrl+K): every command and setting; `@` the folder's pictures by name (Ctrl+G).

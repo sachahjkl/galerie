@@ -6,7 +6,7 @@ import changelog "gt:changelog"
 import toolbox "gt:toolbox"
 
 // The packages that have tests. One thread for the program's: its tests share one interface.
-@(rodata) TESTS := [?]toolbox.Test_Package{{path = "src", one_thread = true}, {path = "src/picture"}, {path = "src/exif"}}
+@(rodata) TESTS := [?]toolbox.Test_Package{{path = "src", one_thread = true}, {path = "src/picture"}, {path = "src/develop"}}
 
 build_options :: proc() -> toolbox.Build_Options {
 	p := project()

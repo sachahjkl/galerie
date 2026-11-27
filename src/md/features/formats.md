@@ -2,15 +2,14 @@
 
 ## Read now
 
-- PNG, JPEG (baseline and progressive), BMP: the toolkit's `image.decode`.
+- PNG, BMP: the toolkit's `image.decode`. JPEG (baseline and progressive): the same, with the toolkit's native
+  decoder (the `Jpeg` feature: zune-jpeg in the native library, several times faster than the Odin decoder on a
+  camera's 24 MP).
 - WebP: libwebp inside the program (the toolkit's `Webp` feature).
-- GIF: every frame, by galerie's reader (`src/picture/gif.odin`), composed as a browser shows them: a frame drawn over
-  what the one before left, its disposal applied (kept, cleared, the picture before put back), its delay (a delay under
-  20 ms is shown as 100 ms, as browsers do). Frames past ANIMATION_BYTES are left: a long animation keeps its first
-  seconds. A frame's own size is bounded by GIF_MAX_SIDE, apart from the screen's: a file of a hundred bytes cannot ask
-  for gigabytes; a frame past the screen is clipped, as browsers do. A thumbnail decodes the first frame alone
-  (`Options.still`). The toolkit's `gif.decode` reads the first frame only; this reader moves to `gt:gif` when a second program
-  plays animations.
+- GIF: every frame, by the toolkit's `gif.decode_frames`, composed as a browser shows them: a frame drawn over what the
+  one before left, its disposal applied, its delay (a delay under 20 ms is shown as 100 ms, as browsers do). Frames past
+  ANIMATION_BYTES are left: a long animation keeps its first seconds. A thumbnail decodes the first frame alone
+  (`Options.still`). The reader was galerie's; it moved to `gt:gif` with its bounds and its fuzz test.
 - SVG: the toolkit's `gt:svg`, drawn on the loader's thread at 2048 pixels on its longer side, its texts in the
   interface's face.
 

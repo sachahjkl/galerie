@@ -89,6 +89,7 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 	if res.box != nil && ui.pointer_on(res.box) {
 		if w, _ := ui.wheel_free(); w.y != 0 { _ = step(app, w.y > 0 ? 1 : -1) }
 	}
+	drag_out_over_picture(app, s.path)
 	where_it_lies(app, res, content)
 	pointer_pixel(app, s, q)
 	if wait := slot_animate(app, s, app.playing); wait > 0 { ui.wake_within(&app.main.state, int(wait)) }

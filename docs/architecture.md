@@ -17,8 +17,8 @@ The intent, why each part has its shape, is in [src/md](../src/md/README.md). Th
 | `src/info.odin` | the details' panel (a view of the toolkit) |
 | `src/edits.odin` | the trash, the turn written in a JPEG, the clipboard, a drawing saved; Ctrl+Z |
 | `src/actions.odin`, `src/menus.odin`, `src/palette_sources.odin` | every act, its keys, the menus, the palette's `@` |
-| `src/picture/` | a file's bytes made ready to show: decoded, turned, reduced, its histogram; GIF frames |
-| `src/exif/` | a picture's metadata read, a JPEG's orientation written |
+| `src/picture/` | a file's bytes made ready to show: decoded (the toolkit's decoders, `gt:exif`'s orientation), turned, reduced, its histogram |
+| `src/develop/` | a picture's edits as a recipe, applied to pixels; the formats written with their metadata |
 | `src/fixture/` | the pictures of the tests and the screenshots, painted |
 | `tools/galerietool/` | build, test, check, release, site, logo, shots |
 
@@ -35,6 +35,6 @@ Every answer comes back with `ui.post`. The tests count the decodes that ran on 
 ## Tests
 
 `galerietool test` runs `src` (the whole program, headless, in the toolkit's test session), `src/picture` and
-`src/exif`. The program's tests paint a folder of pictures in every format (`src/fixture`) and drive the window by
+`src/develop`. The program's tests paint a folder of pictures in every format (`src/fixture`) and drive the window by
 its events: open, next and previous, the read-ahead, the zoom at the pointer, the grid, the trash and back, a JPEG
 turned without touching its pixels, a drop, the order, the debug panel.

@@ -1,8 +1,9 @@
 package galerie
 
-// The strip under the picture: the folder's pictures in a row, the one shown lit and kept in the middle
-// (src/md/features/strip.md). Only the cells in view are built, each at its place in the row (fixed_x): a folder of
-// ten thousand pictures builds the same few cells as one of ten. The wheel scrolls it; a click shows a picture.
+// The strip under the picture: the folder's pictures in a row, the one shown framed and kept in the middle
+// (src/md/features/strip.md). The row is the toolkit's ui.cell_row: only the cells in view are built, a folder of ten
+// thousand pictures builds the same few cells as one of ten. The wheel over it moves the row, never the picture's
+// zoom; a click shows a picture; a right click opens its menu; a drag takes the file out to another program.
 
 import "core:fmt"
 import "core:math"
@@ -13,78 +14,62 @@ import "gt:ui"
 // The strip's height and a cell's gap, in ems.
 STRIP_EM     :: 5.2
 STRIP_GAP_EM :: 0.3
-// How fast the strip follows the picture shown, and its wheel.
-STRIP_RATE :: 18.0
-
-Strip_View :: struct {
-	scroll:   f32,    // where the row starts, logical pixels from its left (the target)
-	shown:    f32,    // where it is drawn this frame (going to scroll)
-	followed: int,    // the picture shown when the strip last centred on it
-	free:     bool,   // the wheel moved it: it stays where the person put it until another picture shows
-}
 
 strip_build :: proc(app: ^App, em: f32) {
-	f := &app.folder
-	n := len(f.entries)
-	st := &app.strip
+	n := len(app.folder.entries)
 	h := math.round(em * STRIP_EM)
 	gap := math.round(em * STRIP_GAP_EM)
-	cell := h - 2 * gap
-	pitch := cell + gap
-	width: f32 = 0
-	if b := ui.prev_box("###strip"); b != nil { width = b.rect.max.x - b.rect.min.x }
-	total := f32(n) * pitch + gap
-	// (the picture shown in the middle, unless the person scrolled it away; never past the row's ends)
-	if st.followed != app.index { st.free, st.followed = false, app.index }
-	if !st.free && app.index >= 0 { st.scroll = f32(app.index) * pitch + gap + cell / 2 - width / 2 }
-	st.scroll = clamp(st.scroll, 0, max(0, total - width))
-	ui.next({width = ui.fill(), height = ui.px(h), bg = ui.color("well")})
-	b := ui.build_box({.Draw_Background, .Clip, .Clickable, .Scroll_Self}, "###strip")
-	sig := ui.signal(b)
-	if sig.scrolled != {} {
-		d := sig.scrolled.y != 0 ? sig.scrolled.y : sig.scrolled.x
-		st.scroll = clamp(st.scroll + d * pitch * 2, 0, max(0, total - width))
-		st.free = true
+	ui.next({width = ui.fill(), height = ui.px(h), bg = ui.color("well"), flags = {.Draw_Background}})
+	if cells, ok := ui.cell_row("###strip", &app.strip, n, {cell = h - 2 * gap, gap = gap, chosen = app.index}); ok {
+		for i in cells.first ..< cells.last { strip_cell(app, em, i) }
 	}
-	st.shown = ui.anim(ui.key_from_string(0, "galerie_strip"), st.scroll, STRIP_RATE)
-	if math.abs(st.shown - st.scroll) > 0.5 { ui.wake_within(&app.main.state, 1) }
-	if n == 0 || width <= 0 { return }
-	if ui.parent(b) { strip_cells(app, em, cell, pitch, gap, width) }
 }
 
 @(private = "file")
-strip_cells :: proc(app: ^App, em, cell, pitch, gap, width: f32) {
-	f := &app.folder
+strip_cell :: proc(app: ^App, em: f32, i: int) {
+	e := app.folder.entries[i]
 	st := &app.strip
-	n := len(f.entries)
-	first := max(0, int((st.shown - gap) / pitch))
-	last := min(n, int((st.shown + width) / pitch) + 1)
-	for i in first ..< last {
-		e := f.entries[i]
-		x := f32(i) * pitch + gap - st.shown
-		ui.next({fixed_x = x, fixed_y = gap, fixed_w = cell, fixed_h = cell, radius = em * 0.35})
-		cb := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.tprintf("###cell%d", e.id))
-		ui.a11y_default(cb, {role = .Button, name = e.name})
-		if ui.signal(cb).clicked { go_to(app, i) }
-		if i == app.index {
-			r := ui.frame_new(Ring)
-			r^ = {color = ui.color("accent"), width = max(2, math.round(2 * ui.scale())), radius = em * 0.35}
-			cb.custom, cb.custom_user = ring_draw, r
-		}
-		if ui.parent(cb) {
-			t := thumb_of(app, e, cell * ui.scale())
-			if t != nil && t.state == .Ready {
-				ui.next({width = ui.fill(), height = ui.fill()})
-				_ = ui.thumb_picture(fmt.tprintf("###t%d", e.id), t, em * 0.25)
-			} else {
-				ui.next({width = ui.fill(), height = ui.fill(), font = ui.lucide_icons(), font_size = cell * 0.35, text_align = .Center})
-				if ui.tags("weak") { ui.label(fmt.tprintf("%s###i%d", lucide.IMAGE, e.id)) }
-			}
-		}
+	radius := em * 0.35
+	cell := st.cell
+	side := max(st.height - 2 * st.gap, 1)
+	// (ui.cell_row_next's place, with the cell's corners)
+	ui.next({fixed_x = ui.cell_row_left(st, i) - st.shown, fixed_y = st.gap, fixed_w = cell, fixed_h = side, radius = radius})
+	cb := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.tprintf("###cell%d", e.id))
+	ui.a11y_default(cb, {role = .Button, name = e.name})
+	sig := ui.signal(cb)
+	if sig.clicked { go_to(app, i) }
+	if sig.right_clicked { go_to(app, i); picture_menu_open(app) }
+	drag_out_follow(app, cb, sig, e.path)
+	if ui.parent(cb) { strip_cell_inside(app, e, i, cell, side, radius) }
+}
+
+@(private = "file")
+strip_cell_inside :: proc(app: ^App, e: Entry, i: int, cell, side, radius: f32) {
+	// (the picture inset by the frame and a pixel: the frame is drawn after it, on top, and no side of it is covered)
+	k := max(ui.scale(), 0.01)
+	ring := ring_px()
+	inset := (ring + max(1, math.round(k))) / k
+	t := thumb_of(app, e, cell * k)
+	if t != nil && t.state == .Ready {
+		// (width and height said too: thumb_picture sizes a box whose width is not said, and the place went with it)
+		ui.next({fixed_x = inset, fixed_y = inset, fixed_w = cell - 2 * inset, fixed_h = side - 2 * inset, width = ui.px(cell - 2 * inset), height = ui.px(side - 2 * inset)})
+		_ = ui.thumb_picture(fmt.tprintf("###t%d", e.id), t, max(radius - inset, 0))
+	} else {
+		ui.next({fixed_x = inset, fixed_y = inset, fixed_w = cell - 2 * inset, fixed_h = side - 2 * inset, font = ui.lucide_icons(), font_size = cell * 0.35, text_align = .Center})
+		if ui.tags("weak") { ui.label(fmt.tprintf("%s###i%d", lucide.IMAGE, e.id)) }
+	}
+	if i == app.index {
+		r := ui.frame_new(Ring)
+		r^ = {color = ui.color("accent"), width = ring, radius = radius * k}
+		ui.next({fixed_x = 0, fixed_y = 0, fixed_w = cell, fixed_h = side, width = ui.px(cell), height = ui.px(side)})
+		_ = ui.custom(fmt.tprintf("###ring%d", e.id), ring_draw, r)
 	}
 }
 
-// A ring around the picture shown.
+// The frame's width around the picture shown, in the screen's pixels.
+ring_px :: proc() -> f32 { return max(2, math.round(2 * ui.scale())) }
+
+// A frame around the picture shown.
 Ring :: struct {
 	color:  ui.Color,
 	width:  f32,

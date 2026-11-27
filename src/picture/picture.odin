@@ -1,6 +1,6 @@
 // A picture file made ready to show: its pixels (each frame of an animation), turned as its metadata says, no larger
 // than the graphics card takes, its metadata and its histogram. Pure Odin over the toolkit's decoders (gt:image for
-// PNG, JPEG, WebP, BMP; gt:svg for a drawing) and galerie's own GIF frames (gif.odin). Every procedure here reads or
+// PNG, JPEG, WebP, BMP; gt:gif for every frame of an animation; gt:svg for a drawing). Every procedure here reads or
 // computes over the whole picture: a worker calls it, never the interface's thread (src/md/features/loading.md).
 package galerie_picture
 
@@ -12,17 +12,15 @@ import "gt:font"
 import image "gt:image"
 import paint "gt:paint"
 import svg "gt:svg"
-import exif "../exif"
+import exif "gt:exif"
+import gif "gt:gif"
 
 Format :: enum u8 { Unknown, Png, Jpeg, Webp, Bmp, Gif, Svg }
 
 FORMAT_NAMES := [Format]string{.Unknown = "", .Png = "PNG", .Jpeg = "JPEG", .Webp = "WebP", .Bmp = "BMP", .Gif = "GIF", .Svg = "SVG"}
 
-// One picture of an animation, and how long it shows. A still picture has one.
-Frame :: struct {
-	pixels:   []u8,   // straight RGBA8, row after row
-	delay_ms: int,
-}
+// One picture of an animation (straight RGBA8, row after row), and how long it shows. A still picture has one.
+Frame :: gif.Frame
 
 // The counts of each level of red, green, blue and luma, over the first frame.
 Histogram :: struct {
@@ -108,7 +106,7 @@ decode :: proc(data: []u8, o: Options, allocator := context.allocator, loc := #c
 		p.frames[0] = {pixels = rgba}
 		p.size = {w, h}
 	case .Gif:
-		frames, w, h, ok := gif_frames(data, o.still ? 0 : ANIMATION_BYTES, allocator)
+		frames, w, h, ok := gif.decode_frames(data, {max_bytes = ANIMATION_BYTES, first = o.still}, allocator)
 		if !ok { return {}, .Damaged }
 		p.frames = frames
 		p.size = {w, h}

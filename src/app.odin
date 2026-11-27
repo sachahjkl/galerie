@@ -48,6 +48,8 @@ App :: struct {
 	pool:          tasks.Pool,   // what waits on the system: the launches, the applications of "Open with" (launch.odin)
 	install:       prefs_page.Install,   // the install: its offer, its dialog, the settings' page (integration.odin)
 	opened:        [dynamic]string,      // headless: what a launch would have started (owned)
+	dragged:       [dynamic]string,      // headless: the files a drag would have taken out (owned)
+	drag_out:      Drag_Out,             // drag_out.odin
 
 	// the settings and what follows them
 	prefs:         config.Prefs,
@@ -102,7 +104,7 @@ App :: struct {
 	full_before:   bool,           // the window was full screen before the slideshow made it so
 	checker:       render.Texture, // the squares under a transparent picture
 	grid:          Grid_View,      // grid.odin
-	strip:         Strip_View,     // strip.odin
+	strip:         ui.Cell_Row,    // strip.odin
 }
 
 App_Options :: struct {
@@ -144,6 +146,8 @@ app_open :: proc(o: App_Options) -> ^App {
 		return nil
 	}
 	h := &app.main
+	// (headless too: the tests and the screenshots see the title bar a person sees, its window buttons at its end)
+	if o.headless { platform.set_integrated_title(h.win, !app.settings.system_title) }
 	// (offered where the system can draw a title bar: Windows, X11, a Wayland compositor with server-side ones)
 	if r := config.ref_of(&app.prefs, prefs_page.SYSTEM_TITLE_PREF); r != config.NO_REF {
 		config.entry(&app.prefs, r).def.hidden = !platform.system_title_available(h.win)
@@ -257,6 +261,8 @@ app_free :: proc(app: ^App) {
 	delete(app.exe)
 	for o in app.opened { delete(o) }
 	delete(app.opened)
+	for d in app.dragged { delete(d) }
+	delete(app.dragged)
 	ui.palette_destroy(&app.palette)
 	ui.shortcuts_sheet_destroy(&app.sheet)
 	prefs_page.destroy(&app.settings_page)
@@ -292,7 +298,7 @@ announce_mode :: proc(app: ^App) -> ui.Announce_Mode {
 
 // window.system_title: the system's title bar, or galerie's own, switched at once.
 app_title_follow :: proc(app: ^App) {
-	if !app.headless { platform.set_integrated_title(app.main.win, !app.settings.system_title) }
+	platform.set_integrated_title(app.main.win, !app.settings.system_title)
 }
 
 ////////////////////////////////

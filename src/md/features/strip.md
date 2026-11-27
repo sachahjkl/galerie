@@ -2,11 +2,21 @@
 
 ## The strip
 
-- A row of square cells under the picture, the shown one ringed and kept in the middle; the wheel scrolls it, a click
-  shows a picture. Its scroll eases (`ui.anim`).
-- Only the cells in view are built, each placed by `fixed_x` in a clipped box: a folder of ten thousand pictures builds
-  the same few cells as one of ten. The toolkit's `ui.strip` builds every choice it holds: right for tabs, not for a
-  folder. The toolkit has no virtual horizontal strip of thumbnails yet: the coordinator's list has it.
+- A row of square cells under the picture, the shown one framed and kept in the middle; the wheel scrolls it, a click
+  shows a picture, a right click opens its menu, a drag takes its file out to another program (drag-out.md).
+- The row is the toolkit's `ui.cell_row` (it was galerie's own strip, moved to the toolkit): only the cells in view
+  are built, each at its own x; a folder of ten thousand pictures builds the same few cells as one of ten. Its state
+  machine: following the picture shown, eased; a wheel makes it free, where the person put it, until another picture
+  shows.
+- The wheel over the strip is the strip's, never the picture's zoom: the toolkit gives the wheel to the innermost box
+  under the pointer that scrolls, and the row is one. A vertical wheel moves the row across: a mouse has no other.
+  The test `the_wheel_over_the_strip_scrolls_it` holds both.
+- The frame around the picture shown is a box built after the thumbnail, so it is drawn over it; the thumbnail is
+  inset by the frame's width and a pixel. A frame drawn by the cell itself (its custom draw) came before its children:
+  the thumbnail covered it. The pixel test `the_frame_of_the_picture_shown_is_on_every_side_*` reads its colour on the
+  four sides, dark and light.
+- The cell's children are built in `if ui.parent(cell) { ... }`. `if !ui.parent(cell) { return }` ends the parent at
+  the end of the `if` (Odin's `deferred_none`): the children went to the row and lay at its left, one over another.
 
 ## The grid
 

@@ -14,7 +14,7 @@ Every step is a command of `tools/galerietool` (`help` lists them):
     odin run tools/galerietool -collection:gt=ext/gui_toolkit/src -out:build/galerietool -keep-executable -- <command>
 
 - `build [release]` builds `build/galerie` (`build.sh` and `build.bat` are shortcuts).
-- `test [names]`: the tests of `src`, `src/picture`, `src/exif` and the tool, headless. `check`: the changelog and the
+- `test [names]`: the tests of `src`, `src/picture`, `src/develop` and the tool, headless. `check`: the changelog and the
   roadmap, the scopes, `odin check -vet` for this system, Windows and macOS, the tests, a release build.
 - `changelog new|check|preview`, `logo`, `shots`.
 - Linux: `nix develop` first (`flake.nix`: the pinned Odin, Rust, the hooks).
@@ -26,8 +26,8 @@ Every step is a command of `tools/galerietool` (`help` lists them):
   with `ui.post`. A frame does no work in proportion to the folder: the strip and the grid build the cells in view.
 - A picture's file is changed only when the person asks: a turn of a JPEG writes its orientation (its pixels never
   change), Delete moves it to the trash (Ctrl+Z puts it back), a drawing is saved as a new file beside it.
-- The decoders galerie adds to the toolkit's (`src/picture`, `src/exif`) move to gui_toolkit when a second program
-  needs them. What more than one program needs goes in gui_toolkit, generic, with its docs, test and changelog fragment;
+- What galerie adds to the toolkit's pictures (`src/picture`, `src/develop`) moves to gui_toolkit when a second program
+  needs it. What more than one program needs goes in gui_toolkit, generic, with its docs, test and changelog fragment;
   galerie then points to the toolkit's new commit, in the submodule and in `flake.nix`'s `gui_toolkit` input
   (docs/development.md).
 - A preference is a `config.Def` in `src/settings.odin` with its line in `docs/configuration.md`.

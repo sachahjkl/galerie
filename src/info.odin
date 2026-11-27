@@ -15,7 +15,7 @@ import i18n "gt:i18n"
 import lucide "gt:lucide"
 import "gt:timefmt"
 import "gt:ui"
-import exif "exif"
+import exif "gt:exif"
 
 INFO_VIEW :: "info"
 

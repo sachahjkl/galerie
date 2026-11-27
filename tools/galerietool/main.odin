@@ -29,7 +29,7 @@ project :: proc() -> toolbox.Project {
 		publisher = "Froment Software", copyright = "Copyright (c) 2026 sachahjkl",
 		// (WebP read, as the suite's other programs; only the icons galerie names are compiled in; the DevTools
 		// endpoint in a release too, for the live test; screen readers on Windows through AccessKit)
-		features = {.Webp, .Lucide_Subset, .Devtools, .Accessibility},
+		features = {.Webp, .Jpeg, .Lucide_Subset, .Devtools, .Accessibility},
 		// (galerie.com, the console launcher: a file, or none, opens a window and gives the prompt back; the install's
 		// commands and the help wait and give their output and exit code through)
 		launcher = {default_rule = "detach", others = "install,--install,uninstall,--uninstall,status,--status,version,--version,help,-h,--help"},

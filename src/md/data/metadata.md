@@ -1,13 +1,8 @@
 # Metadata
 
-What a camera writes in a picture (EXIF) is read by galerie's `src/exif`: a small reader of the TIFF structure, bounded
-at each read, in a JPEG's APP1 segment, a PNG's `eXIf` chunk and a WebP's `EXIF` chunk.
-
-## Why galerie's own
-
-The toolkit reads no metadata: `image.decode` returns the pixels as stored, its orientation not applied. A library
-of the system (libexif, exiv2) would add a library to ship on Windows, for a few hundred lines. The reader moves to
-gui_toolkit (`gt:exif`) when a second program needs it: classeur's inspector and its thumbnails are the next.
+What a camera writes in a picture (EXIF) is read by the toolkit's `gt:exif`: a small reader of the TIFF structure, bounded
+at each read, in a JPEG's APP1 segment, a PNG's `eXIf` chunk and a WebP's `EXIF` chunk. It was galerie's own until a
+second program needed it; it moved to gui_toolkit with its tests, and galerie dropped its copy.
 
 ## What is read
 
@@ -29,9 +24,10 @@ more than 1000 entries, an offset past the block, a count past the bytes: the va
   after it, and a mistake there damages the camera's data. The turn stays in the view. A full TIFF rewrite is refused
   for now: it is the one kind of edit that can lose a person's data silently.
 - The pixels are never decoded again: the turn is lossless, the file's quality stays.
-- The file is written beside, then renamed over the original: a failure leaves it whole. A link is followed (the
-  file it names is written, the link stays) and the file keeps its permissions. Its date becomes now: the thumbnails
-  know a changed file by its size and date, and the turn is a change.
+- The file is written by the toolkit's `fsx.write_atomic` with `fsx.DOCUMENT`: beside, then renamed over the
+  original, on the disk when it returns, so a failure leaves it whole. A link is followed (the file it names is
+  written, the link stays) and the file keeps its mode and owner. Its date becomes now: the thumbnails know a changed
+  file by its size and date, and the turn is a change.
 
 ## Turns
 

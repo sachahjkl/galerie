@@ -17,7 +17,7 @@ import "gt:platform"
 import "gt:testkit"
 import session "gt:testkit/session"
 import "gt:ui"
-import exif "exif"
+import exif "gt:exif"
 import fixture "fixture"
 
 // The program on `path`, in a session that ends with the test.
