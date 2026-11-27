@@ -125,7 +125,7 @@
           exec = "galerie %f";
           icon = "galerie";
           categories = ["Graphics" "Viewer" "Photography"];
-          mimeTypes = ["image/png" "image/jpeg" "image/webp" "image/gif" "image/bmp" "image/svg+xml" "inode/directory"];
+          mimeTypes = ["image/png" "image/jpeg" "image/webp" "image/gif" "image/bmp" "image/svg+xml"];
           keywords = ["image" "picture" "photo" "viewer" "gallery" "slideshow"];
           startupWMClass = "galerie";
         })
