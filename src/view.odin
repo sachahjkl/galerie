@@ -40,6 +40,9 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 		}
 		ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
 		frame := ui.build_box({}, "###frame")
+		// (the strip's band goes on under the dividers' gutters: drawn from here, under the views)
+		app.strip_band = {}
+		frame.custom, frame.custom_user = strip_band_draw, &app.strip_band
 		if ui.parent(frame) {
 			// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
 			if ui.views_frame(&app.views) {
@@ -57,6 +60,8 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 				actions_build(app)
 				slideshow_follow(app)
 				rename_follow(app)
+				paste_follow(app)
+				edit_gesture_follow(app)
 				export_follow(app)
 				ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
 				if ui.column() { build_body(app, em, full) }
@@ -87,10 +92,7 @@ build_body :: proc(app: ^App, em: f32, full: bool) {
 		grid_build(app, em)
 	case:
 		viewer_build(app, em, full)
-		if app.settings.strip && !full && len(app.folder.entries) > 1 {
-			ui.hline(ui.fill())
-			strip_build(app, em)
-		}
+		if app.settings.strip && !full && len(app.folder.entries) > 1 { strip_band_build(app, em) }
 	}
 }
 

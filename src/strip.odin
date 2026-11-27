@@ -15,6 +15,47 @@ import "gt:ui"
 STRIP_EM     :: 5.2
 STRIP_GAP_EM :: 0.3
 
+// The strip with its rule above it, in a band whose rule and ground go on to the side panels' dividers
+// (strip_band_draw): the views' frame keeps a gutter of two pixels each side of a divider, where the rule stopped short.
+strip_band_build :: proc(app: ^App, em: f32) {
+	ui.next({width = ui.fill(), height = ui.children_sum(), axis = .Y})
+	band := ui.build_box({}, "###strip_band")
+	if ui.parent(band) {
+		ui.hline(ui.fill())
+		strip_build(app, em)
+	}
+	app.strip_band = {box = band, views = &app.views, well = ui.color("well")}
+}
+
+// Where the band ends this frame: drawn by the frame around the views (view.odin), under them.
+Strip_Band :: struct {
+	box:   ^ui.Box,      // this build's band (nil: no strip)
+	views: ^ui.Views,
+	well:  ui.Color,     // the strip's ground
+}
+
+// The band's rule and ground in the gutters between it and the dividers of the side panels: from the window's frame,
+// drawn before the views, which cover it but in the gutters.
+strip_band_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
+	sb := (^Strip_Band)(user)
+	if sb.box == nil || sb.box.first == nil || sb.box.last_build != sb.box.first.last_build { return }
+	r := sb.box.rect
+	rule := sb.box.first.rect   // (the hline's)
+	// (the rule as ui.hline's box draws it: a groove at its middle in the machined finish, a line of the border's colour
+	// in the flat one)
+	p := max(1, math.round(ui.scale()))
+	y := math.round((rule.min.y + rule.max.y) * 0.5) - p
+	if rule.max.y - rule.min.y <= p { y = rule.min.y }
+	for e in ([2]ui.View_Edge{.Left, .Right}) {
+		line, ok := ui.view_dock_line(sb.views, e)
+		if !ok { continue }
+		lo, hi := e == .Left ? line.max.x : r.max.x, e == .Left ? r.min.x : line.min.x
+		if hi <= lo || hi - lo > 8 * p { continue }
+		draw.rect(dc, {{lo, rule.max.y}, {hi, r.max.y}}, sb.well)
+		ui.machined_groove(dc, {lo, y}, {hi, y})
+	}
+}
+
 strip_build :: proc(app: ^App, em: f32) {
 	n := len(app.folder.entries)
 	h := math.round(em * STRIP_EM)

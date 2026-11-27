@@ -50,7 +50,8 @@ Edit_Job :: struct {
 	undoing:  bool,      // an undo: it is not put on the list again
 	redoing:  bool,      // a redo: its undo keeps the redo list
 	to:       string,    // owned: Rename's new path; Paste's folder
-	rgba:     []u8,      // owned: Save_Drawn's picture; Copy's answer
+	rgba:     []u8,      // owned: Save_Drawn's picture; Copy's answer; Paste's file as the clipboard held it
+	mime:     string,    // owned: Paste's file's type
 	size:     [2]int,
 	// the answers
 	ok:       bool,
@@ -80,6 +81,7 @@ edit_free :: proc(j: ^Edit_Job) {
 	delete(j.path, heap)
 	delete(j.in_trash, heap)
 	delete(j.to, heap)
+	delete(j.mime, heap)
 	delete(j.rgba, heap)
 	delete(j.png, heap)
 	delete(j.out, heap)
@@ -106,6 +108,13 @@ turn_current :: proc(app: ^App, quarters: int) {
 turn_path :: proc(app: ^App, path: string, quarters: int, undoing: bool, keep_redo := false) {
 	s := slot_of(app, path)
 	if s != nil { s.turn += quarters }
+	// (the edits turn with the picture: the turn comes first in a recipe, its crop and its flips would take another
+	// part and go the other way. No undo of their own: the turn's undo turns them back)
+	if r := recipe_of(app, path); !develop.is_none(r) { recipe_restore(app, path, develop.turned(r, quarters)) }
+	if c := &app.edit.crop; c.on && path == current_path(app) {
+		c.rect = develop.turned_crop(c.rect, quarters)
+		if quarters % 2 != 0 { c.portrait = !c.portrait }
+	}
 	ui.preview_reset(&app.preview)
 	// (a picture not decoded yet, or let go by the loader, goes to the edits' thread too: the job reads the file and
 	// turns the view alone when it is not a JPEG that takes it. Guessing by its name undid a turn written in a
@@ -179,12 +188,33 @@ rename_follow :: proc(app: ^App) {
 	edit(app, {kind = .Rename, path = app.rename_path, to = to})
 }
 
-// Ctrl+V: the picture on the clipboard saved as a new PNG in the folder shown, then shown.
+// Ctrl+V: the picture on the clipboard saved as a new PNG in the folder shown, then shown. The clipboard is asked
+// through the toolkit's paste (its answer comes with the window's events, paste_follow takes it): its owner may be slow
+// or hung, and a read from a worker would share the display's connection with the window's thread.
 paste_new :: proc(app: ^App) {
 	dir := app.folder.dir
 	if dir == "" && current_path(app) != "" { dir = filepath.dir(current_path(app)) }
 	if dir == "" { return }
-	edit(app, {kind = .Paste, to = dir})
+	heap := runtime.heap_allocator()
+	delete(app.paste_dir, heap)
+	app.paste_dir = strings.clone(dir, heap)
+	if !ui.paste_request(ui.key_from_string(0, PASTE_KEY_NAME), {.Image}) { say(app, i18n.tr("The clipboard holds no picture")) }
+}
+
+PASTE_KEY_NAME :: "galerie_paste"
+
+// At each build: the clipboard's picture once its owner gave it, written on the edits' thread (decoded there when it
+// is not a PNG).
+paste_follow :: proc(app: ^App) {
+	a, ok := ui.paste_answer(ui.key_from_string(0, PASTE_KEY_NAME), {.Image})
+	if !ok || app.paste_dir == "" { return }
+	if len(a.image.data) == 0 { say(app, i18n.tr("The clipboard holds no picture")); return }
+	heap := runtime.heap_allocator()
+	j := new(Edit_Job, heap)
+	j^ = {app = app, kind = .Paste, to = strings.clone(app.paste_dir, heap), mime = strings.clone(a.image.mime, heap)}
+	j.rgba = make([]u8, len(a.image.data), heap)
+	copy(j.rgba, a.image.data)
+	if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
 }
 
 // Ctrl+Z: the last change put back; it goes to the redo list.
@@ -295,27 +325,31 @@ edit_work :: proc(data: rawptr) {
 		j.png = png.encode(j.rgba, j.size.x, j.size.y, .Fast, heap)
 		j.ok = true
 	case .Rename:
-		// (never over another file: a name taken is refused)
-		if os.exists(j.to) { return }
+		// (never over another file: the new name is claimed first, then the picture renamed over that empty file; a
+		// name taken is refused. os.exists then a rename let a file made between the two be written over)
+		if !claim_name(j.to) { return }
 		j.ok = os.rename(j.path, j.to) == nil
+		if !j.ok { _ = os.remove(j.to) }
 	case .Paste:
-		img, got := platform.clipboard_get_image(j.app.main.win, heap)
-		if !got { return }
-		defer delete(img.rgba, heap)
-		defer delete(img.png, heap)
+		// (a PNG is written as the clipboard held it; another type is decoded and encoded)
+		data := j.rgba
+		if j.mime != "image/png" {
+			img, got := platform.clipboard_image_decode(j.mime, j.rgba, heap)
+			if !got { return }
+			defer delete(img.rgba, heap)
+			data = png.encode(img.rgba, img.size.x, img.size.y, allocator = heap)
+			if data == nil { return }
+		}
+		defer if j.mime != "image/png" { delete(data, heap) }
 		stamp := time.now()
 		y, mo, d := time.date(stamp)
 		hh, mm, ss := time.clock(stamp)
 		base_name := fmt.tprintf("%s%cPasted %04d-%02d-%02d %02d.%02d.%02d.png", j.to, filepath.SEPARATOR, y, int(mo), d, hh, mm, ss)
-		j.out = free_name(base_name, "", heap)
-		data := img.png != nil ? img.png : png.encode(img.rgba, img.size.x, img.size.y, allocator = heap)
-		if img.png == nil { defer delete(data, heap) }
-		j.ok = fsx.write_atomic(j.out, data, fsx.DOCUMENT)
+		j.out, j.ok = write_new(base_name, data, heap)
 	case .Save_Drawn:
-		j.out = free_name(j.path, "drawn", heap)
 		data := png.encode(j.rgba, j.size.x, j.size.y, allocator = heap)
 		defer delete(data, heap)
-		j.ok = fsx.write_atomic(j.out, data, fsx.DOCUMENT)
+		j.out, j.ok = write_new(j.path, data, heap, "drawn")
 	}
 }
 
@@ -326,7 +360,8 @@ file_stamp :: proc(path: string) -> [2]i64 {
 	return {fi.size, time.to_unix_nanoseconds(fi.modification_time) / 1e6}
 }
 
-// "<stem> (<word>).png" beside `path`, with a number when that name is taken.
+// "<stem> (<word>).png" beside `path`, with a number when that name is taken; claimed (claim_name): nobody else has it
+// when the caller writes it. "": every name is taken.
 @(private = "file")
 free_name :: proc(path, word: string, allocator: runtime.Allocator) -> string {
 	dir := filepath.dir(path)
@@ -340,9 +375,20 @@ free_name :: proc(path, word: string, allocator: runtime.Allocator) -> string {
 		case:                      name = fmt.tprintf("%s (%s %d).png", stem, word, n)
 		}
 		full := fmt.tprintf("%s%c%s", dir, filepath.SEPARATOR, name)
-		if !os.exists(full) { return strings.clone(full, allocator) }
+		if claim_name(full) { return strings.clone(full, allocator) }
 	}
-	return fmt.aprintf("%s%c%s (%s).png", dir, filepath.SEPARATOR, stem, word, allocator = allocator)
+	return ""
+}
+
+// `data` as a new PNG beside `path` (free_name's name), on the disk when it returns; the name claimed is let go when the
+// write fails (a full disk leaves no empty file).
+@(private = "file")
+write_new :: proc(path: string, data: []u8, allocator: runtime.Allocator, word := "") -> (out: string, ok: bool) {
+	out = free_name(path, word, allocator)
+	if out == "" { return }
+	ok = fsx.write_atomic(out, data, fsx.DOCUMENT)
+	if !ok { _ = os.remove(out) }
+	return
 }
 
 ////////////////////////////////

@@ -11,6 +11,7 @@ import "gt:draw"
 import i18n "gt:i18n"
 import "gt:platform"
 import "gt:ui"
+import develop "develop"
 
 // The ratios offered: none, the picture's own, then the usual ones (width by height; Swap gives their portraits).
 @(rodata) CROP_RATIOS := [?][2]f32{{0, 0}, {-1, -1}, {1, 1}, {4, 3}, {3, 2}, {16, 9}, {5, 4}}
@@ -18,6 +19,9 @@ CROP_RATIO_WORDS := [?]string{i18n.later("Free"), i18n.later("Original"), "1:1",
 // How near a handle the pointer takes it, in logical pixels; the smallest frame, a share of the picture.
 CROP_GRAB_PX :: 10.0
 CROP_LEAST   :: 0.02
+// The outside's black, its opacity. The blend is in linear light: 0.8 left the outside at half its brightness as the
+// screen shows it, the frame hard to tell from the rest on a dark picture; 0.9 leaves a third.
+CROP_DIM :: 0.9
 
 Crop_Grab :: enum u8 { None, Move, Left, Right, Top, Bottom, Top_Left, Top_Right, Bottom_Left, Bottom_Right }
 
@@ -52,7 +56,12 @@ crop_apply :: proc(app: ^App) {
 	p := current_path(app)
 	r := recipe_of(app, p)
 	full := c.rect.x <= 0.001 && c.rect.y <= 0.001 && c.rect.z >= 0.999 && c.rect.w >= 0.999
+	before := r
 	r.crop = full ? {} : c.rect
+	// (a resize after the crop keeps its scale, not its pixels: the new part at the old size was stretched)
+	if s := slot_of(app, p); s != nil && r.size.x > 0 && r.size.y > 0 {
+		r.size = crop_resized(before, r, s.picture.source, s.turn)
+	}
 	recipe_set(app, p, r)
 	ui.preview_reset(&app.preview)
 }
@@ -128,19 +137,22 @@ crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	if !sig.dragging && !sig.pointer_pressed { c.grab = .None }
 	if sig.double_clicked { crop_apply(app); return }
 	cd := ui.frame_new(Crop_Draw)
-	cd^ = {lo = lo, hi = hi, rect = c.rect, dim = {0, 0, 0, 0.8}, line = {1, 1, 1, 0.95}, thirds = {1, 1, 1, 0.45}, handle = 7 * k, width = max(1, math.round(1.5 * k))}
+	cd^ = {lo = lo, hi = hi, rect = c.rect, dim = {0, 0, 0, CROP_DIM}, line = {1, 1, 1, 0.95}, thirds = {1, 1, 1, 0.45}, handle = 7 * k, width = max(1, math.round(1.5 * k))}
 	b.custom, b.custom_user = crop_draw, cd
-	crop_bar(app)
 }
 
-@(private = "file")
+// The bar of the ratios and the buttons, in a row of its own above the picture (viewer.odin), at its left.
 crop_bar :: proc(app: ^App) {
 	em := ui.font_size()
-	ui.next({fixed_x = em * 0.8, fixed_y = em * 0.8, width = ui.children_sum(), height = ui.px(ui.dense(em * 2.2)), axis = .X, cross = .Center, radius = em * 0.5})
-	ui.push_tags("bar")
-	bar := ui.build_box({.Draw_Background, .Draw_Border, .Clickable}, "###crop_bar")
-	ui.pop_tags()
-	if ui.parent(bar) { crop_bar_items(app) }
+	ui.next({width = ui.fill(), height = ui.px(ui.dense(em * 2.2) + em * 0.8), axis = .X, cross = .Center})
+	if ui.row(.Center) {
+		ui.space(ui.SPACE_3)
+		ui.next({width = ui.children_sum(), height = ui.px(ui.dense(em * 2.2)), axis = .X, cross = .Center, radius = em * 0.5})
+		ui.push_tags("bar")
+		bar := ui.build_box({.Draw_Background, .Draw_Border, .Clickable}, "###crop_bar")
+		ui.pop_tags()
+		if ui.parent(bar) { crop_bar_items(app) }
+	}
 }
 
 @(private = "file")
@@ -259,6 +271,21 @@ crop_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	mid := (f0 + f1) / 2
 	points := [8][2]f32{f0, {f1.x, f0.y}, {f0.x, f1.y}, f1, {mid.x, f0.y}, {mid.x, f1.y}, {f0.x, mid.y}, {f1.x, mid.y}}
 	for p in points { draw.rect(dc, {p - h / 2, p + h / 2}, cd.line, h * 0.2) }
+}
+
+// The resize of `after` (its crop changed from `before`'s) at the scale `before`'s resize had on its own crop: what
+// the person set stays a share of the part kept. `source`: the file's pixels, `turn`: the view's.
+crop_resized :: proc(before, after: develop.Recipe, source: [2]int, turn: int) -> [2]int {
+	part :: proc(r: develop.Recipe, source: [2]int, turn: int) -> [2]f32 {
+		o := r
+		o.quarters += turn
+		o.size, o.canvas = {}, {}
+		s := develop.size_of(o, source.x, source.y)
+		return {f32(max(s.x, 1)), f32(max(s.y, 1))}
+	}
+	old, now := part(before, source, turn), part(after, source, turn)
+	scale := [2]f32{f32(before.size.x), f32(before.size.y)} / old
+	return {max(1, int(math.round(now.x * scale.x))), max(1, int(math.round(now.y * scale.y)))}
 }
 
 @(private = "file")

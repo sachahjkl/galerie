@@ -409,6 +409,9 @@ fr Son nouveau nom, dans le même dossier.
 en Rename
 fr Renommer
 
+en The clipboard holds no picture
+fr Le presse-papiers ne contient pas d'image
+
 en %s cannot go to the trash
 fr %s ne peut pas aller à la corbeille
 
@@ -436,9 +439,6 @@ fr L'image est copiée
 en %s cannot be renamed: the name is taken or the folder refuses
 fr %s ne peut pas être renommée : le nom est pris ou le dossier refuse
 
-en The clipboard holds no picture
-fr Le presse-papiers ne contient pas d'image
-
 en Pasted as %s
 fr Collée sous le nom %s
 
@@ -450,6 +450,12 @@ fr Enregistrée sous %s
 
 en Export
 fr Exporter
+
+en Printing…
+fr Impression…
+
+en Stopping the export…
+fr Arrêt de l'export…
 
 en Exporting %d of %d…
 fr Export de %d sur %d…
@@ -517,11 +523,17 @@ fr Exporter dans un dossier
 en Beside
 fr À côté
 
+en Stopping: %d of %d written
+fr Arrêt : %d sur %d écrites
+
 en %d of %d written
 fr %d sur %d écrites
 
 en Done: %d of %d written
 fr Terminé : %d sur %d écrites
+
+en %s, %d failed
+fr %s, %d en échec
 
 en %s cannot be read
 fr %s ne peut pas être lu

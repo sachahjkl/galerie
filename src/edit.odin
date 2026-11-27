@@ -69,8 +69,9 @@ Edit_View :: struct {
 	shown_full: bool,
 	answers:  int,              // (tests) answers taken
 	// one undo a gesture
-	join_control: string,       // not owned: a control's id, a constant
+	join_control: string,       // not owned: a control's id, a constant ("": the gesture ended)
 	join_ms:  f64,
+	join_held: bool,            // the pointer was held at the last build (edit_gesture_follow)
 	crop:     Crop_View,        // crop.odin
 }
 
@@ -113,19 +114,29 @@ recipe_of :: proc(app: ^App, path: string) -> develop.Recipe {
 
 recipe_edited :: proc(app: ^App, path: string) -> bool { return !develop.is_none(recipe_of(app, path)) }
 
-// The recipe of a picture set: one undo, unless `control` is the one changed last, within UNDO_JOIN_MS (a slider
-// dragged). The redo list goes: a new change starts a new future.
+// The recipe of a picture set: one undo, unless `control` is the one changed last, in the same press of the pointer
+// (a slider dragged, however slowly) or within UNDO_JOIN_MS without one (its keys held). The redo list goes: a new
+// change starts a new future.
 recipe_set :: proc(app: ^App, path: string, r: develop.Recipe, control := "", keep_redo := false) {
 	if path == "" { return }
 	ev := &app.edit
 	before := recipe_of(app, path)
 	if before == r { return }
 	now := ui.now_ms()
-	joined := control != "" && control == ev.join_control && now - ev.join_ms < UNDO_JOIN_MS && len(app.undo) > 0 &&
+	held := app.main.state.active_key[.Left] != 0
+	joined := control != "" && control == ev.join_control && (held || now - ev.join_ms < UNDO_JOIN_MS) && len(app.undo) > 0 &&
 		app.undo[len(app.undo) - 1].kind == .Recipe && app.undo[len(app.undo) - 1].path == path
 	if !joined { undo_push(app, {kind = .Recipe, path = path, recipe = before}, keep_redo) }
 	ev.join_control, ev.join_ms = control, now
 	recipe_restore(app, path, r)
+}
+
+// At each build: a press let go ends the gesture, so the next drag of the same slider is an undo of its own.
+edit_gesture_follow :: proc(app: ^App) {
+	ev := &app.edit
+	held := app.main.state.active_key[.Left] != 0
+	if ev.join_held && !held { ev.join_control = "" }
+	ev.join_held = held
 }
 
 // The recipe of a picture put as it was, with no undo of its own (an undo's).

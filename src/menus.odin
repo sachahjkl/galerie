@@ -144,9 +144,11 @@ menus_build :: proc(app: ^App, em: f32) {
 		item(app, .Copy)
 		item(app, .Copy_Path)
 		ui.menu_separator()
-		item(app, .Rotate_Right)
+		// (in the order of the Image menu: a person finds each line where the other menu has it)
 		item(app, .Rotate_Left)
+		item(app, .Rotate_Right)
 		item(app, .Flip_Across)
+		item(app, .Flip_Down)
 		item(app, .Crop)
 		item(app, .Adjust)
 		if ui.menu_submenu(i18n.tr("Filters"), icon = ACTIONS[.Auto_Levels].icon) { filter_items(app) }

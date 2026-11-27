@@ -26,7 +26,7 @@ Encode_Options :: struct {
 encode :: proc(img: image.Image, o: Encode_Options, allocator := context.allocator, loc := #caller_location) -> []u8 {
 	base.blocking("develop.encode", loc)
 	q := o.quality > 0 ? clamp(o.quality, 1, 100) : 90
-	tiff := upright(o.metadata, context.temp_allocator)
+	tiff := upright(o.metadata, {img.width, img.height}, context.temp_allocator)
 	switch o.format {
 	case .Png:
 		data := png.encode(img.pixels, img.width, img.height, allocator = allocator)
@@ -48,9 +48,11 @@ encode :: proc(img: image.Image, o: Encode_Options, allocator := context.allocat
 	return nil
 }
 
-// A copy of a TIFF block whose orientation says "upright" (1): the pixels written are turned already. nil: none, or
+// A copy of a TIFF block for the pixels written (`size`): its orientation "upright" (1), as they are turned already;
+// its camera's size (PixelXDimension, PixelYDimension) theirs; its second directory (IFD1, the camera's thumbnail) cut
+// off: the thumbnail is the picture before its edits, and a crop kept in it what the person cut out. nil: none, or
 // damaged.
-upright :: proc(tiff: []u8, allocator := context.allocator) -> []u8 {
+upright :: proc(tiff: []u8, size: [2]int, allocator := context.allocator) -> []u8 {
 	if len(tiff) < 8 { return nil }
 	big := string(tiff[:2]) == "MM"
 	if !big && string(tiff[:2]) != "II" { return nil }
@@ -63,15 +65,58 @@ upright :: proc(tiff: []u8, allocator := context.allocator) -> []u8 {
 		if at < 0 || at + 4 > len(b) { return -1 }
 		return big ? int(b[at]) << 24 | int(b[at + 1]) << 16 | int(b[at + 2]) << 8 | int(b[at + 3]) : int(b[at + 3]) << 24 | int(b[at + 2]) << 16 | int(b[at + 1]) << 8 | int(b[at])
 	}
+	u16_put :: proc(b: []u8, at, v: int, big: bool) {
+		if big { b[at], b[at + 1] = u8(v >> 8), u8(v) } else { b[at], b[at + 1] = u8(v), u8(v >> 8) }
+	}
+	u32_put :: proc(b: []u8, at, v: int, big: bool) {
+		if big { b[at], b[at + 1], b[at + 2], b[at + 3] = u8(v >> 24), u8(v >> 16), u8(v >> 8), u8(v) } else { b[at], b[at + 1], b[at + 2], b[at + 3] = u8(v), u8(v >> 8), u8(v >> 16), u8(v >> 24) }
+	}
+	// A directory's entries, each (its offset, its tag); its count (-1: damaged).
+	entries :: proc(b: []u8, ifd: int, big: bool) -> int {
+		n := u16_at(b, ifd, big)
+		if n <= 0 || n > 1000 || ifd + 2 + n * 12 + 4 > len(b) { return -1 }
+		return n
+	}
 	ifd := u32_at(out, 4, big)
-	n := u16_at(out, ifd, big)
-	if n <= 0 || n > 1000 { return out }
+	n := entries(out, ifd, big)
+	if n < 0 { return out }
+	exif_ifd := -1
 	for i in 0 ..< n {
 		e := ifd + 2 + i * 12
-		if e + 12 > len(out) { break }
-		if u16_at(out, e, big) != 0x0112 { continue }
-		// (a SHORT held in the entry itself)
-		if big { out[e + 8], out[e + 9] = 0, 1 } else { out[e + 8], out[e + 9] = 1, 0 }
+		switch u16_at(out, e, big) {
+		case 0x0112: u16_put(out, e + 8, 1, big)   // (a SHORT held in the entry itself)
+		case 0x8769: exif_ifd = u32_at(out, e + 8, big)
+		}
+	}
+	// (no next directory; the thumbnail's bytes zeroed: unreferenced, they would still be in the file for anyone who
+	// looks)
+	if ifd1 := u32_at(out, ifd + 2 + n * 12, big); ifd1 > 0 {
+		if m := entries(out, ifd1, big); m > 0 {
+			at, length := -1, 0
+			for i in 0 ..< m {
+				e := ifd1 + 2 + i * 12
+				switch u16_at(out, e, big) {
+				case 0x0201: at = u32_at(out, e + 8, big)
+				case 0x0202: length = u32_at(out, e + 8, big)
+				}
+			}
+			if at > 0 && length > 0 && at + length <= len(out) { slice.zero(out[at:][:length]) }
+			slice.zero(out[ifd1:][:2 + m * 12 + 4])
+		}
+	}
+	u32_put(out, ifd + 2 + n * 12, 0, big)
+	if m := entries(out, exif_ifd, big); m > 0 && size.x > 0 && size.y > 0 {
+		for i in 0 ..< m {
+			e := exif_ifd + 2 + i * 12
+			tag := u16_at(out, e, big)
+			if tag != 0xA002 && tag != 0xA003 { continue }
+			v := tag == 0xA002 ? size.x : size.y
+			// (a SHORT or a LONG, held in the entry)
+			switch u16_at(out, e + 2, big) {
+			case 3: u16_put(out, e + 8, min(v, 0xFFFF), big)
+			case 4: u32_put(out, e + 8, v, big)
+			}
+		}
 	}
 	return out
 }
@@ -151,6 +196,10 @@ webp_with_exif :: proc(data, tiff: []u8, img: image.Image, allocator := context.
 // A copy laid over white (JPEG keeps no alpha).
 @(private = "file")
 over_white :: proc(img: image.Image, allocator := context.allocator) -> image.Image {
+	// (an opaque picture is its own: no copy of a large photograph for nothing)
+	opaque := true
+	for i := 3; i < len(img.pixels); i += 4 { if img.pixels[i] != 255 { opaque = false; break } }
+	if opaque { return img }
 	out := image.clone(img, allocator)
 	for i := 0; i + 3 < len(out.pixels); i += 4 {
 		a := u32(out.pixels[i + 3])

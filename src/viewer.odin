@@ -88,8 +88,9 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 	d^ = {texture = tex, checker = app.checker, quarters = q, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
 	// (with edits: their texture, turned already, its size at one to one the recipe's; the crop shows the whole while it
 	// is drawn)
+	// (the crop's frame is in shares of the picture before its crop and its canvas: a canvas shown would shift it)
 	r := recipe_of(app, s.path)
-	if app.edit.crop.on { r.crop = {} }
+	if app.edit.crop.on { r.crop, r.canvas = {}, {} }
 	edited := !develop.is_none(r)
 	if edited {
 		if etex, econtent, esize, ok := edit_texture(app, s, r); ok {
@@ -97,8 +98,18 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 			content = econtent
 		}
 	}
+	// (the crop's bar above the picture, not over it: over it, it covered the frame's top edge and its handles)
+	if app.edit.crop.on { crop_bar(app) }
 	ui.next({width = ui.fill(), height = ui.fill()})
-	res := ui.preview("###picture", &app.preview, content, picture_draw, d, {buttons = !full && !app.slideshow, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
+	area := ui.build_box({}, "###picture_area")
+	if ui.parent(area) { picture_area(app, s, d, content, edited, q, full) }
+}
+
+// The picture in its area, and what is over it: the crop's frame, the drag of its file, its menu.
+@(private = "file")
+picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edited: bool, q: int, full: bool) {
+	ui.next({width = ui.fill(), height = ui.fill()})
+	res := ui.preview("###picture", &app.preview, content, picture_draw, d, {buttons = !full && !app.slideshow && !app.edit.crop.on, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
 	// (Shift and the wheel pan across, as in every editor; the folder is the arrows' and the strip's)
 	if res.box != nil && ui.pointer_on(res.box) {
 		if w, _ := ui.wheel_free(); w != {} {

@@ -25,7 +25,7 @@ hidden: the person learns where an act lives). A switch shows its check.
 ## The context menus
 
 A right click on the picture, a cell of the strip or a card of the grid shows that picture and opens its menu: copy,
-copy the path, turn, flip, crop, adjust, save as, export; show in folder, open with (the applications the system knows,
+copy the path, turn left and right, flip across and down (the Image menu's order), crop, adjust, save as, export; show in folder, open with (the applications the system knows,
 with their icons), properties; move to the trash; then the system's own acts for the file (`ui.Shell_Menu`).
 
 ## Refused

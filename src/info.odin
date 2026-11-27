@@ -143,6 +143,9 @@ place_words :: proc(lat, lon: f64) -> string {
 // The colour under the pointer: its square, its value, where it is.
 @(private = "file")
 pixel_field :: proc(app: ^App, em: f32) {
+	// (only where a pointer can be on the picture's own pixels: not over the grid or the settings, where "Point at the
+	// picture" asked for what cannot be done, nor over an edited picture, whose pixels are the worker's)
+	if app.settings_open || app.mode != .Picture || recipe_edited(app, current_path(app)) { return }
 	heading(i18n.tr("Under the pointer"), em)
 	sh := app.shown
 	if !sh.on {

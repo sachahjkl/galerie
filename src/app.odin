@@ -98,6 +98,8 @@ App :: struct {
 	rename_field:  ui.Line_Edit,
 	size_form:     Size_Form,           // the resize and canvas dialogs (adjust.odin)
 	rename_path:   string,              // owned: the picture the rename prompt is for
+	paste_dir:     string,              // owned: where the picture pasted goes, while the clipboard's answer comes
+	strip_band:    Strip_Band,          // this build's strip band, for the frame's draw (strip.odin)
 	turns:         map[string]int,      // quarters a picture is turned in the view only, by path (keys owned)
 
 	// the view of them
@@ -268,6 +270,7 @@ app_free :: proc(app: ^App) {
 	delete(app.redo)
 	ui.line_edit_destroy(&app.rename_field)
 	delete(app.rename_path)
+	delete(app.paste_dir)
 	for k in app.turns { delete(k) }
 	delete(app.turns)
 	grid_destroy(&app.grid)

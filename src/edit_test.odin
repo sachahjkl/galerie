@@ -76,6 +76,21 @@ a_gesture_is_one_undo :: proc(t: ^testing.T) {
 	undo_last(app)
 	testing.expect(t, !recipe_edited(app, p), "two undos: none")
 	testing.expect_value(t, len(app.redo), 2)
+	// (a slow drag: the press held, seconds between its steps, is still one undo; let go, the next drag is another)
+	n = len(app.undo)
+	app.main.state.active_key[.Left] = 1
+	edit_gesture_follow(app)
+	for v in ([?]f32{0.1, 0.2, 0.3}) {
+		recipe_set(app, p, {adjust = {saturation = v}}, "saturation")
+		app.edit.join_ms -= 10 * UNDO_JOIN_MS
+	}
+	testing.expect_value(t, len(app.undo), n + 1)
+	app.main.state.active_key[.Left] = 0
+	edit_gesture_follow(app)
+	app.main.state.active_key[.Left] = 1
+	recipe_set(app, p, {adjust = {saturation = 0.5}}, "saturation")
+	testing.expect_value(t, len(app.undo), n + 2)
+	app.main.state.active_key[.Left] = 0
 }
 
 // C, a frame dragged from its corner, Enter: the picture is that part; its size at one to one is the crop's.
@@ -135,6 +150,52 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expect(t, os.exists(sample_path(dir, .Harbour)), "the original stays")
+}
+
+// An export into a folder that has the names already writes beside them, never over them; the camera's details left
+// out are left out, its place too.
+@(test)
+an_export_never_writes_over_a_file :: proc(t: ^testing.T) {
+	dir := samples(t)
+	out := testkit.temp_folder(t, "galerie-export-again")
+	taken := fmt.tprintf("%s%c02 Harbour.jpg", out, filepath.SEPARATOR)
+	_ = os.write_entire_file(taken, transmute([]u8)string("someone's file"))
+	s, app := start(t, sample_path(dir, .Harbour))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	f := &app.export.form
+	f.all, f.format, f.keep = 0, int(develop.Format.Jpeg), false
+	f.folder = strings.clone(out, runtime.heap_allocator())
+	for _ in 0 ..< 2 {
+		testing.expect(t, export_from_form(app), "the export starts")
+		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "the export ends")
+	}
+	kept, _ := os.read_entire_file_from_path(taken, context.temp_allocator)
+	testing.expect_value(t, string(kept), "someone's file")
+	testing.expect_value(t, len(app.export.written), 2)
+	for w, i in app.export.written {
+		testing.expect_value(t, filepath.base(w), i == 0 ? "02 Harbour (2).jpg" : "02 Harbour (3).jpg")
+		data, _ := os.read_entire_file_from_path(w, context.temp_allocator)
+		info := exif.read(data, context.temp_allocator)
+		testing.expectf(t, !info.gps && info.model == "", "%s: no place, no camera (%v %q)", w, info.gps, info.model)
+	}
+}
+
+// A turn after a crop and a flip turns the edited picture: the crop keeps the same part, the flip the same side.
+@(test)
+a_turn_turns_the_edits :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	p := current_path(app)
+	recipe_set(app, p, {crop = {0, 0, 0.5, 0.25}, flip = {true, false}})
+	session.key(s, .R)
+	r := recipe_of(app, p)
+	testing.expect_value(t, r.crop, [4]f32{0.75, 0, 0.25, 0.5})
+	testing.expect_value(t, r.flip, [2]bool{false, true})
+	session.key(s, .Z, {.Ctrl})
+	r = recipe_of(app, p)
+	testing.expect_value(t, r.crop, [4]f32{0, 0, 0.5, 0.25})
+	testing.expect_value(t, r.flip, [2]bool{true, false})
 }
 
 // Save as writes the edited picture in the format of its name; Ctrl+P prints it (headless: counted).

@@ -7,15 +7,31 @@ A picture with its edits written as a new file; the original stays unless the pe
 - **Export** (Ctrl+Shift+E): a dialog for one picture or every picture of the folder: the format (PNG, JPEG and its
   quality, WebP and its quality or lossless, BMP), the size (its own, or a longest side), the camera's metadata kept or
   left out, the folder written to. Each picture takes its own edits.
-- The export runs on its own pool, one picture after another: the dialog shows the count done and a bar, Cancel stops
-  it between two pictures. The interface's thread reads no file and encodes nothing.
-- A name already taken is never written over by an export: "<name> (2).<ext>". Save as writes over only what the
-  dialog asked to.
-- The metadata kept is the source's TIFF block with its orientation set to upright (the pixels are turned already):
-  a JPEG's APP1 segment, a PNG's eXIf chunk, a WebP's EXIF chunk in its extended form (VP8X). BMP has no place for it.
+- The export runs on its own pool, one picture after another: the dialog shows the count written, the count failed
+  apart, and a bar. Stop is read between the steps of a picture (read, edit, encode, write): the picture being made is
+  dropped, not written, and the dialog says "Stopping" at once. The interface's thread reads no file and encodes
+  nothing.
+- Memory: one picture at a time; its decoded pixels are the edit's own (`develop.apply_owned`, no copy of the whole),
+  an opaque picture is not copied to lay it over white. A folder of a thousand pictures holds one of them, and its list
+  of paths.
+- A name already taken is never written over by an export, a paste, a drawn copy or a rename: "<name> (2).<ext>". The
+  name is claimed by an exclusive create (`claim_name`), then written over by `fsx.write_atomic`; a look
+  (`os.exists`) then a write left a moment where another program's file was replaced. A write that fails (a full disk)
+  removes the name claimed. Save as writes over only what the dialog asked to.
+- The metadata kept is the source's TIFF block for the pixels written: its orientation upright (the pixels are turned
+  already), its camera's size theirs, its second directory (the camera's thumbnail: the picture before its edits, with
+  what a crop cut out) cut off and its bytes zeroed. A JPEG's APP1 segment, a PNG's eXIf chunk, a WebP's EXIF chunk in
+  its extended form (VP8X). BMP has no place for it. Left out, nothing of it is written: no camera, no place.
 - The file is written by `fsx.write_atomic` with `fsx.DOCUMENT`: on the disk when the export says it is done.
 
 ## Print
 
 File > Print (Ctrl+P): the edited picture, full size, through `platform.print_image` on a worker (it waits for the
-person in the system's dialog). Headless, it is noted, not printed.
+person in the system's dialog); the status bar says "Printing…" meanwhile. Headless, it is noted, not printed.
+
+## Paste
+
+Ctrl+V asks the clipboard through the toolkit's paste (`ui.paste_request`, an image): its owner may be slow or hung,
+and the window's loop reads its answer. `paste_follow` takes it in a later build and gives the bytes to the edits'
+thread, which writes a PNG as it came, or decodes another type (`platform.clipboard_image_decode`) and encodes it. A
+read from the worker (`clipboard_get_image`) shared the display's connection with the window's thread.

@@ -66,11 +66,42 @@ size_of :: proc(r: Recipe, w, h: int) -> [2]int {
 	return s
 }
 
+// The recipe of a picture turned under it by `quarters`, clockwise (the view's turn, or the orientation written in its
+// file): the same edited picture, turned. The turn comes first in apply, so the crop, the flips, the size, the canvas
+// and its anchor turn with it; kept as they were, a crop after a turn took another part of the picture, and a flip
+// then a turn turned the other way.
+turned :: proc(r: Recipe, quarters: int) -> Recipe {
+	out := r
+	for _ in 0 ..< ((quarters % 4) + 4) % 4 {
+		out.flip = {out.flip.y, out.flip.x}
+		out.crop = turned_crop(out.crop, 1)
+		out.size = {out.size.y, out.size.x}
+		out.canvas = {out.canvas.y, out.canvas.x}
+		out.anchor = {-out.anchor.y, out.anchor.x}
+	}
+	return out
+}
+
+// A crop (shares: x, y, w, h) of a picture turned by `quarters`, clockwise: the same part of it. A point (u, v) goes to
+// (1 - v, u). No crop (w 0) stays none.
+turned_crop :: proc(c: [4]f32, quarters: int) -> [4]f32 {
+	if c.z <= 0 || c.w <= 0 { return c }
+	out := c
+	for _ in 0 ..< ((quarters % 4) + 4) % 4 { out = {1 - out.y - out.w, out.x, out.w, out.z} }
+	return out
+}
+
 // `src` with the recipe applied, a new picture in `allocator`. `k`: the share of the full picture's pixels `src` has (a
 // reduced preview: its blur, its resize and its canvas scaled to it; 1: the file's own pixels).
 apply :: proc(src: image.Image, r: Recipe, k: f32 = 1, allocator := context.allocator, loc := #caller_location) -> image.Image {
+	return apply_owned(image.clone(src, allocator), r, k, allocator, loc)
+}
+
+// As apply, on `img` itself: it is taken (in `allocator`, freed or returned). The export's picture, decoded for this
+// alone, is not copied first: a picture of 100 megapixels is 400 MB less at its peak.
+apply_owned :: proc(img: image.Image, r: Recipe, k: f32 = 1, allocator := context.allocator, loc := #caller_location) -> image.Image {
 	base.blocking("develop.apply", loc)
-	img := image.clone(src, allocator)
+	img := img
 	replace :: proc(img: ^image.Image, next: image.Image, allocator: runtime.Allocator) {
 		image.destroy(img, allocator)
 		img^ = next
