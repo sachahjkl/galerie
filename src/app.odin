@@ -300,8 +300,12 @@ app_title_follow :: proc(app: ^App) {
 
 // A picture or a folder opened (the command line, the dialog, a drop, a second start): its folder is listed on a task;
 // a picture starts decoding at once, before the listing says where it is.
-open_path :: proc(app: ^App, path: string) {
+open_path :: proc(app: ^App, given: string) {
 	context.allocator = runtime.heap_allocator()
+	// (one form for a path: the system's separators, no "." nor ".." — a pure string step. "C:\a/b.png" from a test,
+	// a script or a dialog was never equal to the listing's "C:\a\b.png", and the picture lost its place in its folder.
+	// What only the disk knows, a short 8.3 name or a case, the listing settles on its thread: listing_work)
+	path, _ := filepath.clean(given, context.temp_allocator)
 	app.settings_open = false
 	delete(app.opening)
 	app.opening = ""

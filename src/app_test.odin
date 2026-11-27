@@ -7,6 +7,7 @@ package galerie
 import "base:runtime"
 import "core:fmt"
 import "core:os"
+import "core:path/filepath"
 import "core:strings"
 import "core:testing"
 import debug "gt:debug"
@@ -37,13 +38,15 @@ start :: proc(t: ^testing.T, path: string, size := [2]int{1000, 700}, prefs: []s
 
 // A folder of the samples, in the test's own folder.
 samples :: proc(t: ^testing.T) -> string {
-	dir := testkit.temp_folder(t, "galerie")
+	// (in the system's form: the test folder may come with a "/" on Windows)
+	dir, _ := filepath.clean(testkit.temp_folder(t, "galerie"), context.temp_allocator)
 	testing.expect(t, fixture.write_samples(dir), "the samples are written")
 	return dir
 }
 
+// In the system's form (its separators), as the listing names the file.
 sample_path :: proc(dir: string, s: fixture.Sample) -> string {
-	return fmt.tprintf("%s/%s", dir, fixture.SAMPLE_NAMES[s])
+	return fmt.tprintf("%s%s%s", dir, filepath.SEPARATOR_STRING, fixture.SAMPLE_NAMES[s])
 }
 
 // The picture shown is decoded, and its first frame drawn.
@@ -312,4 +315,16 @@ a_picture_left_behind_lets_its_texture_go :: proc(t: ^testing.T) {
 	for _, other in app.loader.slots {
 		if other.texture != 0 { testing.expect(t, other.used == app.loader.follows, "a texture is a picture of the window's") }
 	}
+}
+
+// A picture opened by a path in another form (a "/" on Windows, a "." step) takes its place in its folder, under the
+// listing's name, and is decoded once.
+@(test)
+a_path_in_another_form_finds_its_place :: proc(t: ^testing.T) {
+	dir := samples(t)
+	given := fmt.tprintf("%s/./%s", dir, fixture.SAMPLE_NAMES[.Bubbles])
+	s, app := start(t, given)
+	session.wait_until(s, Index{app, int(fixture.Sample.Bubbles)}, shown_at, "the picture is shown in its place")
+	testing.expect_value(t, current_path(app), sample_path(dir, .Bubbles))
+	testing.expect(t, slot_of(app, given) == nil, "no slot under the other form")
 }

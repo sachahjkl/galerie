@@ -13,6 +13,7 @@ import "core:slice"
 import "core:strings"
 import "core:time"
 import base "gt:base"
+import desktop "gt:desktop"
 import host "gt:host"
 import i18n "gt:i18n"
 import tasks "gt:tasks"
@@ -97,7 +98,9 @@ listing_work :: proc(data: rawptr) {
 	}
 	entries_sort(list[:], l.sort, l.reverse)
 	l.index = opened == "" ? 0 : -1
-	for e, i in list { if opened != "" && e.path == opened { l.index = i; break } }
+	// (the listing's form wins: on Windows the same file may be named with another case or a short 8.3 folder,
+	// which desktop.same_path settles, reading the disk: here, never on the interface's thread)
+	for e, i in list { if opened != "" && (e.path == opened || desktop.same_path(e.path, opened)) { l.index = i; break } }
 	l.dir = strings.clone(dir)
 	l.entries = list[:]
 	l.ok = true
@@ -173,6 +176,11 @@ listing_done :: proc(data: rawptr, _: u64) {
 	f.revision += 1
 	switch {
 	case l.index >= 0:
+		// (the picture opened, named in another form than the listing's: its slot takes the listing's name, so that it
+		// is not decoded again)
+		if app.index < 0 && app.opening != "" && app.opening != f.entries[l.index].path {
+			loader_rename(app, app.opening, f.entries[l.index].path)
+		}
 		go_to(app, l.index)
 	case len(f.entries) > 0:
 		// (the picture opened is not one of the folder's: the first)

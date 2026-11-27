@@ -24,5 +24,9 @@ A picture opened brings its folder: the person goes through the pictures beside 
 
 - `index` in the folder, or, before the listing came, the path opened (`opening`). Its decode starts at the open, not
   at the listing: a large folder on a slow disk does not delay the first picture.
+- A path has one form, the listing's. An open cleans its path at once (the system's separators, no `.` nor `..`: a
+  string step, no disk). The listing finds the picture opened by that form, or by `desktop.same_path` on Windows (case,
+  a short 8.3 folder name: it reads the disk, so on the listing's thread), and its slot takes the listing's name
+  (`loader_rename`): the picture keeps its place and is not decoded again.
 - A picture that leaves (the trash) hands its place to the next one, or the last.
 - Going round (the settings, on by default): after the last comes the first. The loader's read-ahead goes round too.

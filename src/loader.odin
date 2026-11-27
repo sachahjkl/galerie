@@ -225,6 +225,19 @@ slot_free :: proc(app: ^App, s: ^Slot) {
 	free(s, heap)
 }
 
+// The slot of `from` is the slot of `to` now: the same file, named in the listing's form.
+loader_rename :: proc(app: ^App, from, to: string) {
+	l := &app.loader
+	s := l.slots[from] or_else nil
+	if s == nil || from == to { return }
+	if other := l.slots[to] or_else nil; other != nil { return }
+	heap := runtime.heap_allocator()
+	delete_key(&l.slots, from)
+	delete(s.path, heap)
+	s.path = strings.clone(to, heap)
+	l.slots[s.path] = s
+}
+
 // Every slot let go (the folder is another; a file changed under the picture shown).
 loader_forget :: proc(app: ^App, path: string) {
 	l := &app.loader
@@ -275,7 +288,12 @@ load_done :: proc(data: rawptr, _: u64) {
 	}
 	if sync.atomic_load(&job.ticket.cancelled) { return }
 	s := l.slots[job.path] or_else nil
-	if s == nil || s.ticket != job.ticket { return }
+	if s == nil || s.ticket != job.ticket {
+		// (its slot renamed meanwhile, loader_rename: found by its ticket among the few slots)
+		s = nil
+		for _, o in l.slots { if o.ticket == job.ticket { s = o; break } }
+		if s == nil { return }
+	}
 	ticket_release(s.ticket)
 	s.ticket = nil
 	s.file_size, s.read_ms, s.decode_ms = job.file_size, job.read_ms, job.decode_ms
