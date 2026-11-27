@@ -10,6 +10,7 @@ import "core:os"
 import "core:path/filepath"
 import "core:strings"
 import "core:testing"
+import config "gt:config"
 import debug "gt:debug"
 import host "gt:host"
 import image "gt:image"
@@ -350,4 +351,15 @@ a_path_in_another_form_finds_its_place :: proc(t: ^testing.T) {
 	session.wait_until(s, Index{app, int(fixture.Sample.Bubbles)}, shown_at, "the picture is shown in its place")
 	testing.expect_value(t, current_path(app), sample_path(dir, .Bubbles))
 	testing.expect(t, slot_of(app, given) == nil, "no slot under the other form")
+}
+
+@(test)
+compact_rows_toggles_with_ctrl_shift_alt_r :: proc(t: ^testing.T) {
+	s, app := start(t, "")
+	session.frames(s, 2)
+	testing.expect(t, config.float_of(&app.prefs, "appearance.density") >= 1, "starts at default density")
+	session.key(s, .R, {.Ctrl, .Shift, .Alt})
+	testing.expect(t, config.float_of(&app.prefs, "appearance.density") < 1, "Ctrl+Shift+Alt+R enables compact rows")
+	session.key(s, .R, {.Ctrl, .Shift, .Alt})
+	testing.expect(t, config.float_of(&app.prefs, "appearance.density") >= 1, "Ctrl+Shift+Alt+R restores default density")
 }
