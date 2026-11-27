@@ -83,6 +83,7 @@ App :: struct {
 	folder:        Folder,
 	index:         int,        // the picture shown in the folder (-1: none, or the one opened before its listing came)
 	opening:       string,     // the picture opened, until its folder's listing says where it is (owned)
+	recent:        bool,       // the picture opened goes to the desktop's recent files when it shows
 	loader:        Loader,
 	thumbs:        ui.Thumb_Cache,
 	thumb_pool:    tasks.Pool,
@@ -304,8 +305,10 @@ open_path :: proc(app: ^App, path: string) {
 	app.settings_open = false
 	delete(app.opening)
 	app.opening = ""
+	app.recent = false
 	if picture.name_shows(path) {
 		app.opening = strings.clone(path)
+		app.recent = true
 		app.index = -1
 		app.mode = .Picture
 		picture_changed(app)
@@ -371,7 +374,10 @@ current_path :: proc(app: ^App) -> string {
 picture_arrived :: proc(app: ^App, s: ^Slot) {
 	if s.state == .Ready {
 		s.frame_due = ui.now_ms() + f64(s.picture.frames[s.frame].delay_ms)
-		if !app.headless { launch(app, .Recent, s.path, id = mime_of(s.picture.format)) }
+		// (the picture the person opened, not each one gone through: a key held through a folder wrote the desktop's
+		// list once per picture)
+		if app.recent && !app.headless { launch(app, .Recent, s.path, id = mime_of(s.picture.format)) }
+		app.recent = false
 	}
 	app.slide_due = ui.now_ms() + app.settings.slide_ms
 }

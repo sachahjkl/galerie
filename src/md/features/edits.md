@@ -5,7 +5,9 @@ JPEG in a row read and write the file in that order.
 
 - **The trash.** The system's (`platform.move_to_trash`): the desktop's trash can put it back too. Ctrl+Z puts it back
   where it was (`platform.put_back`), never over a file that took its name since.
-- **A turn.** A JPEG gets it in its metadata (data/metadata.md). Any other kind keeps its pixels: the turn stays in the
+- **A turn.** A JPEG gets it in its metadata (data/metadata.md). A picture not decoded yet, or let go by the
+  loader, goes to the edits' thread too: the job reads the file and turns the view alone when the file does not take
+  it. (A guess by the name undid a turn of a ".jpeg" in the view only, the file left turned.) Any other kind keeps its pixels: the turn stays in the
   view, by path, while galerie runs. Re-encoding a PNG or a WebP to turn it was refused: a WebP loses quality, and both
   lose their other chunks. Writing a turn for them waits for the export (ROADMAP).
 - **The clipboard.** The picture at its whole size, decoded again on the edits' thread (the slot's pixels may be reduced

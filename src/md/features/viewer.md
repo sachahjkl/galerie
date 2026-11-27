@@ -7,6 +7,8 @@ the window (never past its edges), a double click goes from fitted to one to one
 −, +, 1:1 and Fit. galerie adds its keys (`no_keys`: the arrows go through the folder, not across the picture):
 
 - 0 fits; 1 shows one pixel of the picture per pixel of the screen; 2 fills the window (cut at its sides); + and −.
+  The toolkit's boxes are in the screen's pixels: one to one is `1 / fit`, as its own 1:1 button, at any scale of the
+  interface (`one_to_one_is_the_screens_pixels` checks it at 200 %).
 - Shift and the wheel go through the folder (`shift_wheel_free`).
 
 A small picture is never blown up to fit: it shows at its pixels, centred.

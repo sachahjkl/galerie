@@ -28,8 +28,8 @@ OPENING_SHOWN_MS :: 150
 // Where the picture lay in the last frame, and what the pointer is on.
 Shown :: struct {
 	path:     string,      // the picture (the slot's path, not owned)
-	lo, hi:   [2]f32,      // its place on the screen, logical pixels, as the view shows it (turned)
-	view:     [2]f32,      // the preview's box, logical pixels (the zoom keys' fit and fill)
+	lo, hi:   [2]f32,      // its place on the screen, in the screen's pixels, as the view shows it (turned)
+	view:     [2]f32,      // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
 	on:       bool,        // the pointer is on it
 	at:       [2]int,      // the pixel under the pointer, in the picture's own pixels (as its file says it is turned)
 	color:    [4]u8,
@@ -192,8 +192,9 @@ failure_words :: proc(f: Load_Failure) -> string {
 zoom_actual :: proc(app: ^App) {
 	content, view, ok := zoom_sizes(app)
 	if !ok { return }
+	// (the boxes are in the screen's pixels, as the toolkit's 1:1: dividing by the scale showed half the pixels at 200 %)
 	fit := ui.preview_fit(content, view, false)
-	ui.preview_zoom_to(&app.preview, 1 / (fit * ui.scale()), 0, 1e9, {})
+	ui.preview_zoom_to(&app.preview, 1 / fit, 0, 1e9, {})
 }
 
 // The picture as large as it fills the window, cut at its sides.
@@ -253,7 +254,7 @@ slideshow_follow :: proc(app: ^App) {
 // Whether the window is full screen (the chrome goes).
 is_full :: proc(app: ^App) -> bool { return app.slideshow || platform.is_fullscreen(app.main.win) }
 
-// The picture's place in the window, for a test: its centre on the screen, logical pixels.
+// The picture's place in the window, for a test: its centre on the screen, in the screen's pixels.
 picture_centre :: proc(app: ^App) -> [2]f32 { return (app.shown.lo + app.shown.hi) * 0.5 }
 
 // The format's name, for the panel and the status bar.

@@ -21,11 +21,17 @@ more than 1000 entries, an offset past the block, a count past the bytes: the va
 - A turn of a JPEG writes its orientation: the two bytes of the tag in place when the file has it (the file's length
   does not change), or a block of one entry right after the start (after the JFIF segment, which must stay first) when
   the file has no metadata.
+- The block is inserted only when the header was walked to the scan with no surprise (fill bytes allowed): a walk
+  that stopped early may have missed a block, and a second one would disagree with it. Refused then.
+- The tag is written only when it holds one SHORT inside its entry: with a count past 2 the entry holds an offset, and
+  a write there would break it.
 - A file with metadata but no orientation tag is refused: adding an entry to the first directory moves every offset
   after it, and a mistake there damages the camera's data. The turn stays in the view. A full TIFF rewrite is refused
   for now: it is the one kind of edit that can lose a person's data silently.
 - The pixels are never decoded again: the turn is lossless, the file's quality stays.
-- The file is written beside, then renamed over the original: a failure leaves it whole.
+- The file is written beside, then renamed over the original: a failure leaves it whole. A link is followed (the
+  file it names is written, the link stays) and the file keeps its permissions. Its date becomes now: the thumbnails
+  know a changed file by its size and date, and the turn is a change.
 
 ## Turns
 

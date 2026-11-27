@@ -11,7 +11,11 @@ The irreducible constraint: the interface's thread never waits, and the next pic
 - A slot still asked that leaves the window is cancelled at once: a person who holds the arrow key passes pictures
   whose decode never starts (a flag the job reads before it reads the file), and an answer that comes late is dropped.
 - Ready slots stay while the pixels kept, all slots together, are under LOAD_BUDGET; the least recently wanted outside
-  the window go first. Their textures go with them.
+  the window go first. A slot that leaves the window loses its texture at once and keeps its pixels: the graphics
+  memory holds the window's four pictures alone (four 50 MP pictures with their mips are about a gigabyte), and a step
+  back costs one upload, not a decode.
+- A slot and its job share a ticket, counted: the slot's release cancels a decode not started, and whichever of the two
+  lets go last frees it (a job that ends while the window closes must not free it under its slot).
 
 ## Threads
 

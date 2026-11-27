@@ -114,17 +114,16 @@ the_wheel_zooms_at_the_pointer :: proc(t: ^testing.T) {
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.frames(s, 2)
-	k := app.main.state.scale
 	at := app.shown.lo + (app.shown.hi - app.shown.lo) * [2]f32{0.3, 0.4}
-	session.move(s, at * k)
+	session.move(s, at)
 	session.frames(s, 2)
 	testing.expect(t, app.shown.on, "the pointer is on the picture")
 	before := app.shown.at
 	// (the wheel away from the person: in; past the window's size, where the picture no longer stays centred)
-	session.wheel(s, at * k, {0, -6})
+	session.wheel(s, at, {0, -6})
 	session.frames(s, 3)
 	testing.expect(t, app.shown.hi.x - app.shown.lo.x > app.shown.view.x, fmt.tprintf("the picture is zoomed past the window (%v)", app.preview.zoom))
-	session.move(s, at * k + 0.01)
+	session.move(s, at + 0.01)
 	session.frames(s, 2)
 	after := app.shown.at
 	testing.expectf(t, abs(after.x - before.x) <= 1 && abs(after.y - before.y) <= 1, "the same pixel under the pointer: %v then %v", before, after)
@@ -132,7 +131,7 @@ the_wheel_zooms_at_the_pointer :: proc(t: ^testing.T) {
 	session.key(s, .N1)
 	session.frames(s, 2)
 	sl := slot_of(app, current_path(app))
-	testing.expectf(t, abs((app.shown.hi.x - app.shown.lo.x) * k - f32(sl.picture.source.x)) < 1.5, "one to one: %v wide on the screen, %d pixels", (app.shown.hi.x - app.shown.lo.x) * k, sl.picture.source.x)
+	testing.expectf(t, abs((app.shown.hi.x - app.shown.lo.x) - f32(sl.picture.source.x)) < 1.5, "one to one: %v wide on the screen, %d pixels", app.shown.hi.x - app.shown.lo.x, sl.picture.source.x)
 	session.key(s, .N0)
 	session.frames(s, 2)
 	testing.expect_value(t, app.preview.zoom, 1)
@@ -271,4 +270,46 @@ names_sort_as_a_person_reads_them :: proc(t: ^testing.T) {
 	testing.expect(t, natural_compare("a", "B") < 0)
 	testing.expect(t, natural_compare("x007", "x7") > 0)
 	testing.expect_value(t, natural_compare("same", "same"), 0)
+}
+
+// On a screen of twice the pixels, 1 still shows one pixel of the picture per pixel of the screen: the toolkit's boxes
+// are in the screen's pixels, so the picture is as wide on the screen as it is in its file (and as the toolkit's own
+// 1:1 button shows it).
+@(test)
+one_to_one_is_the_screens_pixels :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.set_dpi(s, 2)
+	session.frames(s, 2)
+	sl := slot_of(app, current_path(app))
+	session.key(s, .N1)
+	session.frames(s, 2)
+	wide := app.shown.hi.x - app.shown.lo.x
+	testing.expectf(t, abs(wide - f32(sl.picture.source.x)) < 1.5, "one to one at 200 %%: %v wide, %d pixels (the view %v, the zoom %v)", wide, sl.picture.source.x, app.shown.view, app.preview.zoom)
+	// (the toolkit's 1:1 sets the same zoom)
+	z := app.preview.zoom
+	session.key(s, .N0)
+	session.frames(s, 2)
+	fit := ui.preview_fit({f32(sl.picture.source.x), f32(sl.picture.source.y)}, app.shown.view, false)
+	testing.expectf(t, abs(z - 1 / fit) < 1e-3, "the key's zoom %v, the toolkit's 1:1 %v", z, 1 / fit)
+}
+
+// A picture the window around the one shown left keeps its pixels for a step back, not its texture: the graphics
+// memory holds the window's pictures alone.
+@(test)
+a_picture_left_behind_lets_its_texture_go :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the first picture is shown")
+	first := current_path(app)
+	for k in 1 ..= LOAD_BEHIND + 2 {
+		session.key(s, .Right)
+		session.wait_until(s, Index{app, k}, shown_at, "the next picture is shown")
+	}
+	sl := slot_of(app, first)
+	testing.expect(t, sl == nil || sl.texture == 0, "the first picture's texture is gone")
+	for _, other in app.loader.slots {
+		if other.texture != 0 { testing.expect(t, other.used == app.loader.follows, "a texture is a picture of the window's") }
+	}
 }

@@ -99,8 +99,10 @@ turn_path :: proc(app: ^App, path: string, quarters: int, undoing: bool) {
 	s := slot_of(app, path)
 	if s != nil { s.turn += quarters }
 	ui.preview_reset(&app.preview)
-	format := s != nil && s.state == .Ready ? s.picture.format : picture.Format.Unknown
-	if format == .Jpeg || (s == nil && strings.has_suffix(strings.to_lower(path, context.temp_allocator), ".jpg")) {
+	// (a picture not decoded yet, or let go by the loader, goes to the edits' thread too: the job reads the file and
+	// turns the view alone when it is not a JPEG that takes it. Guessing by its name undid a turn written in a
+	// ".jpeg" file in the view only, the file left turned)
+	if s == nil || s.state == .Asked || s.picture.format == .Jpeg {
 		edit(app, {kind = .Turn, path = path, quarters = quarters, undoing = undoing})
 		return
 	}
@@ -208,7 +210,7 @@ edit_work :: proc(data: rawptr) {
 		bytes, err := os.read_entire_file_from_path(j.path, heap)
 		if err != nil { return }
 		defer delete(bytes, heap)
-		p, failure := picture.decode(bytes, {}, heap)
+		p, failure := picture.decode(bytes, {still = true}, heap)
 		if failure != .None { return }
 		defer picture.destroy(&p, heap)
 		j.rgba = p.frames[0].pixels
@@ -225,11 +227,26 @@ edit_work :: proc(data: rawptr) {
 }
 
 // Writes `data` in place of `path`: beside it first, then renamed over it, so that a failure leaves the file whole.
-@(private = "file")
+// A link is followed (the file it names is written, the link stays a link) and the file keeps its permissions. Its
+// date becomes now: the thumbnails know a changed file by it.
 write_beside :: proc(path: string, data: []u8) -> bool {
-	tmp := fmt.tprintf("%s.galerie-%d", path, time.now()._nsec)
-	if os.write_entire_file(tmp, data) != nil { return false }
-	if os.rename(tmp, path) != nil {
+	target := path
+	for _ in 0 ..< 8 {
+		fi, err := os.lstat(target, context.temp_allocator)
+		if err != nil || fi.type != .Symlink { break }
+		to, link_err := os.read_link(target, context.temp_allocator)
+		if link_err != nil { return false }
+		if !filepath.is_abs(to) { to, _ = filepath.join({filepath.dir(target), to}, context.temp_allocator) }
+		target = to
+	}
+	fi, err := os.stat(target, context.temp_allocator)
+	if err != nil { return false }
+	tmp := fmt.tprintf("%s.galerie-%d", target, time.now()._nsec)
+	if os.write_entire_file(tmp, data) != nil {
+		_ = os.remove(tmp)
+		return false
+	}
+	if os.chmod(tmp, fi.mode) != nil || os.rename(tmp, target) != nil {
 		_ = os.remove(tmp)
 		return false
 	}

@@ -46,9 +46,17 @@ Slot :: struct {
 	decode_ms: f64,
 }
 
-// What a slot and its job share: the slot let go before its decode started cancels it. The job frees it.
+// What a slot and its job share: the slot let go before its decode started cancels it. Each holds a reference; the
+// last to let go frees it. (The job alone freed it before: a job that ended while the window closed, its answer
+// refused, freed it under a slot that still wrote its flag.)
 Load_Ticket :: struct {
 	cancelled: bool,   // (atomic)
+	refs:      int,    // (atomic) the slot's and the job's
+}
+
+@(private = "file")
+ticket_release :: proc(t: ^Load_Ticket) {
+	if sync.atomic_sub(&t.refs, 1) == 1 { free(t, runtime.heap_allocator()) }
 }
 
 Loader :: struct {
@@ -148,6 +156,7 @@ slot_ask :: proc(app: ^App, path: string) -> ^Slot {
 	s.state = .Asked
 	s.turn = app.turns[path] or_else 0
 	s.ticket = new(Load_Ticket, heap)
+	s.ticket.refs = 2
 	l.slots[s.path] = s
 	job := new(Load_Job, heap)
 	job^ = {app = app, ticket = s.ticket, path = strings.clone(path, heap), max_side = l.max_side, headless = app.headless}
@@ -170,6 +179,12 @@ loader_trim :: proc(app: ^App, want: []string) {
 		if wanted(want, s.path) { held += slot_bytes(s); continue }
 		if s.state == .Asked { append(&gone, s); continue }
 		held += slot_bytes(s)
+		// (its pixels stay for a step back; its texture goes: the graphics memory holds the window's pictures alone,
+		// four 50 MP pictures with their mips are a gigabyte already. A step back makes it again in one upload)
+		if s.texture != 0 {
+			render.destroy_texture(&app.shared.r, s.texture)
+			s.texture = 0
+		}
 	}
 	for held > LOAD_BUDGET {
 		oldest: ^Slot
@@ -199,8 +214,11 @@ slot_bytes :: proc(s: ^Slot) -> int {
 @(private = "file")
 slot_free :: proc(app: ^App, s: ^Slot) {
 	heap := runtime.heap_allocator()
-	// (its job, still out, frees the ticket when it ends; until then it sees the slot is gone)
-	if s.ticket != nil { sync.atomic_store(&s.ticket.cancelled, true) }
+	// (its job, still out, sees the slot is gone)
+	if s.ticket != nil {
+		sync.atomic_store(&s.ticket.cancelled, true)
+		ticket_release(s.ticket)
+	}
 	if s.texture != 0 { render.destroy_texture(&app.shared.r, s.texture) }
 	picture.destroy(&s.picture, heap)
 	delete(s.path, heap)
@@ -231,6 +249,8 @@ load_work :: proc(data: rawptr) {
 	defer delete(bytes, heap)
 	job.file_size = i64(len(bytes))
 	job.read_ms = time.duration_milliseconds(time.tick_since(start))
+	// (a read from a slow disk is long: a picture flown past meanwhile is not decoded)
+	if sync.atomic_load(&job.ticket.cancelled) { return }
 	start = time.tick_now()
 	fonts := host.worker_fonts(&load_fonts, job.headless)
 	p, failure := picture.decode(bytes, {max_side = job.max_side, fonts = &fonts.state, face = fonts.face}, heap)
@@ -256,6 +276,7 @@ load_done :: proc(data: rawptr, _: u64) {
 	if sync.atomic_load(&job.ticket.cancelled) { return }
 	s := l.slots[job.path] or_else nil
 	if s == nil || s.ticket != job.ticket { return }
+	ticket_release(s.ticket)
 	s.ticket = nil
 	s.file_size, s.read_ms, s.decode_ms = job.file_size, job.read_ms, job.decode_ms
 	if job.failure != .None {
@@ -274,7 +295,7 @@ load_job_free :: proc(job: ^Load_Job) {
 	heap := runtime.heap_allocator()
 	picture.destroy(&job.picture, heap)
 	delete(job.path, heap)
-	free(job.ticket, heap)
+	ticket_release(job.ticket)
 	free(job, heap)
 }
 
