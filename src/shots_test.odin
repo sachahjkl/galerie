@@ -21,7 +21,7 @@ SHOT_SIZE :: [2]int{1280, 800}
 @(private = "file")
 shot_start :: proc(t: ^testing.T, path: string, prefs: []string = nil) -> (s: ^session.Session, app: ^App) {
 	context.allocator = runtime.heap_allocator()
-	app = app_open({path = path, headless = true, size = SHOT_SIZE, pref_args = prefs})
+	app = app_open({path = path, headless = true, size = SHOT_SIZE, pref_args = test_prefs(prefs)})
 	testing.cleanup(t, proc(p: rawptr) { app_close((^App)(p)) }, app)
 	s = session.attach(t, {win = app.main.win, state = &app.main.state, renderer = &app.shared.r, user = app, allocator = context.allocator,
 		frame = proc(user: rawptr) { host.host_frame(&(^App)(user).main) }}, #location())

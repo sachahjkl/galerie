@@ -80,7 +80,8 @@ a_thumbnail_drags_its_file_out :: proc(t: ^testing.T) {
 // The frame of the picture shown is drawn over its thumbnail: its colour on all four sides, dark and light.
 @(test)
 the_frame_of_the_picture_shown_is_on_every_side_dark :: proc(t: ^testing.T) {
-	frame_on_every_side(t, nil, {0xe0, 0xb2, 0x5a, 255}, "strip_frame_dark.png")
+	// (dark said, never the system's: a CI runner without a desktop setting is light, a developer's desktop may be dark)
+	frame_on_every_side(t, {"--pref", "appearance.mode=dark"}, {0xe0, 0xb2, 0x5a, 255}, "strip_frame_dark.png")
 }
 
 @(test)

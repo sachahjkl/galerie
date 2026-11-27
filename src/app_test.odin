@@ -23,7 +23,7 @@ import fixture "fixture"
 // The program on `path`, in a session that ends with the test.
 start :: proc(t: ^testing.T, path: string, size := [2]int{1000, 700}, prefs: []string = nil, loc := #caller_location) -> (s: ^session.Session, app: ^App) {
 	context.allocator = runtime.heap_allocator()
-	app = app_open({path = path, headless = true, size = size, pref_args = prefs})
+	app = app_open({path = path, headless = true, size = size, pref_args = test_prefs(prefs)})
 	if !testing.expect(t, app != nil, "galerie opens", loc = loc) { session.stop_test(t, "no application", loc) }
 	testing.cleanup(t, proc(p: rawptr) {
 		app := (^App)(p)
@@ -34,6 +34,15 @@ start :: proc(t: ^testing.T, path: string, size := [2]int{1000, 700}, prefs: []s
 	s = session.attach(t, {win = app.main.win, state = &app.main.state, renderer = &app.shared.r, user = app, allocator = context.allocator,
 		frame = proc(user: rawptr) { host.host_frame(&(^App)(user).main) }}, loc)
 	return
+}
+
+// A test's preferences: the dark appearance first, then the test's own (a later one wins). The system's mode is the
+// desktop's: a CI runner without one is light, a developer's desktop may be dark, and a pixel test read either.
+test_prefs :: proc(prefs: []string) -> []string {
+	out := make([dynamic]string, 0, len(prefs) + 2, context.temp_allocator)
+	append(&out, "--pref", "appearance.mode=dark")
+	append(&out, ..prefs)
+	return out[:]
 }
 
 // A folder of the samples, in the test's own folder.
@@ -220,7 +229,12 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 	testing.expect_value(t, diff, 1)   // (one byte: the orientation's)
 	session.key(s, .Z, {.Ctrl})
 	session.wait_until(s, Turned{path, 6}, turned, "the file says a quarter again")
-	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !standing(s, app) && slot_of(app, current_path(app)).state == .Ready }, "the picture shows as before: wider than tall")
+	// (the view turns back at once, before the file is written: the picture read again from the file has no view turn of
+	// its own. Waiting for "wider than tall" alone took the slot of before, still turned in the view)
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool {
+		sl := slot_of(app, current_path(app))
+		return sl != nil && sl.state == .Ready && sl.turn == 0 && !standing(s, app)
+	}, "the picture read again from the file, wider than tall")
 	testing.expect_value(t, slot_of(app, path).turn, 0)
 }
 
