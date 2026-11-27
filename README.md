@@ -1,0 +1,94 @@
+<p align="center"><img src="assets/logo_128.png" width="96" alt="galerie logo"></p>
+
+<h1 align="center">galerie</h1>
+
+<p align="center"><b>A whole folder of pictures at a glance, each one large and sharp, its details beside it.</b></p>
+
+<p align="center">
+<a href="https://github.com/sachahjkl/galerie/actions/workflows/ci.yml"><img src="https://github.com/sachahjkl/galerie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://galerie.froment.software/"><img src="https://img.shields.io/badge/site-galerie.froment.software-e0b25a" alt="site"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-555" alt="MIT"></a>
+</p>
+
+Open a picture and its whole folder comes with it. The arrows go from one picture to the next at once: the next ones
+are ready before you ask. The wheel zooms where the pointer is, down to the pixel; the grid shows the folder at a
+glance; the details say what the camera wrote, where, and the colour under the pointer.
+
+<p align="center"><img src="docs/screenshots/main.png" alt="A landscape at dusk shown large, the folder's thumbnails under it, its details at the right"></p>
+
+| The folder as a grid (G) | What the camera wrote (I) |
+|---|---|
+| ![The folder's pictures as cards](docs/screenshots/grid.png) | ![A harbour photographed upright, its camera, exposure, date and place](docs/screenshots/details.png) |
+| **Down to the pixel (1, the wheel)** | **Every command at Ctrl+K** |
+| ![A picture zoomed until its pixels are squares, the colour under the pointer](docs/screenshots/zoom.png) | ![The command palette](docs/screenshots/palette.png) |
+| **Light** | **The settings (Ctrl+,)** |
+| ![The light theme](docs/screenshots/light.png) | ![The settings](docs/screenshots/settings.png) |
+
+One small native program, written in [Odin](https://odin-lang.org) on
+[gui_toolkit](https://github.com/sachahjkl/gui_toolkit): nothing ships beside it. Windows and Linux. Its site:
+[galerie.froment.software](https://galerie.froment.software/).
+
+## Features
+
+- **At once**: the picture shown and the ones around it are read on threads of their own, ahead of you. A folder of
+  ten thousand pictures goes as fast as one of ten, and the window never waits.
+- **Zoom where you look**: the wheel zooms around the pointer, a drag moves, a double click goes to one to one and
+  back; 0 fits, 1 shows the pixels one to one, 2 fills the window. Large pixels are drawn as squares.
+- **The whole folder**: a strip of thumbnails under the picture (Ctrl+B), a grid of cards (G), a picture by its name
+  (Ctrl+G). By name (2 before 10), date or size, reversed if you like.
+- **The details** (I): the file, its pixels, what the camera wrote (camera, lens, exposure, date), its place, a
+  histogram, the colour under the pointer. A panel you can dock, float or open in a window of its own.
+- **Formats**: PNG, JPEG, WebP, GIF (animated), BMP, SVG. A camera's picture shows upright.
+- **Turn** (R): a JPEG keeps the turn in its file, its pixels untouched. **Trash** (Delete) and back (Ctrl+Z).
+  **Copy** (Ctrl+C), **Open with**, **Draw on a copy** (Ctrl+E).
+- **Full screen** (F11) and **slideshow** (F5), on the backdrop you choose.
+- **Command palette** (Ctrl+K): every command and setting found by typing.
+- **One window per person**: `galerie picture.jpg` while galerie runs opens the picture there.
+- **Installed for you** (`galerie --install`, or the Setup on Windows): in the applications menu, on the PATH,
+  updated by itself.
+
+One version, everything in it; a licence only says you support it. What comes next is in [ROADMAP.md](ROADMAP.md).
+
+## Keys
+
+| Key | |
+|---|---|
+| Ctrl+O, Ctrl+Shift+O | open a picture; a folder |
+| Right, Left, Space, Backspace, Home, End | the next, previous, first, last picture |
+| The wheel, 0, 1, 2, +, - | zoom at the pointer; fit; one to one; fill; zoom in, out |
+| R, Shift+R | turn right, left |
+| G, I, Ctrl+B | the grid; the details; the thumbnails |
+| Delete, Ctrl+Z | to the trash; undo |
+| Ctrl+C, Ctrl+Shift+C, Ctrl+E | copy the picture, its path; draw on a copy |
+| F11, F5, P | full screen; slideshow; animations |
+| Ctrl+K, F1, Ctrl+, | the command palette; every key; settings |
+
+## Install
+
+- Windows 10 and 11, Linux: the archive of a [release](https://github.com/sachahjkl/galerie/releases): one program,
+  nothing beside it to install. Unpack it and start it; `galerie --install` installs it for you ([docs/desktop.md](docs/desktop.md)).
+- Nix: `nix run github:sachahjkl/galerie -- picture.jpg`, or `nix profile add github:sachahjkl/galerie`.
+
+## Documentation
+
+- [Usage](docs/usage.md): opening, looking, changing.
+- [Configuration](docs/configuration.md): every preference.
+- [The desktop](docs/desktop.md): the install, the menu, one window.
+- [Architecture](docs/architecture.md): the files, the threads and the tests.
+- [Intent](src/md/README.md): why the code has its shape, the decisions and the refused alternatives.
+- [Development](docs/development.md): building, testing, `galerietool`.
+
+## Build
+
+```sh
+git clone --recurse-submodules https://github.com/sachahjkl/galerie && cd galerie
+nix develop
+./build.sh release      # build/galerie
+```
+
+Every step of the project is a command of `tools/galerietool`: see [docs/development.md](docs/development.md).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). libwebp is under the BSD licence; the Lucide icons under the ISC licence.
+THIRD-PARTY-NOTICES lists every work the program holds.
