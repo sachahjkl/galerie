@@ -7,7 +7,9 @@
 - GIF: every frame, by galerie's reader (`src/picture/gif.odin`), composed as a browser shows them: a frame drawn over
   what the one before left, its disposal applied (kept, cleared, the picture before put back), its delay (a delay under
   20 ms is shown as 100 ms, as browsers do). Frames past ANIMATION_BYTES are left: a long animation keeps its first
-  seconds. The toolkit's `gif.decode` reads the first frame only; this reader moves to `gt:gif` when a second program
+  seconds. A frame's own size is bounded by GIF_MAX_SIDE, apart from the screen's: a file of a hundred bytes cannot ask
+  for gigabytes; a frame past the screen is clipped, as browsers do. A thumbnail decodes the first frame alone
+  (`Options.still`). The toolkit's `gif.decode` reads the first frame only; this reader moves to `gt:gif` when a second program
   plays animations.
 - SVG: the toolkit's `gt:svg`, drawn on the loader's thread at 2048 pixels on its longer side, its texts in the
   interface's face.

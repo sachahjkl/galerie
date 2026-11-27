@@ -100,9 +100,14 @@ gif_frames :: proc(data: []u8, most_bytes: int, allocator := context.allocator) 
 			blocks_of(&r, &codes)
 			if r.failed && len(list) > 0 { break loop }
 			if table == nil || min_size < 2 || min_size > 11 || fw <= 0 || fh <= 0 { break loop }
-			resize(&indices, fw * fh)
+			// (a frame's own size is 16 bits a side, apart from the screen's: 65535 by 65535 would ask 4 GB of indices
+			// for a file of a hundred bytes. A frame past the screen is clipped as browsers do, within the screen's
+			// limit; its rows below the screen are not decoded, unless interlaced: those come out of order)
+			if fw > GIF_MAX_SIDE || fh > GIF_MAX_SIDE { break loop }
+			rows := fp & 0x40 != 0 ? fh : clamp(height - top, 0, fh)
+			resize(&indices, fw * rows)
 			n := lzw(codes[:], min_size, indices[:])
-			if n == 0 { break loop }
+			if n == 0 && rows > 0 { break loop }
 			if disposal == 3 {
 				if before == nil { before = make([]u8, len(canvas), heap) }
 				copy(before, canvas)

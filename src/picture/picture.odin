@@ -52,6 +52,7 @@ Options :: struct {
 	fonts:     ^font.State,   // a drawing's texts, in `face` (nil: they are left out)
 	face:      font.Font_Id,
 	svg_side:  int,           // the longest side a drawing is drawn at (0: SVG_SIDE)
+	still:     bool,          // an animation's first frame only (a thumbnail)
 }
 
 // A drawing's longest side, in pixels, when nothing else is asked.
@@ -107,7 +108,7 @@ decode :: proc(data: []u8, o: Options, allocator := context.allocator, loc := #c
 		p.frames[0] = {pixels = rgba}
 		p.size = {w, h}
 	case .Gif:
-		frames, w, h, ok := gif_frames(data, ANIMATION_BYTES, allocator)
+		frames, w, h, ok := gif_frames(data, o.still ? 0 : ANIMATION_BYTES, allocator)
 		if !ok { return {}, .Damaged }
 		p.frames = frames
 		p.size = {w, h}
@@ -144,7 +145,8 @@ destroy :: proc(p: ^Picture, allocator := context.allocator) {
 thumbnail :: proc(data: []u8, side: int, fonts: ^font.State = nil, face: font.Font_Id = 0, allocator := context.allocator, loc := #caller_location) -> (rgba: []u8, width, height: int, ok: bool) {
 	base.blocking("picture.thumbnail", loc)
 	arena := runtime.heap_allocator()
-	p, err := decode(data, {max_side = side, fonts = fonts, face = face, svg_side = side}, arena, loc)
+	// (the first frame alone: a long animation's every frame, up to ANIMATION_BYTES, for one small picture was a waste)
+	p, err := decode(data, {max_side = side, fonts = fonts, face = face, svg_side = side, still = true}, arena, loc)
 	if err != .None { return }
 	defer destroy(&p, arena)
 	px := make([]u8, len(p.frames[0].pixels), allocator)

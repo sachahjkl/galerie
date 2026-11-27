@@ -1,5 +1,6 @@
 package galerie_exif
 
+import "core:math/rand"
 import "core:testing"
 import image "gt:image"
 
@@ -147,4 +148,80 @@ damaged_metadata_reads_as_none :: proc(t: ^testing.T) {
 	copy(bad, tiff)
 	bad[8] = 0xFF   // (an entry count of 0xFF04: past ENTRIES_MAX)
 	testing.expect_value(t, read_tiff(bad, context.temp_allocator).orientation, 0)
+}
+
+
+// A header that stops before the scan (a damaged length) may hide a block of metadata: no second one is inserted.
+// An orientation of more than one value holds an offset, not the value: it is not written over.
+@(test)
+a_doubtful_header_is_never_written :: proc(t: ^testing.T) {
+	plain := plain_jpeg()
+	broken := make([]u8, len(plain), context.temp_allocator)
+	copy(broken, plain)
+	broken[4], broken[5] = 0xFF, 0xFF   // (the first segment's length: past the file)
+	_, result := set_orientation(broken, 6, context.temp_allocator)
+	testing.expect_value(t, result, Write_Result.Refused)
+
+	// (fill bytes before a marker are allowed: the walk goes on)
+	filled := make([dynamic]u8, context.temp_allocator)
+	append(&filled, ..plain[:2])
+	append(&filled, 0xFF, 0xFF)
+	append(&filled, ..plain[2:])
+	_, result2 := set_orientation(filled[:], 6, context.temp_allocator)
+	testing.expect_value(t, result2, Write_Result.Inserted)
+
+	tiff := sample_tiff()
+	tiff[10 + 12 + 7] = 3   // (IFD0's second entry, the orientation: a count of 3)
+	_, result3 := set_orientation(jpeg_with(tiff), 1, context.temp_allocator)
+	testing.expect_value(t, result3, Write_Result.Refused)
+}
+
+// The rounds of each fuzz test (more with -define:GALERIE_FUZZ_ROUNDS=n, a fixed seed: a failure reproduces).
+FUZZ_ROUNDS :: #config(GALERIE_FUZZ_ROUNDS, 4000)
+FUZZ_SEED :: 0x6a1e71e
+
+// `base` changed at a few random places: bytes flipped, set to an edge value, cut, doubled or dropped.
+mutate :: proc(base: []u8, r: ^rand.Default_Random_State, allocator := context.allocator) -> []u8 {
+	gen := rand.default_random_generator(r)
+	b := make([dynamic]u8, 0, len(base) + 64, allocator)
+	append(&b, ..base)
+	edges := [?]u8{0, 1, 2, 3, 4, 5, 7, 8, 0x7F, 0x80, 0xFE, 0xFF}
+	for _ in 0 ..< 1 + rand.int_max(8, gen) {
+		if len(b) == 0 { append(&b, 0) }
+		at := rand.int_max(len(b), gen)
+		switch rand.int_max(6, gen) {
+		case 0: b[at] ~= u8(1) << uint(rand.int_max(8, gen))
+		case 1: b[at] = edges[rand.int_max(len(edges), gen)]
+		case 2: b[at] = u8(rand.uint32(gen))
+		case 3: resize(&b, at)
+		case 4: inject_at(&b, at, u8(rand.uint32(gen)))
+		case 5: ordered_remove(&b, at)
+		}
+	}
+	return b[:]
+}
+
+// Damaged and crafted metadata never reads or writes outside its bytes (the bounds are checked in the tests: an
+// access outside fails the test) and never takes more than the file holds.
+@(test)
+metadata_fuzz :: proc(t: ^testing.T) {
+	r := rand.create(FUZZ_SEED)
+	tiff := sample_tiff()
+	seeds := [?][]u8{jpeg_with(tiff), plain_jpeg(), tiff}
+	for round in 0 ..< FUZZ_ROUNDS {
+		free_all(context.temp_allocator)
+		tiff = sample_tiff()
+		seeds = {jpeg_with(tiff), plain_jpeg(), tiff}
+		data := mutate(seeds[round % len(seeds)], &r, context.temp_allocator)
+		info := read(data, context.temp_allocator)
+		_ = read_tiff(data, context.temp_allocator)
+		testing.expect(t, info.orientation >= 0 && info.orientation <= 8)
+		out, result := set_orientation(data, 1 + round % 8, context.temp_allocator)
+		switch result {
+		case .Changed:  testing.expect_value(t, len(out), len(data))
+		case .Inserted: testing.expect_value(t, len(out), len(data) + 36)
+		case .Refused:  testing.expect(t, out == nil)
+		}
+		_ = orientation_offset(data)
+	}
 }

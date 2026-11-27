@@ -91,7 +91,7 @@ destroy :: proc(info: ^Info, allocator := context.allocator) {
 tiff_of :: proc(data: []u8) -> []u8 {
 	switch {
 	case len(data) > 4 && data[0] == 0xFF && data[1] == JPEG_SOI:
-		at, size := jpeg_exif(data)
+		at, size, _ := jpeg_exif(data)
 		if at < 0 { return nil }
 		return data[at:][:size]
 	case len(data) > 8 && string(data[:8]) == "\x89PNG\r\n\x1a\n":
@@ -120,19 +120,23 @@ tiff_of :: proc(data: []u8) -> []u8 {
 }
 
 // Where a JPEG's TIFF block starts and its size (after "Exif\0\0"); -1: none. Only the segments before the scan.
+// `clean`: the segments were walked to the scan with no surprise, so that "none" is sure (a block inserted then is the
+// only one; a walk that stopped early may have missed one, and two blocks would disagree).
 @(private = "file")
-jpeg_exif :: proc(data: []u8) -> (at, size: int) {
+jpeg_exif :: proc(data: []u8) -> (at, size: int, clean: bool) {
 	for p := 2; p + 4 <= len(data); {
-		if data[p] != 0xFF { return -1, 0 }
+		if data[p] != 0xFF { return -1, 0, false }
 		marker := data[p + 1]
-		if marker == JPEG_SOS { return -1, 0 }
+		// (fill bytes: any number of 0xFF may come before a marker)
+		if marker == 0xFF { p += 1; continue }
+		if marker == JPEG_SOS { return -1, 0, true }
 		n := int(be16(data[p + 2:]))
-		if n < 2 || p + 2 + n > len(data) { return -1, 0 }
+		if n < 2 || p + 2 + n > len(data) { return -1, 0, false }
 		body := data[p + 4:][:n - 2]
-		if marker == JPEG_APP1 && len(body) > 6 && string(body[:6]) == EXIF_HEADER { return p + 4 + 6, n - 2 - 6 }
+		if marker == JPEG_APP1 && len(body) > 6 && string(body[:6]) == EXIF_HEADER { return p + 4 + 6, n - 2 - 6, true }
 		p += 2 + n
 	}
-	return -1, 0
+	return -1, 0, false
 }
 
 @(private = "file")
@@ -192,18 +196,17 @@ ifd :: proc(t: Tiff, start: int, info: ^Info, exif_ifd, gps_ifd: ^int, allocator
 		at, type, count := value_at(t, e)
 		if at < 0 { continue }
 		switch tag {
+		// (a tag written twice, by a damaged or a crafted file: the last one, the first one's string freed)
 		case TAG_ORIENTATION: info.orientation = clamp(number(t, at, type), 0, 8)
-		case TAG_MAKE:        info.make = text(t, at, count, allocator)
-		case TAG_MODEL:       info.model = text(t, at, count, allocator)
-		case TAG_SOFTWARE:    info.software = text(t, at, count, allocator)
-		case TAG_DATE:        if info.taken == "" { info.taken = text(t, at, count, allocator) }
-		case TAG_TAKEN:
-			delete(info.taken, allocator)
-			info.taken = text(t, at, count, allocator)
-		case TAG_ARTIST:      info.artist = text(t, at, count, allocator)
-		case TAG_COPYRIGHT:   info.copyright = text(t, at, count, allocator)
-		case TAG_DESCRIPTION: info.description = text(t, at, count, allocator)
-		case TAG_LENS:        info.lens = text(t, at, count, allocator)
+		case TAG_MAKE:        text_set(&info.make, t, at, count, allocator)
+		case TAG_MODEL:       text_set(&info.model, t, at, count, allocator)
+		case TAG_SOFTWARE:    text_set(&info.software, t, at, count, allocator)
+		case TAG_DATE:        if info.taken == "" { text_set(&info.taken, t, at, count, allocator) }
+		case TAG_TAKEN:       text_set(&info.taken, t, at, count, allocator)
+		case TAG_ARTIST:      text_set(&info.artist, t, at, count, allocator)
+		case TAG_COPYRIGHT:   text_set(&info.copyright, t, at, count, allocator)
+		case TAG_DESCRIPTION: text_set(&info.description, t, at, count, allocator)
+		case TAG_LENS:        text_set(&info.lens, t, at, count, allocator)
 		case TAG_EXIF_IFD:    if exif_ifd != nil { exif_ifd^ = number(t, at, type) }
 		case TAG_GPS_IFD:     if gps_ifd != nil { gps_ifd^ = number(t, at, type) }
 		case TAG_EXPOSURE:    if type == TYPE_RATIONAL { info.exposure = {u32_at(t, at), u32_at(t, at + 4)} }
@@ -290,6 +293,12 @@ text :: proc(t: Tiff, at, count: int, allocator := context.allocator) -> string 
 	return strings.clone(strings.trim_space(s), allocator)
 }
 
+@(private = "file")
+text_set :: proc(field: ^string, t: Tiff, at, count: int, allocator := context.allocator) {
+	delete(field^, allocator)
+	field^ = text(t, at, count, allocator)
+}
+
 ////////////////////////////////
 // Writing the orientation
 
@@ -303,7 +312,7 @@ Write_Result :: enum u8 {
 // result is in `allocator` (nil when Refused).
 set_orientation :: proc(data: []u8, o: int, allocator := context.allocator) -> (out: []u8, result: Write_Result) {
 	if len(data) < 4 || data[0] != 0xFF || data[1] != JPEG_SOI || o < 1 || o > 8 { return nil, .Refused }
-	at, size := jpeg_exif(data)
+	at, size, clean := jpeg_exif(data)
 	if at >= 0 {
 		value := orientation_offset(data[at:][:size])
 		if value < 0 { return nil, .Refused }
@@ -316,7 +325,9 @@ set_orientation :: proc(data: []u8, o: int, allocator := context.allocator) -> (
 		}
 		return out, .Changed
 	}
-	// (no metadata: a block with one entry, after the JFIF segment when there is one: JFIF must stay first)
+	// (no metadata: a block with one entry, after the JFIF segment when there is one: JFIF must stay first. A header
+	// not walked to its end may hide a block: nothing is inserted then)
+	if !clean { return nil, .Refused }
 	insert := 2
 	if len(data) > 6 && data[2] == 0xFF && data[3] == JPEG_APP0 { insert = 4 + int(be16(data[4:])) }
 	if insert > len(data) { return nil, .Refused }
@@ -339,7 +350,8 @@ orientation_offset :: proc(data: []u8) -> int {
 	for i in 0 ..< n {
 		e := start + 2 + i * 12
 		if e + 12 > len(data) { return -1 }
-		if u16_at(t, e) == TAG_ORIENTATION && u16_at(t, e + 2) == TYPE_SHORT { return e + 8 }
+		// (one SHORT, held inside the entry: with a count past 2 the entry holds an offset, which a write would break)
+		if u16_at(t, e) == TAG_ORIENTATION && u16_at(t, e + 2) == TYPE_SHORT && u32_at(t, e + 4) == 1 { return e + 8 }
 	}
 	return -1
 }
