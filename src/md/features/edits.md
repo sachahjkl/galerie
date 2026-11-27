@@ -1,0 +1,15 @@
+# Edits
+
+What galerie changes on the disk runs on one thread, one change at a time, in the order asked: two turns of the same
+JPEG in a row read and write the file in that order.
+
+- **The trash.** The system's (`platform.move_to_trash`): the desktop's trash can put it back too. Ctrl+Z puts it back
+  where it was (`platform.put_back`), never over a file that took its name since.
+- **A turn.** A JPEG gets it in its metadata (data/metadata.md). Any other kind keeps its pixels: the turn stays in the
+  view, by path, while galerie runs. Re-encoding a PNG or a WebP to turn it was refused: a WebP loses quality, and both
+  lose their other chunks. Writing a turn for them waits for the export (ROADMAP).
+- **The clipboard.** The picture at its whole size, decoded again on the edits' thread (the slot's pixels may be reduced
+  and are the interface's), its PNG made there too: the clipboard's set takes it ready.
+- **A drawing.** The toolkit's mark editor (`ui.mark_editor_dialog`) on the picture shown; Done saves
+  "<name> (drawn).png" beside it, a number added when the name is taken, and the folder is listed again on it.
+- **Undo.** Ctrl+Z puts back the last trash or turn; UNDO_KEPT changes are kept.

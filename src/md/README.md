@@ -1,0 +1,57 @@
+# galerie: intent
+
+galerie shows pictures: a picture or a folder opened, each picture as large as the window lets it, the folder gone
+through at once, as a strip and as a grid, the details beside it. This folder follows <https://srcmd.org>: it records
+why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the developer's how-to is
+[docs/development.md](../../docs/development.md).
+
+## Overview
+
+- Odin on gui_toolkit (collection `gt`), for Windows and Linux.
+- What is slow never runs on the interface's thread: the folder is listed on a task, the pictures are read and
+  decoded on the loader's threads, the thumbnails on their own, the files changed on the edits' thread. The interface
+  names what it wants and takes what comes back (`ui.post`). The one thing it does with pixels is make a texture.
+- The loader keeps a window around the picture shown: the shown one, two ahead in the way the person goes, one behind.
+  A step to the next picture finds it decoded and its texture made: it shows at the frame of the key.
+- A frame draws one texture through the toolkit's `ui.preview` (zoom, pan, the double click), and only the cells of
+  the strip and the grid in view. Nothing in a frame grows with the folder or the picture.
+- The decoders are the toolkit's (`gt:image`: PNG, JPEG, WebP, BMP; `gt:svg`) and galerie's own where the toolkit has
+  none yet: every frame of a GIF, a picture's metadata, a JPEG's orientation written. They move to the toolkit when a
+  second program needs them (features/formats.md).
+
+## State machines
+
+- The picture shown: none → opening (its decode asked, before its folder's listing came) → shown (in the folder, at its
+  index). Another open goes back to opening; a listing places it.
+- A slot of the loader: asked → ready or failed. Leaving the window: an asked slot is cancelled at once (its decode
+  never starts, or its answer is dropped); a ready one stays while the pixels kept are under the budget.
+- The folder: none → listing → listed, or failed. A listing replaces the folder only when it is the newest asked
+  (its ticket); the picture shown keeps its place by its path.
+- The body: the picture or the grid (G), or the settings, or the empty view (nothing opened).
+- The window: windowed or full screen; the slideshow makes it full screen and gives it back as it was.
+- An animation: playing (its next frame due at a time) or paused (P).
+- An edit: asked → done or refused, in the order asked; done pushes its undo (Ctrl+Z).
+- A turn: in the file (a JPEG: its orientation written) or in the view only (another kind, or a JPEG whose metadata
+  cannot take it), kept by path while galerie runs.
+
+## Subtleties
+
+- A picture's size at one to one is its own, after its orientation: a picture reduced to the graphics card's largest
+  texture still shows its real pixels' count, and the pixel under the pointer is said in its own pixels.
+- The view's turn is drawn, never applied to the pixels: a turn costs nothing and undoes at once.
+- The tests paint their pictures (`src/fixture`): no picture file in the repository, and never one of the person's.
+
+## File Index
+
+- [data/folder.md](data/folder.md): the folder's listing, its order, the natural order of names, the picture shown
+- [data/metadata.md](data/metadata.md): what galerie reads of EXIF, the orientation written, why its own reader
+- [features/loading.md](features/loading.md): the loader's window around the picture shown, its threads, the budget,
+  the day-one test
+- [features/viewer.md](features/viewer.md): the picture in the window: zoom, pan, fit, fill, one to one, the turn, the
+  backdrop, animations, the pixel under the pointer, the slideshow
+- [features/strip.md](features/strip.md): the strip and the grid, their virtual cells, the thumbnails
+- [features/details.md](features/details.md): the details' panel, a view of the toolkit, the histogram
+- [features/edits.md](features/edits.md): the trash, the turn written, the clipboard, a drawing saved, undo
+- [features/formats.md](features/formats.md): the formats read, GIF's frames, SVG, what comes next and how
+- [features/window.md](features/window.md): the toolkit's settings, palette, licence, updates and install around the
+  pictures; the README's pictures
