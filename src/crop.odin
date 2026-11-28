@@ -117,10 +117,10 @@ crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	c := &app.edit.crop
 	if res.box == nil { return }
 	k := max(ui.scale(), 0.01)
-	view := (res.box.rect.max - res.box.rect.min) / k
 	lo, hi := app.shown.lo, app.shown.hi
 	size := hi - lo
-	ui.next({fixed_x = 0, fixed_y = 0, fixed_w = view.x, fixed_h = view.y, width = ui.px(view.x), height = ui.px(view.y)})
+	// (pct(1): covers the whole picture area in frame pixels at any DPI scale; fixed_w/px are already frame pixels)
+	ui.next({fixed_x = 0, fixed_y = 0, width = ui.pct(1), height = ui.pct(1)})
 	b := ui.build_box({.Clickable}, "###crop")
 	sig := ui.signal(b)
 	m := ui.mouse_pos()
@@ -130,7 +130,8 @@ crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	b.cursor = crop_cursor(c.grab != .None ? c.grab : grab)
 	if sig.pointer_pressed { c.grab, c.from = grab, c.rect }
 	if sig.dragging && c.grab != .None && size.x > 0 && size.y > 0 {
-		d := sig.drag_delta * k / size
+		// (sig.drag_delta and size are both in frame pixels)
+		d := sig.drag_delta / size
 		c.rect = crop_dragged(app, c.from, c.grab, d)
 		ui.wake_within(&app.main.state, 1)
 	}
@@ -232,14 +233,21 @@ crop_dragged :: proc(app: ^App, from: [4]f32, g: Crop_Grab, d: [2]f32) -> [4]f32
 		want := k / shown_aspect(app)
 		w, h := x1 - x0, y1 - y0
 		// (an edge across sets the height, one down the width; a corner follows the larger change)
-		by_width := g == .Left || g == .Right || ((g != .Top && g != .Bottom) && abs(d.x) * 1 >= abs(d.y) * want)
+		by_width := g == .Left || g == .Right || ((g != .Top && g != .Bottom) && abs(d.x) >= abs(d.y) * want)
 		if by_width { h = w / want } else { w = h * want }
-		// (anchored at the side or corner that does not move)
+		// (bound w and h together from the anchor so hitting an image border keeps the ratio and never shifts the anchor)
 		left_fixed := g != .Left && g != .Top_Left && g != .Bottom_Left
 		top_fixed := g != .Top && g != .Top_Left && g != .Top_Right
-		if g == .Top || g == .Bottom { x0 = from.x + (from.z - w) / 2 } else if !left_fixed { x0 = x1 - w }
-		if g == .Left || g == .Right { y0 = from.y + (from.w - h) / 2 } else if !top_fixed { y0 = y1 - h }
-		w, h = min(w, 1), min(h, 1)
+		max_w := f32(1)
+		if g != .Top && g != .Bottom { max_w = left_fixed ? (1 - from.x) : (from.x + from.z) }
+		max_h := f32(1)
+		if g != .Left && g != .Right { max_h = top_fixed ? (1 - from.y) : (from.y + from.w) }
+		limit_w := min(max_w, max_h * want)
+		min_w := min(limit_w, max(CROP_LEAST, CROP_LEAST * want))
+		w = clamp(w, min_w, limit_w)
+		h = w / want
+		if g == .Top || g == .Bottom { x0 = from.x + (from.z - w) / 2 } else if !left_fixed { x0 = from.x + from.z - w } else { x0 = from.x }
+		if g == .Left || g == .Right { y0 = from.y + (from.w - h) / 2 } else if !top_fixed { y0 = from.y + from.w - h } else { y0 = from.y }
 		x0, y0 = clamp(x0, 0, 1 - w), clamp(y0, 0, 1 - h)
 		return {x0, y0, w, h}
 	}

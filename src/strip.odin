@@ -89,8 +89,8 @@ strip_cell_inside :: proc(app: ^App, e: Entry, i: int, cell, side, radius: f32) 
 	// (the picture inset by the frame and a pixel: the frame is drawn after it, on top, and no side of it is covered)
 	k := max(ui.scale(), 0.01)
 	ring := ring_px()
-	inset := (ring + max(1, math.round(k))) / k
-	t := thumb_of(app, e, cell * k)
+	inset := ring + max(1, math.round(k))
+	t := thumb_of(app, e, cell)
 	if t != nil && t.state == .Ready {
 		// (width and height said too: thumb_picture sizes a box whose width is not said, and the place went with it)
 		ui.next({fixed_x = inset, fixed_y = inset, fixed_w = cell - 2 * inset, fixed_h = side - 2 * inset, width = ui.px(cell - 2 * inset), height = ui.px(side - 2 * inset)})
@@ -101,7 +101,7 @@ strip_cell_inside :: proc(app: ^App, e: Entry, i: int, cell, side, radius: f32) 
 	}
 	if i == app.index {
 		r := ui.frame_new(Ring)
-		r^ = {color = ui.color("accent"), width = ring, radius = radius * k}
+		r^ = {color = ui.color("accent"), width = ring, radius = radius}
 		ui.next({fixed_x = 0, fixed_y = 0, fixed_w = cell, fixed_h = side, width = ui.px(cell), height = ui.px(side)})
 		_ = ui.custom(fmt.tprintf("###ring%d", e.id), ring_draw, r)
 	}

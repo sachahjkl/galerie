@@ -138,6 +138,56 @@ a_crop_is_drawn_and_applied :: proc(t: ^testing.T) {
 	testing.expect(t, want.x < sl.picture.source.x / 2 + 2, "the crop's size is half")
 }
 
+// On a HiDPI screen (187.5%), the right, bottom and corner crop handles are all reachable, track the pointer 1:1, and
+// a fixed aspect ratio holds even when dragged past an image border.
+@(test)
+crop_handles_track_1_to_1_on_hidpi :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.set_dpi(s, 1.875)
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.key(s, .C)
+	testing.expect(t, app.edit.crop.on, "the crop is on")
+	session.frames(s, 3)
+
+	lo, hi := app.shown.lo, app.shown.hi
+	size := hi - lo
+	testing.expect(t, size.x > 0 && size.y > 0, "the picture is laid out")
+
+	// Right-edge handle: drag left by 25% of the picture width -> width becomes ~0.75 (1:1 tracking, not scaled).
+	right_mid := [2]f32{hi.x - 1, (lo.y + hi.y) * 0.5}
+	session.drag(s, right_mid, {right_mid.x - size.x * 0.25, right_mid.y})
+	session.frames(s, 2)
+	r := app.edit.crop.rect
+	testing.expectf(t, abs(r.x) < 0.01 && abs(r.z - 0.75) < 0.04, "right handle dragged 25%% left: %v", r)
+
+	// Bottom-right corner handle: drag up-left by 20% -> width ~0.55, height ~0.80.
+	br := lo + {r.x + r.z, r.y + r.w} * size - {1, 1}
+	session.drag(s, br, br - size * 0.2)
+	session.frames(s, 2)
+	r = app.edit.crop.rect
+	testing.expectf(t, abs(r.z - 0.55) < 0.05 && abs(r.w - 0.80) < 0.05, "bottom-right corner dragged 20%%: %v", r)
+
+	// Top-right corner handle: drag down by 20% -> y ~0.20, height ~0.60.
+	tr := lo + {r.x + r.z, r.y} * size + {-1, 1}
+	session.drag(s, tr, {tr.x, tr.y + size.y * 0.2})
+	session.frames(s, 2)
+	r = app.edit.crop.rect
+	testing.expectf(t, abs(r.y - 0.20) < 0.05 && abs(r.w - 0.60) < 0.05, "top-right corner dragged 20%% down: %v", r)
+
+	// Fixed 1:1 ratio dragged past the right/bottom border must preserve the 1:1 pixel ratio.
+	app.edit.crop.ratio = 2   // 1:1
+	app.edit.crop.rect = {0.2, 0.2, 0.3, 0.3 * (size.x / size.y)}
+	session.frames(s, 2)
+	r = app.edit.crop.rect
+	br = lo + {r.x + r.z, r.y + r.w} * size
+	session.drag(s, br, hi + {200, 200})
+	session.frames(s, 2)
+	r = app.edit.crop.rect
+	aspect := (r.z * size.x) / max(r.w * size.y, 1e-6)
+	testing.expectf(t, abs(aspect - 1.0) < 0.02, "1:1 ratio kept against border: aspect=%v rect=%v", aspect, r)
+}
+
 // The folder exported to JPEG, no larger than 100 pixels, the camera's details kept and upright; the originals stay.
 @(test)
 the_folder_is_exported :: proc(t: ^testing.T) {
