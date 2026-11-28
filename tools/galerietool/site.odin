@@ -25,7 +25,7 @@ SITE_LD :: [?][2]string{
 }
 
 site_meta :: proc() -> tk_site.Meta {
-	m := tk_site.meta_default(name = "Galerie", url = "https://galerie.froment.software/", repository = REPOSITORY, tagline = "Look at your pictures: a whole folder at a glance, each one large and sharp", theme = "#0e0f12", accent = "#e0b25a")
+	m := tk_site.meta_default(name = "Galerie", url = "https://galerie.froment.software/", repository = REPOSITORY, tagline = "Image viewer", theme = "#0e0f12", accent = "#e0b25a")
 	@(static) ld := SITE_LD
 	m.ld_fields = ld[:]   // (static: the site command keeps the Meta as long as the tool runs)
 	return m

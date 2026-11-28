@@ -1,5 +1,5 @@
 {
-  description = "Galerie: a whole folder of pictures at a glance, each one large and sharp, its details beside it.";
+  description = "Galerie: image viewer.";
 
   inputs = {
     # The toolkit, at the submodule's commit: a flake fetched from GitHub is a tarball without submodules
@@ -121,7 +121,7 @@
           name = "galerie";
           desktopName = "Galerie";
           genericName = "Image Viewer";
-          comment = "Look at your pictures: a whole folder at a glance, each one large and sharp, its details beside it.";
+          comment = "Image viewer";
           exec = "galerie %f";
           icon = "galerie";
           categories = ["Graphics" "Viewer" "Photography"];
@@ -143,7 +143,7 @@
       '';
 
       meta = {
-        description = "Look at your pictures: a whole folder at a glance, each one large and sharp, its details beside it.";
+        description = "Image viewer";
         license = lib.licenses.mit;
         platforms = [system];
         mainProgram = "galerie";

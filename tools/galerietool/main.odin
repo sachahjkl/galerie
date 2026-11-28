@@ -37,7 +37,7 @@ project :: proc() -> toolbox.Project {
 }
 
 // What galerie does for the person, in one line: the site, the archive, the Windows resource.
-DESCRIPTION :: "Look at your pictures: a whole folder at a glance, each one large and sharp, its details beside it."
+DESCRIPTION :: "Image viewer"
 
 // The `licence` and `paddle` commands: galerie's licence (src/licence), its development pair, its Paddle catalogue.
 LICENCE_TOOL :: toolbox.Licence_Tool{
