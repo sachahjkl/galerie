@@ -29,38 +29,33 @@
 
   <figure class="shot wide">
     <a class="frame" href="img/main.png"><img src="img/main.png" alt="Galerie's window: a landscape at dusk, the folder's thumbnails under it, its details at the right" loading="lazy"></a>
-    <figcaption>A picture, its folder under it, its details beside it.</figcaption>
+    <figcaption>A picture, its folder, its details.</figcaption>
   </figure>
 
   <section id="features" class="grid">
     <article class="card">
       <h3>At once</h3>
-      <p>The pictures around the one shown are read ahead on threads of their own. The next one is there when you press
-        the key, in a folder of ten or of ten thousand, and the window never waits.</p>
+      <p>The next picture is read ahead.</p>
     </article>
     <article class="card">
       <h3>Down to the pixel</h3>
-      <p>The wheel zooms where the pointer is. 1 shows the pixels one to one, and closer they are drawn as squares. The
-        colour under the pointer is always a glance away.</p>
+      <p>Zoom at the pointer, pixels drawn as squares.</p>
     </article>
     <article class="card">
       <h3>The whole folder</h3>
-      <p>A strip of thumbnails under the picture, a grid of the whole folder, a picture by its name. By name with the
-        numbers in their order, by date, by size.</p>
+      <p>Thumbnail strip, grid, natural sort.</p>
     </article>
     <article class="card">
       <h3>What the camera wrote</h3>
-      <p>The camera, the lens, the exposure, the date, the place, and a histogram. A photograph taken upright shows
-        upright.</p>
+      <p>EXIF, place and histogram.</p>
     </article>
     <article class="card">
       <h3>Turn, trash, draw</h3>
-      <p>A JPEG turned keeps its pixels untouched. Delete sends a picture to the trash and Ctrl+Z puts it back. Draw
-        arrows, boxes and text on a copy.</p>
+      <p>Lossless JPEG rotation, undoable delete, annotations.</p>
     </article>
     <article class="card">
       <h3>Keyboard first</h3>
-      <p>Ctrl+K finds every command and setting; F1 lists the keys; every key can be changed.</p>
+      <p>Ctrl+K for every command, F1 for the keys.</p>
     </article>
   </section>
 
@@ -80,18 +75,17 @@
     <div class="cols">
       <div class="well">
         <h3>Linux</h3>
-        <p>One program for Linux x64, Wayland or X11, nothing beside it. It needs Vulkan and fontconfig.</p>
+        <p>x64, Wayland or X11. Needs Vulkan and fontconfig.</p>
         <code><a href="https://github.com/sachahjkl/galerie/releases/download/v{{version}}/galerie-{{version}}-linux-x64.tar.gz">galerie-{{version}}-linux-x64.tar.gz</a></code>
       </div>
       <div class="well">
         <h3>Nix</h3>
-        <p>The flake builds Galerie from source with everything it needs:
-          <code>nix run github:sachahjkl/galerie</code>, or add <code>packages.x86_64-linux.default</code> to your configuration.</p>
+        <p>Or <code>nix run github:sachahjkl/galerie</code>.</p>
         <code>nix profile add github:sachahjkl/galerie</code>
       </div>
       <div class="well">
         <h3>Windows</h3>
-        <p>One program for Windows 10 and 11 (x64), nothing beside it. Unzip it and start <code>galerie.exe</code>.</p>
+        <p>Windows 10 and 11, x64. Unzip and start <code>galerie.exe</code>.</p>
         <code><a href="https://github.com/sachahjkl/galerie/releases/download/v{{version}}/galerie-{{version}}-windows-x64.zip">galerie-{{version}}-windows-x64.zip</a></code>
       </div>
     </div>
