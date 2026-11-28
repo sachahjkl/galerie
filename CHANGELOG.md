@@ -3,6 +3,20 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-28 00:25
+
+### Added
+- **Menu bar keyboard navigation.** Press Alt with a menu's access letter, F10, or Alt alone to open and move through menus from the keyboard.
+- **Set as wallpaper.** Set the shown picture as the desktop background from the File menu, the context menu, or the command palette.
+
+### Changed
+- **Faster startup and debug window in release builds.** Upgraded to gui_toolkit 0.369 for CPU-drawn first frames, early graphics device startup, and the Ctrl+Alt+Shift+D debug window in release builds.
+- **Colour previews on the graphics card.** Tone adjustments (exposure, brightness, contrast, gamma, levels) and colour edits (saturation, hue, grayscale, invert) now preview on the GPU with the same table written to files.
+- **Compact rows shortcut.** Compact rows now uses Ctrl+Shift+Alt+R instead of Ctrl+Alt+Shift+D, leaving Ctrl+Alt+Shift+D for the debug window.
+
+### Fixed
+- **Empty clipboard paste feedback.** Pressing Ctrl+V when the clipboard holds no picture now shows a status message instead of doing nothing.
+
 ## [0.2.0] - 2026-11-27 18:29
 
 ### Added
@@ -35,5 +49,6 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.3.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.0
 [0.2.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.1.0
