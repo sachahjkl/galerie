@@ -44,7 +44,7 @@ VENDOR_MARK_PNG :: #load("../assets/froment-software-64.png")
 galerie_identity :: proc() -> desktop.Identity {
 	sync.once_do(&identity_once, proc() {
 		id := desktop.identity_of("Froment Software", APP_TITLE, APP_NAME, runtime.heap_allocator())
-		id.description = "Shows a whole folder of pictures at a glance, each one large and sharp, its details beside it."
+		id.description = "Image viewer"
 		id.generic_name, id.categories = "Image Viewer", "Graphics;Viewer;Photography;"
 		id.keywords = "image;picture;photo;viewer;gallery;slideshow;"
 		id.uninstall_arguments = "--setup"
