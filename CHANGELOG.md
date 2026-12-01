@@ -3,6 +3,11 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.3.4] - 2026-12-01 12:57
+
+### Changed
+- **The logo in the title bar**: the title bar shows the galerie logo instead of a picture icon. The zoom goes from x0.25 to x8, and the text cursor slides to its new place.
+
 ## [0.3.3] - 2026-11-30 20:50
 
 ### Added
@@ -67,6 +72,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.3.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.4
 [0.3.3]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.3
 [0.3.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.2
 [0.3.1]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.1
