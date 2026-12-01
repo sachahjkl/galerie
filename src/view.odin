@@ -119,7 +119,7 @@ build_title :: proc(app: ^App, em: f32) {
 	ui.next({width = ui.fill(), height = ui.px(ui.dense(em * TOOL_EM) + 2 * (ui.MACHINED_OVERFLOW_PX + HALO_ROOM_PX) * ui.scale())})
 	if ui.title_bar("###titlebar") {
 		ui.space(ui.SPACE_2)
-		glyph(lucide.IMAGE, em * 1.8, ui.color("accent"), em * 1.3)
+		ui.logo("###logo", em * 1.3)
 		ui.space(ui.ICON_GAP)
 		if !app.settings_open {
 			menu_bar(app, em)

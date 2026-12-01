@@ -173,6 +173,8 @@ app_open :: proc(o: App_Options) -> ^App {
 	} else {
 		ui.views_init(&app.views, {})
 	}
+	// (the desktop's icons: one picture of the logo, in the title bar and wherever the toolkit draws it)
+	ui.set_logo(&h.state, {ICON_PNGS[1].png, ICON_PNGS[2].png, ICON_PNGS[3].png})
 	ui.set_views(&h.state, &app.views)
 	ui.views_set_windows(&app.views, host.view_windows(h.shared))
 	info_register(app)
