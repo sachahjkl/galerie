@@ -222,7 +222,10 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 		if ((sl.turn % 4) + 4) % 2 == 1 { w, h = h, w }
 		return h > w
 	}
-	session.wait_until(s, app, standing, "the picture shows turned: taller than wide")
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool {
+		sl := slot_of(app, current_path(app))
+		return sl != nil && sl.state == .Ready && sl.turn == 0 && len(app.undo) > 0 && standing(s, app)
+	}, "the picture read again from the file, taller than wide")
 	after, _ := os.read_entire_file_from_path(path, context.temp_allocator)
 	testing.expect_value(t, len(after), len(before))
 	diff := 0

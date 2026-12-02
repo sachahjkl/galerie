@@ -3,8 +3,8 @@
 //   odin run tools/galerietool -collection:gt=ext/gui_toolkit/src -out:build/galerietool -- <command>
 //   (build.sh and build.bat are its shortcuts for `build`)
 //
-// What it needs is on the path: git, odin, cargo (the toolkit's native library: text, WebP), tar; gh for what is
-// published; cwebp for the site. GT=<folder>: another checkout of gui_toolkit (its root, not its src).
+// What it needs is on the path: git, odin, tar; gh for what is published; cwebp for the site; cargo only for
+// `notices` or a local native build. GT=<folder>: another checkout of gui_toolkit (its root, not its src).
 package galerietool
 
 import changelog "gt:changelog"
@@ -48,12 +48,23 @@ LICENCE_TOOL :: toolbox.Licence_Tool{
 	paddle   = {name = "Galerie User License", description = "A personal, perpetual licence of Galerie, the picture viewer.", amounts = "supporter=1500", currency = "EUR"},
 }
 
-// What goes beside the program in a release's archive: the file, and its name there.
-@(rodata)
-RELEASE_FILES := [?][2]string{
-	{"README.md", "README.md"}, {"LICENSE", "LICENSE"}, {"CHANGELOG.md", "CHANGELOG.md"},
-	{"THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES"},
-	{"ext/gui_toolkit/src/lucide/LICENSE.txt", "LUCIDE-LICENSE.txt"},
+// What goes beside the program in a release's archive: the file, and its name there (on Windows, the Agility SDK
+// licence accompanies the embedded D3D12 runtime).
+when ODIN_OS == .Windows {
+	@(rodata)
+	RELEASE_FILES := [?][2]string{
+		{"README.md", "README.md"}, {"LICENSE", "LICENSE"}, {"CHANGELOG.md", "CHANGELOG.md"},
+		{"THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES"},
+		{"ext/gui_toolkit/src/lucide/LICENSE.txt", "LUCIDE-LICENSE.txt"},
+		{"ext/gui_toolkit/build/D3D12/LICENSE-Agility-SDK.txt", "LICENSE-Agility-SDK.txt"},
+	}
+} else {
+	@(rodata)
+	RELEASE_FILES := [?][2]string{
+		{"README.md", "README.md"}, {"LICENSE", "LICENSE"}, {"CHANGELOG.md", "CHANGELOG.md"},
+		{"THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES"},
+		{"ext/gui_toolkit/src/lucide/LICENSE.txt", "LUCIDE-LICENSE.txt"},
+	}
 }
 
 // galerie's texts, from its code, into i18n/<language>.txt (the program embeds them: src/app.odin).

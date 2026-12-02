@@ -5,11 +5,11 @@
 ```sh
 git clone --recurse-submodules https://github.com/sachahjkl/galerie
 cd galerie
-nix develop        # the pinned Odin with wgpu-native, Rust (the toolkit's native library: text, WebP), the git hooks
+nix develop        # the pinned Odin, prebuilt gt_native, the git hooks
 ```
 
-Without Nix: Odin `dev-2026-11a` (`odin.version`), clang and lld, cargo, wgpu-native's static library in Odin's
-`vendor/wgpu/lib` (`odin run ext/gui_toolkit/tools/tk -- fetch_wgpu`), fontconfig.
+Without Nix: Odin `dev-2026-11a` (`odin.version`), clang and lld, fontconfig (prebuilt `gt_native` downloads from the
+toolkit's release; `cargo` only for `notices` or local native builds).
 
 ## galerietool
 
@@ -27,7 +27,7 @@ odin run tools/galerietool -collection:gt=ext/gui_toolkit/src -out:build/galerie
 | `check` | the changelog and the roadmap, the scopes, `odin check -vet` for this system, Windows and macOS and of the tool, the tests, a release build |
 | `changelog new <type> <text>`, `check`, `preview` | a fragment of `changelog.d/`, their check, what the next version brings |
 | `logo` | `assets/logo*.png`, `assets/galerie.ico` and `.project/image.png`, drawn by the toolkit's paint package |
-| `notices [--check]` | `THIRD-PARTY-NOTICES`: the licences of the toolkit, its fonts and icons, Odin's core library, wgpu-native, the native library's crates (libwebp among them); `check` checks it is up to date |
+| `notices [--check]` | `THIRD-PARTY-NOTICES`: the licences of the toolkit, its fonts and icons, Odin's core library, the native library's crates (libwebp among them); `check` checks it is up to date |
 | `site build\|check\|card` | the site; `check` also checks that each system's browser is offered its own download |
 | `i18n fr [-check]` | `i18n/fr.txt` from the code's texts |
 
