@@ -13,7 +13,7 @@ import prefs_page "gt:prefs_page"
 import "gt:process"
 import setup "gt:setup"
 
-APP_VERSION :: "0.3.4"
+APP_VERSION :: "0.3.5"
 APP_NAME    :: "galerie"
 APP_TITLE   :: "Galerie"
 APP_FOLDER  :: "FromentSoftware" + platform.USER_DIR_SEPARATOR + APP_TITLE

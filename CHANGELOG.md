@@ -3,6 +3,11 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.3.5] - 2026-12-02 23:45
+
+### Changed
+- **Hover tooltips in settings, native Vulkan/Direct3D 12 rendering, and smaller Linux binaries**: upgraded to gui_toolkit 0.375.0. Setting rows stay on one line and show their descriptions in delayed hover tooltips instead of inline paragraphs. Linux draws directly with Vulkan and strips unused native code with `-Wl,--gc-sections`. Windows draws with Direct3D 12 and falls back to Vulkan at runtime. Builds reuse prebuilt `gt_native` archives without Cargo.
+
 ## [0.3.4] - 2026-12-01 12:57
 
 ### Changed
@@ -72,6 +77,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.3.5]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.5
 [0.3.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.4
 [0.3.3]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.3
 [0.3.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.2
