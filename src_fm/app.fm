@@ -46,7 +46,7 @@ Zoom_Mode :: enum u8 {
 	Custom     = 2,
 }
 
-PALETTE_CMD_COUNT :: 18
+PALETTE_CMD_COUNT :: 19
 HIST_DRAW_BINS    :: 64
 
 Galerie_App :: struct {
@@ -189,6 +189,7 @@ galerie_app_init :: proc(
 		{id = "sort.date", label = "Sort by Modified Date", shortcut = ""},
 		{id = "img.export_png", label = "Export Lossless PNG Copy", shortcut = "Ctrl+E"},
 		{id = "img.export_qoi", label = "Export Lossless QOI Copy", shortcut = ""},
+		{id = "img.export_webp", label = "Export WebP Copy", shortcut = ""},
 		{id = "settings.open", label = "Open Settings & Diagnostics", shortcut = "Ctrl+,"},
 	}
 
@@ -492,7 +493,13 @@ galerie_seed_synthetic :: proc(app: ^Galerie_App, count: int, prewarm: int = 48)
 
 // Exports the currently displayed (transformed) picture asynchronously to `out_path`
 // (or `<dir>/<stem>_export.<ext>` when `out_path` is empty).
-galerie_export_current :: proc(app: ^Galerie_App, fmt: Image_Format, explicit_path: string = "") -> bool {
+galerie_export_current :: proc(
+	app:           ^Galerie_App,
+	fmt:           Image_Format,
+	explicit_path: string = "",
+	quality:       f32 = 88.0,
+	lossless:      bool = false,
+) -> bool {
 	if app == nil || app.shared.pool == nil do return false
 	_, e, has := galerie_selected_entry(app)
 	if !has do return false
@@ -518,7 +525,7 @@ galerie_export_current :: proc(app: ^Galerie_App, fmt: Image_Format, explicit_pa
 		target = built
 	}
 
-	ok_sub := workers_submit_export(&app.workers, app.shared.pool, target, fmt, app.preview_pixels, app.preview_w, app.preview_h)
+	ok_sub := workers_submit_export(&app.workers, app.shared.pool, target, fmt, app.preview_pixels, app.preview_w, app.preview_h, quality, lossless)
 	if !ok_sub {
 		ui.toast_push(&app.toasts, "Export busy", .Warn, 2.0)
 	}
@@ -638,6 +645,8 @@ galerie_execute_command :: proc(app: ^Galerie_App, s: ^ui.State, cmd_id: string)
 		_ = galerie_export_current(app, .Png)
 	} else if cmd_id == "img.export_qoi" {
 		_ = galerie_export_current(app, .Qoi)
+	} else if cmd_id == "img.export_webp" {
+		_ = galerie_export_current(app, .Webp)
 	}
 }
 
@@ -1043,13 +1052,16 @@ galerie_draw_inspector :: proc(app: ^Galerie_App, s: ^ui.State, panel_w: f32, pa
 			_ = ui.label(s, line, true)
 		}
 
-		// Lossless export actions (async `gt:tasks` + `gt:fsx.write_file_atomic`)
-		if ui.row_begin(s, 6.0, 0.0) {
-			if ui.button(s, "btn_exp_png", "Export PNG", .Primary).clicked {
+		// Export actions (async `gt:tasks` + `gt:fsx.write_file_atomic`)
+		if ui.row_begin(s, 4.0, 0.0) {
+			if ui.button(s, "btn_exp_png", "PNG", .Primary).clicked {
 				_ = galerie_export_current(app, .Png)
 			}
-			if ui.button(s, "btn_exp_qoi", "Export QOI", .Secondary).clicked {
+			if ui.button(s, "btn_exp_qoi", "QOI", .Secondary).clicked {
 				_ = galerie_export_current(app, .Qoi)
+			}
+			if ui.button(s, "btn_exp_webp", "WebP", .Secondary).clicked {
+				_ = galerie_export_current(app, .Webp)
 			}
 			ui.row_end(s)
 		}

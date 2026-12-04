@@ -23,9 +23,11 @@ import "formula:strings"
 import "formula:temporal"
 import "gt:config"
 import "gt:fsx"
+import gt_jpeg "gt:jpeg"
 import "gt:render"
 import "gt:tasks"
 import "gt:ui"
+import gt_webp "gt:webp"
 
 // ============================================================================
 // Constants & Worker Channel Assignments
@@ -59,7 +61,7 @@ CH_EXPORT             :: u32(20)
 CH_CONFIG_SAVE        :: u32(21)
 
 // ============================================================================
-// Image Formats & Unified Codec Dispatch (PNG, BMP, TGA, QOI, PPM)
+// Image Formats & Unified Codec Dispatch (PNG, BMP, TGA, QOI, PPM, JPEG, WebP)
 // ============================================================================
 
 Image_Format :: enum u8 {
@@ -69,6 +71,8 @@ Image_Format :: enum u8 {
 	Tga     = 3,
 	Qoi     = 4,
 	Ppm     = 5,
+	Jpeg    = 6,
+	Webp    = 7,
 }
 
 format_name :: proc "contextless" (fmt: Image_Format) -> string {
@@ -78,6 +82,8 @@ format_name :: proc "contextless" (fmt: Image_Format) -> string {
 	case .Tga:     return "TGA"
 	case .Qoi:     return "QOI"
 	case .Ppm:     return "PPM"
+	case .Jpeg:    return "JPEG"
+	case .Webp:    return "WebP"
 	case .Unknown: return "Unknown"
 	}
 	return "Unknown"
@@ -90,6 +96,8 @@ format_extension :: proc "contextless" (fmt: Image_Format) -> string {
 	case .Tga:     return ".tga"
 	case .Qoi:     return ".qoi"
 	case .Ppm:     return ".ppm"
+	case .Jpeg:    return ".jpg"
+	case .Webp:    return ".webp"
 	case .Unknown: return ""
 	}
 	return ""
@@ -101,6 +109,8 @@ format_from_extension :: proc "contextless" (ext: string) -> Image_Format {
 	if strings.ascii_equal_fold(ext, ".tga") do return .Tga
 	if strings.ascii_equal_fold(ext, ".qoi") do return .Qoi
 	if strings.ascii_equal_fold(ext, ".ppm") do return .Ppm
+	if strings.ascii_equal_fold(ext, ".jpg") || strings.ascii_equal_fold(ext, ".jpeg") || strings.ascii_equal_fold(ext, ".jpe") do return .Jpeg
+	if strings.ascii_equal_fold(ext, ".webp") do return .Webp
 	return .Unknown
 }
 
@@ -109,6 +119,14 @@ is_supported_image_extension :: proc "contextless" (ext: string) -> bool {
 }
 
 format_from_magic :: proc "contextless" (data: []u8) -> Image_Format {
+	if len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
+		return .Jpeg
+	}
+	if len(data) >= 12 &&
+		data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F' &&
+		data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P' {
+		return .Webp
+	}
 	if len(data) >= 8 &&
 		data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G' &&
 		data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A {
@@ -257,16 +275,33 @@ tga_store_pixel :: proc "contextless" (out: ^image.Image, px_i: int, width: int,
 	out.pixels[off + 3] = a
 }
 
-// Decodes PNG, BMP, QOI, PPM, or TGA bytes into RGBA8 inside `arena`.
-decode_image_bytes :: proc "contextless" (
-	arena:    ^memory.Arena,
-	data:     []u8,
-	hint_fmt: Image_Format = .Unknown,
+// Decodes JPEG, WebP, PNG, BMP, QOI, PPM, or TGA bytes into RGBA8 inside `arena`.
+// For JPEG, passing `need_side > 0` selects the fastest `zune-jpeg` 1/N IDCT scale
+// via `gt:jpeg.scale_for` that keeps the longer side >= `need_side`.
+decode_image_bytes :: proc(
+	arena:     ^memory.Arena,
+	data:      []u8,
+	hint_fmt:  Image_Format = .Unknown,
+	need_side: int = 0,
 ) -> (img: image.Image, detected: Image_Format, err: image.Image_Error) {
 	if arena == nil || len(data) == 0 do return image.Image{}, .Unknown, .Invalid_Argument
 	fmt := format_from_magic(data)
 	if fmt == .Unknown do fmt = hint_fmt
 	switch fmt {
+	case .Jpeg:
+		scale := 1
+		if need_side > 0 {
+			fw, fh, ok_sz := gt_jpeg.size(data, 1)
+			if !ok_sz || fw <= 0 || fh <= 0 do return image.Image{}, .Jpeg, .Invalid_Data
+			scale = gt_jpeg.scale_for(fw, fh, need_side)
+		}
+		px, dw, dh, ok_dec := gt_jpeg.decode_rgba(arena, data, scale)
+		if !ok_dec || dw <= 0 || dh <= 0 do return image.Image{}, .Jpeg, .Invalid_Data
+		return image.Image{width = dw, height = dh, pixels = px}, .Jpeg, .None
+	case .Webp:
+		px, dw, dh, ok_dec := gt_webp.decode_rgba(arena, data)
+		if !ok_dec || dw <= 0 || dh <= 0 do return image.Image{}, .Webp, .Invalid_Data
+		return image.Image{width = dw, height = dh, pixels = px}, .Webp, .None
 	case .Png:
 		dec, e := image.png_decode(arena, data)
 		return dec, .Png, e
@@ -288,11 +323,13 @@ decode_image_bytes :: proc "contextless" (
 	return image.Image{}, .Unknown, .Unsupported_Format
 }
 
-// Encodes an RGBA8 image into lossless PNG, QOI, BMP, PPM, or TGA inside `arena`.
-encode_image_bytes :: proc "contextless" (
-	arena: ^memory.Arena,
-	src:   image.Image,
-	fmt:   Image_Format,
+// Encodes an RGBA8 image into PNG, QOI, BMP, PPM, TGA, or WebP inside `arena`.
+encode_image_bytes :: proc(
+	arena:    ^memory.Arena,
+	src:      image.Image,
+	fmt:      Image_Format,
+	quality:  f32 = 88.0,
+	lossless: bool = false,
 ) -> (encoded: []u8, err: image.Image_Error) {
 	switch fmt {
 	case .Png: return image.png_encode(arena, src)
@@ -300,6 +337,12 @@ encode_image_bytes :: proc "contextless" (
 	case .Bmp: return image.bmp_encode(arena, src, 32)
 	case .Ppm: return image.ppm_encode(arena, src)
 	case .Tga: return tga_encode(arena, src)
+	case .Webp:
+		out, ok := gt_webp.encode_rgba(arena, src.pixels, src.width, src.height, quality, lossless)
+		if !ok do return nil, .Invalid_Data
+		return out, .None
+	case .Jpeg:
+		return nil, .Unsupported_Format
 	case .Unknown:
 		return nil, .Unsupported_Format
 	}
@@ -1212,6 +1255,8 @@ Export_Job :: struct {
 	target_path_buf: [ENTRY_PATH_CAP]u8,
 	target_path_len: int,
 	format:          Image_Format,
+	quality:         f32,
+	lossless:        bool,
 	width:           int,
 	height:          int,
 	src_pixels:      []u8, // OS-allocated snapshot owned by this job during export
@@ -1365,7 +1410,8 @@ decode_worker_proc :: proc "contextless" (user_data: rawptr, res: ^tasks.Task_Re
 				res.value_ptr = user_data
 				return
 			}
-			dec, det_fmt, dec_err := decode_image_bytes(&arena, raw_bytes, job.hint_fmt)
+			need_side := (job.thumb_max_dim if job.thumb_max_dim > 0 else THUMB_MAX_DIM) if job.is_thumb else 0
+			dec, det_fmt, dec_err := decode_image_bytes(&arena, raw_bytes, job.hint_fmt, need_side)
 			if dec_err != .None {
 				res.ok = false
 				res.value_ptr = user_data
@@ -1374,6 +1420,12 @@ decode_worker_proc :: proc "contextless" (user_data: rawptr, res: ^tasks.Task_Re
 			decoded = dec
 			job.src_w = dec.width
 			job.src_h = dec.height
+			if det_fmt == .Jpeg && need_side > 0 {
+				if fw, fh, ok_fsz := gt_jpeg.size(raw_bytes, 1); ok_fsz && fw > 0 && fh > 0 {
+					job.src_w = fw
+					job.src_h = fh
+				}
+			}
 			job.detected_fmt = det_fmt
 		}
 
@@ -1489,7 +1541,7 @@ export_worker_proc :: proc "contextless" (user_data: rawptr, res: ^tasks.Task_Re
 			height = job.height,
 			pixels = job.src_pixels,
 		}
-		encoded, enc_err := encode_image_bytes(&arena, src, job.format)
+		encoded, enc_err := encode_image_bytes(&arena, src, job.format, job.quality, job.lossless)
 		if enc_err != .None {
 			job.out_ok = false
 			res.ok = false
@@ -1516,6 +1568,8 @@ workers_submit_export :: proc(
 	rgba_pixels: []u8,
 	width:       int,
 	height:      int,
+	quality:     f32 = 88.0,
+	lossless:    bool = false,
 ) -> bool {
 	if w == nil || pool == nil || !w.initialized || len(target_path) == 0 do return false
 	if w.export_job.in_flight.load(.Acquire) != 0 do return false
@@ -1535,6 +1589,8 @@ workers_submit_export :: proc(
 	job := &w.export_job
 	job.target_path_len = copy_str_fixed(job.target_path_buf[:], target_path)
 	job.format = fmt
+	job.quality = quality
+	job.lossless = lossless
 	job.width = width
 	job.height = height
 	job.src_pixels = snap

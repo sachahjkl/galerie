@@ -526,3 +526,20 @@ test_galerie_1000_image_virtualized_grid :: proc() -> int {
 
 	return 1
 }
+
+// run: test_galerie_jpeg_webp_detection() == 1
+test_galerie_jpeg_webp_detection :: proc() -> int {
+	if galerie.format_from_extension(".jpg") != .Jpeg do return 140
+	if galerie.format_from_extension(".JPEG") != .Jpeg do return 141
+	if galerie.format_from_extension(".webp") != .Webp do return 142
+	if galerie.format_name(.Jpeg) != "JPEG" || galerie.format_name(.Webp) != "WebP" do return 143
+	if galerie.format_extension(.Jpeg) != ".jpg" || galerie.format_extension(.Webp) != ".webp" do return 144
+
+	jpg_magic := [4]u8{0xFF, 0xD8, 0xFF, 0xE0}
+	if galerie.format_from_magic(jpg_magic[:]) != .Jpeg do return 145
+	webp_magic := [12]u8{'R', 'I', 'F', 'F', 0x24, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P'}
+	if galerie.format_from_magic(webp_magic[:]) != .Webp do return 146
+	riff_not_webp := [12]u8{'R', 'I', 'F', 'F', 0x24, 0x00, 0x00, 0x00, 'W', 'A', 'V', 'E'}
+	if galerie.format_from_magic(riff_not_webp[:]) != .Unknown do return 147
+	return 1
+}
