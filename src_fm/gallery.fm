@@ -1,0 +1,1553 @@
+module galerie_fm
+
+// Pure-Formula gallery core for Galerie:
+// - Folder image catalog (PNG, BMP, TGA, QOI, PPM) with natural-name, size,
+//   and modified-time sorting via `formula:sort.pdq_sort` and fuzzy filtering.
+// - Bounded-byte LRU pixel cache backed by explicit OS virtual memory buffers
+//   with O(1) touch and oldest-unpinned eviction.
+// - Non-destructive 90-degree rotations and horizontal/vertical flips,
+//   256-bin R/G/B/Luma histogram computation, nearest/bilinear thumbnail
+//   downscaling, and lossless PNG/QOI/BMP/PPM export via `formula:image` +
+//   `gt:fsx.write_file_atomic`.
+// - Non-blocking background workers over `gt:tasks` with `pool_cancel_and_wait`
+//   safe teardown so the UI thread never blocks on disk or codecs.
+
+import "formula:format"
+import "formula:hash"
+import "formula:image"
+import "formula:memory"
+import "formula:os"
+import "formula:path"
+import "formula:sort"
+import "formula:strings"
+import "formula:temporal"
+import "gt:config"
+import "gt:fsx"
+import "gt:render"
+import "gt:tasks"
+import "gt:ui"
+
+// ============================================================================
+// Constants & Worker Channel Assignments
+// ============================================================================
+
+CATALOG_MAX_ENTRIES   :: 4096
+ENTRY_NAME_CAP        :: 96
+ENTRY_PATH_CAP        :: 384
+FILTER_QUERY_CAP      :: 128
+
+LRU_MAX_SLOTS         :: 256
+THUMB_MAX_DIM         :: 160
+SYNTH_THUMB_W         :: 64
+SYNTH_THUMB_H         :: 48
+SYNTH_FULL_W          :: 320
+SYNTH_FULL_H          :: 240
+
+DEFAULT_THUMB_BUDGET  :: 32 * 1024 * 1024 // 32 MiB bounded thumbnail cache
+DEFAULT_FULL_BUDGET   :: 64 * 1024 * 1024 // 64 MiB bounded full-image cache
+
+THUMB_JOB_SLOTS       :: 4
+SCAN_ARENA_BYTES      :: 512 * 1024
+FULL_SCRATCH_BYTES    :: 24 * 1024 * 1024
+THUMB_SCRATCH_BYTES   :: 8 * 1024 * 1024
+EXPORT_SCRATCH_BYTES  :: 16 * 1024 * 1024
+
+CH_SCAN               :: u32(1)
+CH_DECODE_FULL        :: u32(2)
+CH_DECODE_THUMB_BASE  :: u32(8)  // channels 8 ..< 8 + THUMB_JOB_SLOTS
+CH_EXPORT             :: u32(20)
+CH_CONFIG_SAVE        :: u32(21)
+
+// ============================================================================
+// Image Formats & Unified Codec Dispatch (PNG, BMP, TGA, QOI, PPM)
+// ============================================================================
+
+Image_Format :: enum u8 {
+	Unknown = 0,
+	Png     = 1,
+	Bmp     = 2,
+	Tga     = 3,
+	Qoi     = 4,
+	Ppm     = 5,
+}
+
+format_name :: proc "contextless" (fmt: Image_Format) -> string {
+	switch fmt {
+	case .Png:     return "PNG"
+	case .Bmp:     return "BMP"
+	case .Tga:     return "TGA"
+	case .Qoi:     return "QOI"
+	case .Ppm:     return "PPM"
+	case .Unknown: return "Unknown"
+	}
+	return "Unknown"
+}
+
+format_extension :: proc "contextless" (fmt: Image_Format) -> string {
+	switch fmt {
+	case .Png:     return ".png"
+	case .Bmp:     return ".bmp"
+	case .Tga:     return ".tga"
+	case .Qoi:     return ".qoi"
+	case .Ppm:     return ".ppm"
+	case .Unknown: return ""
+	}
+	return ""
+}
+
+format_from_extension :: proc "contextless" (ext: string) -> Image_Format {
+	if strings.ascii_equal_fold(ext, ".png") do return .Png
+	if strings.ascii_equal_fold(ext, ".bmp") do return .Bmp
+	if strings.ascii_equal_fold(ext, ".tga") do return .Tga
+	if strings.ascii_equal_fold(ext, ".qoi") do return .Qoi
+	if strings.ascii_equal_fold(ext, ".ppm") do return .Ppm
+	return .Unknown
+}
+
+is_supported_image_extension :: proc "contextless" (ext: string) -> bool {
+	return format_from_extension(ext) != .Unknown
+}
+
+format_from_magic :: proc "contextless" (data: []u8) -> Image_Format {
+	if len(data) >= 8 &&
+		data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G' &&
+		data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A {
+		return .Png
+	}
+	if len(data) >= 4 && data[0] == 'q' && data[1] == 'o' && data[2] == 'i' && data[3] == 'f' {
+		return .Qoi
+	}
+	if len(data) >= 2 && data[0] == 'B' && data[1] == 'M' {
+		return .Bmp
+	}
+	if len(data) >= 2 && data[0] == 'P' && (data[1] == '6' || data[1] == '3') {
+		return .Ppm
+	}
+	return .Unknown
+}
+
+// Pure-Formula uncompressed & RLE TGA decoder (24-bit BGR, 32-bit BGRA, 8-bit grayscale).
+tga_decode :: proc "contextless" (arena: ^memory.Arena, data: []u8) -> (img: image.Image, err: image.Image_Error) {
+	if arena == nil do return image.Image{}, .Invalid_Argument
+	if len(data) < 18 do return image.Image{}, .Truncated_Input
+
+	id_len := int(data[0])
+	color_map_type := data[1]
+	image_type := data[2]
+	if color_map_type != 0 do return image.Image{}, .Unsupported_Format
+	if image_type != 2 && image_type != 3 && image_type != 10 && image_type != 11 {
+		return image.Image{}, .Unsupported_Format
+	}
+
+	width := int(u16(data[12]) | (u16(data[13]) << 8))
+	height := int(u16(data[14]) | (u16(data[15]) << 8))
+	bpp := int(data[16])
+	descriptor := data[17]
+	if width <= 0 || height <= 0 do return image.Image{}, .Invalid_Dimensions
+
+	bytes_per_px := 0
+	if image_type == 2 || image_type == 10 {
+		if bpp == 24 do bytes_per_px = 3
+		else if bpp == 32 do bytes_per_px = 4
+		else do return image.Image{}, .Unsupported_Format
+	} else {
+		if bpp == 8 do bytes_per_px = 1
+		else do return image.Image{}, .Unsupported_Format
+	}
+
+	pos := 18 + id_len
+	if pos > len(data) do return image.Image{}, .Truncated_Input
+
+	out, mk_err := image.image_make(arena, width, height)
+	if mk_err != .None do return image.Image{}, mk_err
+
+	top_origin := (descriptor & 0x20) != 0
+	total_px := width * height
+	is_rle := image_type == 10 || image_type == 11
+
+	px_i := 0
+	for px_i < total_px {
+		if !is_rle {
+			if pos + bytes_per_px > len(data) do return image.Image{}, .Truncated_Input
+			r, g, b, a := tga_unpack_pixel(data, pos, bytes_per_px)
+			pos += bytes_per_px
+			tga_store_pixel(&out, px_i, width, height, top_origin, r, g, b, a)
+			px_i += 1
+		} else {
+			if pos >= len(data) do return image.Image{}, .Truncated_Input
+			hdr := data[pos]
+			pos += 1
+			run_len := int(hdr & 0x7F) + 1
+			if px_i + run_len > total_px do return image.Image{}, .Invalid_Data
+			if (hdr & 0x80) != 0 {
+				if pos + bytes_per_px > len(data) do return image.Image{}, .Truncated_Input
+				r, g, b, a := tga_unpack_pixel(data, pos, bytes_per_px)
+				pos += bytes_per_px
+				for _ in 0 ..< run_len {
+					tga_store_pixel(&out, px_i, width, height, top_origin, r, g, b, a)
+					px_i += 1
+				}
+			} else {
+				if pos + run_len * bytes_per_px > len(data) do return image.Image{}, .Truncated_Input
+				for _ in 0 ..< run_len {
+					r, g, b, a := tga_unpack_pixel(data, pos, bytes_per_px)
+					pos += bytes_per_px
+					tga_store_pixel(&out, px_i, width, height, top_origin, r, g, b, a)
+					px_i += 1
+				}
+			}
+		}
+	}
+	return out, .None
+}
+
+// Encodes an RGBA8 image as an uncompressed top-origin 32-bit BGRA TGA (used by tests & export).
+tga_encode :: proc "contextless" (arena: ^memory.Arena, src: image.Image) -> (encoded: []u8, err: image.Image_Error) {
+	if arena == nil do return nil, .Invalid_Argument
+	byte_count, valid := image.image_byte_size(src.width, src.height)
+	if !valid || len(src.pixels) < byte_count do return nil, .Invalid_Dimensions
+	if src.width > 65535 || src.height > 65535 do return nil, .Invalid_Dimensions
+
+	total := 18 + byte_count
+	out, ok := memory.arena_allocate_bytes(arena, total, 1)
+	if !ok do return nil, .Out_Of_Memory
+	for i in 0 ..< 18 do out[i] = 0
+	out[2] = 2 // uncompressed true-color
+	out[12] = u8(src.width & 0xFF)
+	out[13] = u8((src.width >> 8) & 0xFF)
+	out[14] = u8(src.height & 0xFF)
+	out[15] = u8((src.height >> 8) & 0xFF)
+	out[16] = 32
+	out[17] = 0x28 // top-left origin + 8-bit alpha
+
+	px_count := src.width * src.height
+	for i in 0 ..< px_count {
+		s := i * 4
+		d := 18 + s
+		out[d] = src.pixels[s + 2]
+		out[d + 1] = src.pixels[s + 1]
+		out[d + 2] = src.pixels[s]
+		out[d + 3] = src.pixels[s + 3]
+	}
+	return out, .None
+}
+
+@(private)
+tga_unpack_pixel :: proc "contextless" (data: []u8, pos: int, bpp_bytes: int) -> (r: u8, g: u8, b: u8, a: u8) {
+	if bpp_bytes == 1 {
+		v := data[pos]
+		return v, v, v, 255
+	}
+	b = data[pos]
+	g = data[pos + 1]
+	r = data[pos + 2]
+	a = data[pos + 3] if bpp_bytes == 4 else 255
+	return r, g, b, a
+}
+
+@(private)
+tga_store_pixel :: proc "contextless" (out: ^image.Image, px_i: int, width: int, height: int, top_origin: bool, r: u8, g: u8, b: u8, a: u8) {
+	x := px_i % width
+	row := px_i / width
+	y := row if top_origin else (height - 1 - row)
+	off := (y * width + x) * 4
+	out.pixels[off] = r
+	out.pixels[off + 1] = g
+	out.pixels[off + 2] = b
+	out.pixels[off + 3] = a
+}
+
+// Decodes PNG, BMP, QOI, PPM, or TGA bytes into RGBA8 inside `arena`.
+decode_image_bytes :: proc "contextless" (
+	arena:    ^memory.Arena,
+	data:     []u8,
+	hint_fmt: Image_Format = .Unknown,
+) -> (img: image.Image, detected: Image_Format, err: image.Image_Error) {
+	if arena == nil || len(data) == 0 do return image.Image{}, .Unknown, .Invalid_Argument
+	fmt := format_from_magic(data)
+	if fmt == .Unknown do fmt = hint_fmt
+	switch fmt {
+	case .Png:
+		dec, e := image.png_decode(arena, data)
+		return dec, .Png, e
+	case .Bmp:
+		dec, e := image.bmp_decode(arena, data)
+		return dec, .Bmp, e
+	case .Qoi:
+		dec, e := image.qoi_decode(arena, data)
+		return dec, .Qoi, e
+	case .Ppm:
+		dec, e := image.ppm_decode(arena, data)
+		return dec, .Ppm, e
+	case .Tga:
+		dec, e := tga_decode(arena, data)
+		return dec, .Tga, e
+	case .Unknown:
+		return image.Image{}, .Unknown, .Unsupported_Format
+	}
+	return image.Image{}, .Unknown, .Unsupported_Format
+}
+
+// Encodes an RGBA8 image into lossless PNG, QOI, BMP, PPM, or TGA inside `arena`.
+encode_image_bytes :: proc "contextless" (
+	arena: ^memory.Arena,
+	src:   image.Image,
+	fmt:   Image_Format,
+) -> (encoded: []u8, err: image.Image_Error) {
+	switch fmt {
+	case .Png: return image.png_encode(arena, src)
+	case .Qoi: return image.qoi_encode(arena, src, 4, 0)
+	case .Bmp: return image.bmp_encode(arena, src, 32)
+	case .Ppm: return image.ppm_encode(arena, src)
+	case .Tga: return tga_encode(arena, src)
+	case .Unknown:
+		return nil, .Unsupported_Format
+	}
+	return nil, .Unsupported_Format
+}
+
+// ============================================================================
+// Non-Destructive Transforms (Rotate 90/180/270 CW, Flip H/V), Downscale & Histogram
+// ============================================================================
+
+Image_Transform :: struct {
+	rotation_steps: u8, // 0 = 0 deg, 1 = 90 deg CW, 2 = 180 deg, 3 = 270 deg CW
+	flip_h:         bool,
+	flip_v:         bool,
+}
+
+transform_is_identity :: proc "contextless" (t: Image_Transform) -> bool {
+	return (t.rotation_steps & 3) == 0 && !t.flip_h && !t.flip_v
+}
+
+transform_rotate_cw :: proc "contextless" (t: ^Image_Transform) {
+	if t == nil do return
+	t.rotation_steps = (t.rotation_steps + 1) & 3
+}
+
+transform_rotate_ccw :: proc "contextless" (t: ^Image_Transform) {
+	if t == nil do return
+	t.rotation_steps = (t.rotation_steps + 3) & 3
+}
+
+transform_flip_h :: proc "contextless" (t: ^Image_Transform) {
+	if t == nil do return
+	t.flip_h = !t.flip_h
+}
+
+transform_flip_v :: proc "contextless" (t: ^Image_Transform) {
+	if t == nil do return
+	t.flip_v = !t.flip_v
+}
+
+transform_reset :: proc "contextless" (t: ^Image_Transform) {
+	if t == nil do return
+	t^ = Image_Transform{}
+}
+
+transform_output_size :: proc "contextless" (src_w: int, src_h: int, t: Image_Transform) -> (dst_w: int, dst_h: int) {
+	rot := t.rotation_steps & 3
+	if rot == 1 || rot == 3 {
+		return src_h, src_w
+	}
+	return src_w, src_h
+}
+
+// Applies `t` (rotation 0/90/180/270 CW followed by horizontal/vertical flip)
+// into a caller-supplied destination RGBA8 slice of length >= `dst_w * dst_h * 4`.
+apply_transform_into :: proc "contextless" (
+	src_pixels: []u8,
+	src_w:      int,
+	src_h:      int,
+	t:          Image_Transform,
+	dst_pixels: []u8,
+) -> (dst_w: int, dst_h: int, ok: bool) {
+	if src_w <= 0 || src_h <= 0 || len(src_pixels) < src_w * src_h * 4 do return 0, 0, false
+	dw, dh := transform_output_size(src_w, src_h, t)
+	need := dw * dh * 4
+	if len(dst_pixels) < need do return 0, 0, false
+
+	rot := t.rotation_steps & 3
+	if rot == 0 && !t.flip_h && !t.flip_v {
+		_ = memory.bytes_copy(dst_pixels[:need], src_pixels[:need])
+		return dw, dh, true
+	}
+
+	src_ptr := raw_data(src_pixels)
+	dst_ptr := raw_data(dst_pixels)
+	for sy in 0 ..< src_h {
+		src_row := sy * src_w
+		for sx in 0 ..< src_w {
+			dx := sx
+			dy := sy
+			switch rot {
+			case 0:
+				dx = sx
+				dy = sy
+			case 1:
+				dx = src_h - 1 - sy
+				dy = sx
+			case 2:
+				dx = src_w - 1 - sx
+				dy = src_h - 1 - sy
+			case 3:
+				dx = sy
+				dy = src_w - 1 - sx
+			}
+			if t.flip_h do dx = dw - 1 - dx
+			if t.flip_v do dy = dh - 1 - dy
+
+			s_off := (src_row + sx) * 4
+			d_off := (dy * dw + dx) * 4
+			dst_ptr[d_off] = src_ptr[s_off]
+			dst_ptr[d_off + 1] = src_ptr[s_off + 1]
+			dst_ptr[d_off + 2] = src_ptr[s_off + 2]
+			dst_ptr[d_off + 3] = src_ptr[s_off + 3]
+		}
+	}
+	return dw, dh, true
+}
+
+// Applies `t` and allocates the resulting RGBA8 `Image` inside `arena`.
+apply_transform_rgba8 :: proc "contextless" (
+	arena: ^memory.Arena,
+	src:   image.Image,
+	t:     Image_Transform,
+) -> (dst: image.Image, ok: bool) {
+	if arena == nil do return image.Image{}, false
+	dw, dh := transform_output_size(src.width, src.height, t)
+	out, err := image.image_make(arena, dw, dh)
+	if err != .None do return image.Image{}, false
+	_, _, ok_t := apply_transform_into(src.pixels, src.width, src.height, t, out.pixels)
+	return out, ok_t
+}
+
+// Aspect-preserving thumbnail downscale (nearest or bilinear 16.16 fixed-point).
+downscale_rgba8 :: proc "contextless" (
+	arena:  ^memory.Arena,
+	src:    image.Image,
+	max_w:  int,
+	max_h:  int,
+	filter: render.Image_Filter = .Bilinear,
+) -> (dst: image.Image, ok: bool) {
+	if arena == nil || src.width <= 0 || src.height <= 0 || max_w <= 0 || max_h <= 0 {
+		return image.Image{}, false
+	}
+	if len(src.pixels) < src.width * src.height * 4 do return image.Image{}, false
+
+	dw := src.width
+	dh := src.height
+	if dw > max_w || dh > max_h {
+		sx := f64(max_w) / f64(src.width)
+		sy := f64(max_h) / f64(src.height)
+		scale := sx if sx < sy else sy
+		dw = int(f64(src.width) * scale + 0.5)
+		dh = int(f64(src.height) * scale + 0.5)
+		if dw < 1 do dw = 1
+		if dh < 1 do dh = 1
+	}
+
+	out, err := image.image_make(arena, dw, dh)
+	if err != .None do return image.Image{}, false
+
+	if dw == src.width && dh == src.height {
+		_ = memory.bytes_copy(out.pixels, src.pixels[:dw * dh * 4])
+		return out, true
+	}
+
+	sw := src.width
+	sh := src.height
+	src_ptr := raw_data(src.pixels)
+	dst_ptr := raw_data(out.pixels)
+
+	if filter == .Nearest {
+		for y in 0 ..< dh {
+			sy := (y * sh) / dh
+			if sy >= sh do sy = sh - 1
+			s_row := sy * sw
+			d_row := y * dw
+			for x in 0 ..< dw {
+				sx := (x * sw) / dw
+				if sx >= sw do sx = sw - 1
+				s_off := (s_row + sx) * 4
+				d_off := (d_row + x) * 4
+				dst_ptr[d_off] = src_ptr[s_off]
+				dst_ptr[d_off + 1] = src_ptr[s_off + 1]
+				dst_ptr[d_off + 2] = src_ptr[s_off + 2]
+				dst_ptr[d_off + 3] = src_ptr[s_off + 3]
+			}
+		}
+		return out, true
+	}
+
+	// Bilinear 16.16 fixed-point resampling.
+	step_x := i64((f64(sw) / f64(dw)) * 65536.0)
+	step_y := i64((f64(sh) / f64(dh)) * 65536.0)
+	max_u := i64(sw - 1) << 16
+	max_v := i64(sh - 1) << 16
+	u_start := (step_x >> 1) - 32768
+	v := (step_y >> 1) - 32768
+
+	for y in 0 ..< dh {
+		cv := v
+		if cv < 0 do cv = 0
+		if cv > max_v do cv = max_v
+		v += step_y
+		iy0 := int(cv >> 16)
+		iy1 := (iy0 + 1) if (iy0 + 1 < sh) else iy0
+		fy := u32((cv >> 8) & 0xFF)
+		inv_fy := 256 - fy
+		row0 := iy0 * sw
+		row1 := iy1 * sw
+		d_row := y * dw
+
+		u := u_start
+		for x in 0 ..< dw {
+			cu := u
+			if cu < 0 do cu = 0
+			if cu > max_u do cu = max_u
+			u += step_x
+			ix0 := int(cu >> 16)
+			ix1 := (ix0 + 1) if (ix0 + 1 < sw) else ix0
+			fx := u32((cu >> 8) & 0xFF)
+			inv_fx := 256 - fx
+
+			w00 := inv_fx * inv_fy
+			w10 := fx * inv_fy
+			w01 := inv_fx * fy
+			w11 := fx * fy
+
+			o00 := (row0 + ix0) * 4
+			o10 := (row0 + ix1) * 4
+			o01 := (row1 + ix0) * 4
+			o11 := (row1 + ix1) * 4
+
+			d_off := (d_row + x) * 4
+			dst_ptr[d_off] = u8((u32(src_ptr[o00]) * w00 + u32(src_ptr[o10]) * w10 + u32(src_ptr[o01]) * w01 + u32(src_ptr[o11]) * w11 + 32768) >> 16)
+			dst_ptr[d_off + 1] = u8((u32(src_ptr[o00 + 1]) * w00 + u32(src_ptr[o10 + 1]) * w10 + u32(src_ptr[o01 + 1]) * w01 + u32(src_ptr[o11 + 1]) * w11 + 32768) >> 16)
+			dst_ptr[d_off + 2] = u8((u32(src_ptr[o00 + 2]) * w00 + u32(src_ptr[o10 + 2]) * w10 + u32(src_ptr[o01 + 2]) * w01 + u32(src_ptr[o11 + 2]) * w11 + 32768) >> 16)
+			dst_ptr[d_off + 3] = u8((u32(src_ptr[o00 + 3]) * w00 + u32(src_ptr[o10 + 3]) * w10 + u32(src_ptr[o01 + 3]) * w01 + u32(src_ptr[o11 + 3]) * w11 + 32768) >> 16)
+		}
+	}
+	return out, true
+}
+
+// 256-bin R, G, B, and BT.709 Luma histogram precomputed when image changes.
+Histogram :: struct {
+	r:           [256]u32,
+	g:           [256]u32,
+	b:           [256]u32,
+	luma:        [256]u32,
+	max_rgb:     u32,
+	max_luma:    u32,
+	pixel_count: u64,
+	valid:       bool,
+}
+
+compute_histogram :: proc "contextless" (pixels: []u8, width: int, height: int) -> Histogram {
+	h: Histogram
+	if width <= 0 || height <= 0 do return h
+	count := width * height
+	if len(pixels) < count * 4 do return h
+
+	ptr := raw_data(pixels)
+	for i in 0 ..< count {
+		off := i * 4
+		rv := u32(ptr[off])
+		gv := u32(ptr[off + 1])
+		bv := u32(ptr[off + 2])
+		// BT.709 integer luminance approximation: (54*R + 183*G + 19*B + 128) >> 8.
+		lv := (54 * rv + 183 * gv + 19 * bv + 128) >> 8
+		if lv > 255 do lv = 255
+		h.r[rv] += 1
+		h.g[gv] += 1
+		h.b[bv] += 1
+		h.luma[lv] += 1
+	}
+
+	max_rgb := u32(0)
+	max_l := u32(0)
+	for i in 0 ..< 256 {
+		if h.r[i] > max_rgb do max_rgb = h.r[i]
+		if h.g[i] > max_rgb do max_rgb = h.g[i]
+		if h.b[i] > max_rgb do max_rgb = h.b[i]
+		if h.luma[i] > max_l do max_l = h.luma[i]
+	}
+	h.max_rgb = max_rgb
+	h.max_luma = max_l
+	h.pixel_count = u64(count)
+	h.valid = true
+	return h
+}
+
+// ============================================================================
+// Bounded-Byte LRU Pixel Cache (Zero Leaks, Strict Byte Budget)
+// ============================================================================
+
+Cache_Slot :: struct {
+	key:            u64,
+	entry_index:    int,
+	width:          int,
+	height:         int,
+	pixels:         []u8, // owned via `os.memory_allocate`
+	byte_size:      int,
+	last_used_tick: u64,
+	occupied:       bool,
+	pinned:         bool,
+}
+
+Lru_Cache :: struct {
+	slots:          [LRU_MAX_SLOTS]Cache_Slot,
+	slot_cap:       int,
+	byte_budget:    int,
+	used_bytes:     int,
+	occupied_count: int,
+	clock:          u64,
+	hit_count:      u64,
+	miss_count:     u64,
+	eviction_count: u64,
+}
+
+lru_cache_init :: proc "contextless" (c: ^Lru_Cache, byte_budget: int, slot_cap: int = LRU_MAX_SLOTS) {
+	if c == nil do return
+	c^ = Lru_Cache{}
+	cap_s := slot_cap
+	if cap_s < 1 do cap_s = 1
+	if cap_s > LRU_MAX_SLOTS do cap_s = LRU_MAX_SLOTS
+	c.slot_cap = cap_s
+	c.byte_budget = byte_budget if byte_budget > 0 else 0
+}
+
+lru_cache_clear :: proc(c: ^Lru_Cache) {
+	if c == nil do return
+	for i in 0 ..< c.slot_cap {
+		if c.slots[i].occupied {
+			if len(c.slots[i].pixels) > 0 {
+				_ = os.memory_free(c.slots[i].pixels)
+			}
+			c.slots[i] = Cache_Slot{}
+		}
+	}
+	c.used_bytes = 0
+	c.occupied_count = 0
+}
+
+lru_cache_destroy :: proc(c: ^Lru_Cache) {
+	if c == nil do return
+	lru_cache_clear(c)
+	c^ = Lru_Cache{}
+}
+
+// Looks up `key` in `c`. On hit, advances LRU clock and records a hit.
+lru_cache_get :: proc "contextless" (c: ^Lru_Cache, key: u64) -> (slot: ^Cache_Slot, found: bool) {
+	if c == nil || key == 0 do return nil, false
+	for i in 0 ..< c.slot_cap {
+		if c.slots[i].occupied && c.slots[i].key == key {
+			c.clock += 1
+			c.slots[i].last_used_tick = c.clock
+			c.hit_count += 1
+			return &c.slots[i], true
+		}
+	}
+	c.miss_count += 1
+	return nil, false
+}
+
+// Checks whether `key` exists without modifying hit/miss counters or clock.
+lru_cache_peek :: proc "contextless" (c: ^Lru_Cache, key: u64) -> (slot: ^Cache_Slot, found: bool) {
+	if c == nil || key == 0 do return nil, false
+	for i in 0 ..< c.slot_cap {
+		if c.slots[i].occupied && c.slots[i].key == key {
+			return &c.slots[i], true
+		}
+	}
+	return nil, false
+}
+
+// Evicts the least-recently-used unpinned slot from `c`.
+lru_cache_evict_lru :: proc(c: ^Lru_Cache) -> bool {
+	if c == nil || c.occupied_count <= 0 do return false
+	victim := -1
+	oldest := u64(0xFFFFFFFFFFFFFFFF)
+	for i in 0 ..< c.slot_cap {
+		if c.slots[i].occupied && !c.slots[i].pinned {
+			if c.slots[i].last_used_tick < oldest {
+				oldest = c.slots[i].last_used_tick
+				victim = i
+			}
+		}
+	}
+	if victim < 0 do return false
+	if len(c.slots[victim].pixels) > 0 {
+		_ = os.memory_free(c.slots[victim].pixels)
+	}
+	c.used_bytes -= c.slots[victim].byte_size
+	if c.used_bytes < 0 do c.used_bytes = 0
+	c.slots[victim] = Cache_Slot{}
+	c.occupied_count -= 1
+	c.eviction_count += 1
+	return true
+}
+
+// Inserts or replaces an RGBA8 buffer under `key`, evicting oldest unpinned
+// entries until `used_bytes + needed <= byte_budget` and a slot is free.
+lru_cache_put :: proc(
+	c:           ^Lru_Cache,
+	key:         u64,
+	entry_index: int,
+	width:       int,
+	height:      int,
+	rgba_pixels: []u8,
+	pinned:      bool = false,
+) -> (slot: ^Cache_Slot, ok: bool) {
+	if c == nil || key == 0 || width <= 0 || height <= 0 do return nil, false
+	needed, valid := image.image_byte_size(width, height)
+	if !valid || len(rgba_pixels) < needed do return nil, false
+	if needed > c.byte_budget do return nil, false
+
+	// If key already exists, free old allocation before re-checking budget.
+	existing_idx := -1
+	for i in 0 ..< c.slot_cap {
+		if c.slots[i].occupied && c.slots[i].key == key {
+			existing_idx = i
+			break
+		}
+	}
+	if existing_idx >= 0 {
+		if len(c.slots[existing_idx].pixels) > 0 {
+			_ = os.memory_free(c.slots[existing_idx].pixels)
+		}
+		c.used_bytes -= c.slots[existing_idx].byte_size
+		if c.used_bytes < 0 do c.used_bytes = 0
+		c.slots[existing_idx] = Cache_Slot{}
+		c.occupied_count -= 1
+	}
+
+	// Evict oldest unpinned entries until both byte budget and slot count fit.
+	for c.used_bytes + needed > c.byte_budget || c.occupied_count >= c.slot_cap {
+		if !lru_cache_evict_lru(c) {
+			return nil, false
+		}
+	}
+
+	free_idx := -1
+	for i in 0 ..< c.slot_cap {
+		if !c.slots[i].occupied {
+			free_idx = i
+			break
+		}
+	}
+	if free_idx < 0 do return nil, false
+
+	buf, alloc_ok := os.memory_allocate(needed)
+	if !alloc_ok do return nil, false
+	_ = memory.bytes_copy(buf[:needed], rgba_pixels[:needed])
+
+	c.clock += 1
+	c.slots[free_idx] = Cache_Slot{
+		key            = key,
+		entry_index    = entry_index,
+		width          = width,
+		height         = height,
+		pixels         = buf,
+		byte_size      = needed,
+		last_used_tick = c.clock,
+		occupied       = true,
+		pinned         = pinned,
+	}
+	c.used_bytes += needed
+	c.occupied_count += 1
+	return &c.slots[free_idx], true
+}
+
+// ============================================================================
+// Folder Image Catalog (Filtering + pdq_sort by Natural Name, Size, Modified)
+// ============================================================================
+
+Sort_Mode :: enum u8 {
+	Name     = 0,
+	Size     = 1,
+	Modified = 2,
+}
+
+Catalog_Entry :: struct {
+	id:            u64,
+	name_buf:      [ENTRY_NAME_CAP]u8,
+	name_len:      int,
+	path_buf:      [ENTRY_PATH_CAP]u8,
+	path_len:      int,
+	format:        Image_Format,
+	size_bytes:    i64,
+	mtime_unix:    i64,
+	mode:          u32,
+	width:         int,
+	height:        int,
+	transform:     Image_Transform,
+	synthetic:     bool,
+	seed_val:      u32,
+	decode_failed: bool,
+}
+
+Catalog_Sort_Key :: struct {
+	entry_index: int,
+	name:        string,
+	size_bytes:  i64,
+	mtime_unix:  i64,
+	fuzzy:       int,
+}
+
+Catalog :: struct {
+	dir_buf:        [ENTRY_PATH_CAP]u8,
+	dir_len:        int,
+	entries:        [CATALOG_MAX_ENTRIES]Catalog_Entry,
+	entry_count:    int,
+	filtered:       [CATALOG_MAX_ENTRIES]int,
+	filtered_count: int,
+	sort_keys:      [CATALOG_MAX_ENTRIES]Catalog_Sort_Key,
+	sort_mode:      Sort_Mode,
+	sort_desc:      bool,
+	filter_buf:     [FILTER_QUERY_CAP]u8,
+	filter_len:     int,
+	version:        u64,
+}
+
+@(private)
+copy_str_fixed :: proc "contextless" (dst: []u8, src: string) -> int {
+	n := len(src)
+	if n > len(dst) do n = len(dst)
+	if n > 0 do _ = memory.bytes_copy(dst[:n], (transmute([]u8)src)[:n])
+	return n
+}
+
+catalog_dir :: proc "contextless" (cat: ^Catalog) -> string {
+	if cat == nil || cat.dir_len <= 0 do return ""
+	return transmute(string)(cat.dir_buf[:cat.dir_len])
+}
+
+catalog_set_dir :: proc "contextless" (cat: ^Catalog, dir: string) {
+	if cat == nil do return
+	cat.dir_len = copy_str_fixed(cat.dir_buf[:], dir)
+}
+
+catalog_filter_str :: proc "contextless" (cat: ^Catalog) -> string {
+	if cat == nil || cat.filter_len <= 0 do return ""
+	return transmute(string)(cat.filter_buf[:cat.filter_len])
+}
+
+entry_name :: proc "contextless" (e: ^Catalog_Entry) -> string {
+	if e == nil || e.name_len <= 0 do return ""
+	return transmute(string)(e.name_buf[:e.name_len])
+}
+
+entry_path :: proc "contextless" (e: ^Catalog_Entry) -> string {
+	if e == nil || e.path_len <= 0 do return ""
+	return transmute(string)(e.path_buf[:e.path_len])
+}
+
+entry_key_hash :: proc "contextless" (p: string, fallback_idx: int) -> u64 {
+	h := hash.fnv1a_64_string(p)
+	if h == 0 do h = u64(fallback_idx) + 1
+	return h
+}
+
+// Natural ASCII case-insensitive comparison ("img_2.png" < "img_10.png").
+natural_compare_ci :: proc "contextless" (a: string, b: string) -> int {
+	ab := transmute([]u8)a
+	bb := transmute([]u8)b
+	ia := 0
+	ib := 0
+	for ia < len(ab) && ib < len(bb) {
+		ca := ab[ia]
+		cb := bb[ib]
+		da := ca >= '0' && ca <= '9'
+		db := cb >= '0' && cb <= '9'
+		if da && db {
+			// Skip leading zeros while tracking original run length for tie-break.
+			sa := ia
+			sb := ib
+			for ia < len(ab) && ab[ia] == '0' do ia += 1
+			for ib < len(bb) && bb[ib] == '0' do ib += 1
+			na := ia
+			nb := ib
+			for ia < len(ab) && ab[ia] >= '0' && ab[ia] <= '9' do ia += 1
+			for ib < len(bb) && bb[ib] >= '0' && bb[ib] <= '9' do ib += 1
+			len_a := ia - na
+			len_b := ib - nb
+			if len_a != len_b {
+				return -1 if len_a < len_b else 1
+			}
+			for k in 0 ..< len_a {
+				if ab[na + k] != bb[nb + k] {
+					return -1 if ab[na + k] < bb[nb + k] else 1
+				}
+			}
+			raw_a := ia - sa
+			raw_b := ib - sb
+			if raw_a != raw_b {
+				return -1 if raw_a < raw_b else 1
+			}
+			continue
+		}
+		la := strings.ascii_lower_byte(ca)
+		lb := strings.ascii_lower_byte(cb)
+		if la != lb {
+			return -1 if la < lb else 1
+		}
+		ia += 1
+		ib += 1
+	}
+	if len(ab) < len(bb) do return -1
+	if len(ab) > len(bb) do return 1
+	return 0
+}
+
+@(private)
+sort_key_less_name_asc :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	cmp := natural_compare_ci(a.name, b.name)
+	if cmp != 0 do return cmp < 0
+	return a.entry_index < b.entry_index
+}
+
+@(private)
+sort_key_less_name_desc :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	cmp := natural_compare_ci(a.name, b.name)
+	if cmp != 0 do return cmp > 0
+	return a.entry_index > b.entry_index
+}
+
+@(private)
+sort_key_less_size_asc :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	if a.size_bytes != b.size_bytes do return a.size_bytes < b.size_bytes
+	return natural_compare_ci(a.name, b.name) < 0
+}
+
+@(private)
+sort_key_less_size_desc :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	if a.size_bytes != b.size_bytes do return a.size_bytes > b.size_bytes
+	return natural_compare_ci(a.name, b.name) < 0
+}
+
+@(private)
+sort_key_less_mtime_asc :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	if a.mtime_unix != b.mtime_unix do return a.mtime_unix < b.mtime_unix
+	return natural_compare_ci(a.name, b.name) < 0
+}
+
+@(private)
+sort_key_less_mtime_desc :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	if a.mtime_unix != b.mtime_unix do return a.mtime_unix > b.mtime_unix
+	return natural_compare_ci(a.name, b.name) < 0
+}
+
+@(private)
+sort_key_less_fuzzy :: proc(a: Catalog_Sort_Key, b: Catalog_Sort_Key) -> bool {
+	if a.fuzzy != b.fuzzy do return a.fuzzy > b.fuzzy
+	return natural_compare_ci(a.name, b.name) < 0
+}
+
+// Rebuilds `cat.filtered` using `gt:ui.fuzzy_score` and `formula:sort.pdq_sort`.
+// Called ONLY when catalog, filter query, or sort mode changes (never per frame).
+catalog_rebuild_view :: proc(cat: ^Catalog) {
+	if cat == nil do return
+	query := catalog_filter_str(cat)
+	has_query := len(query) > 0
+
+	n := 0
+	for i in 0 ..< cat.entry_count {
+		e := &cat.entries[i]
+		nm := entry_name(e)
+		fscore := 0
+		if has_query {
+			sc, matched := ui.fuzzy_score(query, nm)
+			if !matched do continue
+			fscore = sc
+		}
+		cat.sort_keys[n] = Catalog_Sort_Key{
+			entry_index = i,
+			name        = nm,
+			size_bytes  = e.size_bytes,
+			mtime_unix  = e.mtime_unix,
+			fuzzy       = fscore,
+		}
+		n += 1
+	}
+
+	keys := cat.sort_keys[:n]
+	if has_query {
+		sort.pdq_sort(keys, sort_key_less_fuzzy)
+	} else {
+		switch cat.sort_mode {
+		case .Name:
+			if cat.sort_desc {
+				sort.pdq_sort(keys, sort_key_less_name_desc)
+			} else {
+				sort.pdq_sort(keys, sort_key_less_name_asc)
+			}
+		case .Size:
+			if cat.sort_desc {
+				sort.pdq_sort(keys, sort_key_less_size_desc)
+			} else {
+				sort.pdq_sort(keys, sort_key_less_size_asc)
+			}
+		case .Modified:
+			if cat.sort_desc {
+				sort.pdq_sort(keys, sort_key_less_mtime_desc)
+			} else {
+				sort.pdq_sort(keys, sort_key_less_mtime_asc)
+			}
+		}
+	}
+
+	for i in 0 ..< n {
+		cat.filtered[i] = keys[i].entry_index
+	}
+	cat.filtered_count = n
+	cat.version += 1
+}
+
+catalog_set_filter :: proc(cat: ^Catalog, query: string) {
+	if cat == nil do return
+	cat.filter_len = copy_str_fixed(cat.filter_buf[:], query)
+	catalog_rebuild_view(cat)
+}
+
+catalog_set_sort :: proc(cat: ^Catalog, mode: Sort_Mode, desc: bool) {
+	if cat == nil do return
+	cat.sort_mode = mode
+	cat.sort_desc = desc
+	catalog_rebuild_view(cat)
+}
+
+// Populates `cat` from a completed `fsx.Entry` directory listing, filtering
+// strictly for supported image formats (PNG, BMP, TGA, QOI, PPM).
+catalog_load_from_fsx :: proc(cat: ^Catalog, dir_path: string, fs_entries: []fsx.Entry) -> int {
+	if cat == nil do return 0
+	catalog_set_dir(cat, dir_path)
+	cat.entry_count = 0
+
+	for item in fs_entries {
+		if item.is_directory do continue
+		fmt := format_from_extension(item.extension)
+		if fmt == .Unknown do continue
+		if cat.entry_count >= CATALOG_MAX_ENTRIES do break
+
+		idx := cat.entry_count
+		e := &cat.entries[idx]
+		e^ = Catalog_Entry{
+			format     = fmt,
+			size_bytes = item.size_bytes,
+			mtime_unix = item.mtime_unix,
+			mode       = item.mode,
+			synthetic  = false,
+		}
+		e.name_len = copy_str_fixed(e.name_buf[:], item.name)
+		e.path_len = copy_str_fixed(e.path_buf[:], item.full_path)
+		e.id = entry_key_hash(entry_path(e), idx)
+		cat.entry_count += 1
+	}
+
+	catalog_rebuild_view(cat)
+	return cat.entry_count
+}
+
+// Finds the filtered view index of an entry matching `target_path` (or -1).
+catalog_find_filtered_by_path :: proc "contextless" (cat: ^Catalog, target_path: string) -> int {
+	if cat == nil || len(target_path) == 0 do return -1
+	base_t := path.base_name(target_path)
+	for vi in 0 ..< cat.filtered_count {
+		e := &cat.entries[cat.filtered[vi]]
+		if entry_path(e) == target_path || entry_name(e) == base_t {
+			return vi
+		}
+	}
+	return -1
+}
+
+// ============================================================================
+// Deterministic Synthetic RGBA Image Generator (`--seed=N` & Tests)
+// ============================================================================
+
+// Synthesizes a colorful, high-contrast RGBA8 test image keyed by `seed`.
+generate_synthetic_rgba8 :: proc "contextless" (dst_rgba: []u8, width: int, height: int, seed: u32) {
+	if width <= 0 || height <= 0 || len(dst_rgba) < width * height * 4 do return
+	ptr := raw_data(dst_rgba)
+	hue_a := (seed * 73 + 29) & 255
+	hue_b := (seed * 137 + 91) & 255
+	hue_c := (seed * 199 + 47) & 255
+	mode := seed & 3
+
+	for y in 0 ..< height {
+		yn := (u32(y) * 255) / u32(height)
+		row := y * width
+		for x in 0 ..< width {
+			xn := (u32(x) * 255) / u32(width)
+			r := (xn + hue_a) & 255
+			g := (yn + hue_b) & 255
+			b := (((xn ~ yn) >> 1) + hue_c) & 255
+
+			// Add distinct geometric landmark per seed so rotation/flip changes are obvious.
+			if mode == 0 && x < width / 3 && y < height / 3 {
+				r = 240; g = 60; b = 45
+			} else if mode == 1 && ((x / 8 + y / 8) & 1) == 0 {
+				r = (r + 50) & 255
+				g = (g + 25) & 255
+			} else if mode == 2 && y > (height * 2) / 3 {
+				r = 24 + (xn >> 2)
+				g = 90 + (yn >> 2)
+				b = 180
+			} else if mode == 3 && x < width / 4 {
+				r = 230
+				g = 175
+				b = 40
+			}
+
+			off := (row + x) * 4
+			ptr[off] = u8(r)
+			ptr[off + 1] = u8(g)
+			ptr[off + 2] = u8(b)
+			ptr[off + 3] = 255
+		}
+	}
+}
+
+// Populates `cat` with `count` synthetic images for headless benchmarking (`--seed=N`).
+catalog_populate_synthetic :: proc(cat: ^Catalog, count: int) -> int {
+	if cat == nil do return 0
+	n := count
+	if n < 0 do n = 0
+	if n > CATALOG_MAX_ENTRIES do n = CATALOG_MAX_ENTRIES
+
+	catalog_set_dir(cat, "<synthetic>")
+	cat.entry_count = 0
+
+	fmts := [5]Image_Format{.Png, .Qoi, .Bmp, .Ppm, .Tga}
+	exts := [5]string{".png", ".qoi", ".bmp", ".ppm", ".tga"}
+	base_time := i64(1_760_000_000)
+
+	name_scratch: [64]u8
+	path_scratch: [128]u8
+	for i in 0 ..< n {
+		f_idx := i % 5
+		na := memory.arena_make(name_scratch[:])
+		nargs := [2]format.Value{format.value(i + 1), format.value(exts[f_idx])}
+		nm, _ := format.format_arena(&na, "photo_{0:04d}{1}", nargs[:])
+
+		pa := memory.arena_make(path_scratch[:])
+		pargs := [1]format.Value{format.value(nm)}
+		fp, _ := format.format_arena(&pa, "synthetic/{0}", pargs[:])
+
+		e := &cat.entries[i]
+		e^ = Catalog_Entry{
+			format     = fmts[f_idx],
+			size_bytes = i64(24_576 + ((i * 7919) % 2_400_000)),
+			mtime_unix = base_time + i64(i * 97),
+			mode       = 0o644,
+			width      = SYNTH_FULL_W + ((i & 3) * 64),
+			height     = SYNTH_FULL_H + (((i >> 2) & 3) * 48),
+			synthetic  = true,
+			seed_val   = u32(i + 1),
+		}
+		e.name_len = copy_str_fixed(e.name_buf[:], nm)
+		e.path_len = copy_str_fixed(e.path_buf[:], fp)
+		e.id = entry_key_hash(entry_path(e), i)
+		cat.entry_count += 1
+	}
+
+	catalog_rebuild_view(cat)
+	return cat.entry_count
+}
+
+// Formats a Unix epoch timestamp into `"YYYY-MM-DD HH:MM UTC"` via `formula:temporal`.
+format_mtime_utc :: proc "contextless" (mtime_unix: i64, out: []u8) -> string {
+	if len(out) == 0 do return ""
+	if mtime_unix <= 0 do return "-"
+	inst := temporal.instant_from_unix_seconds(mtime_unix)
+	dt := temporal.plain_date_time_from_instant_utc(inst)
+	a := memory.arena_make(out)
+	args := [5]format.Value{
+		format.value(dt.date.year),
+		format.value(dt.date.month),
+		format.value(dt.date.day),
+		format.value(dt.time.hour),
+		format.value(dt.time.minute),
+	}
+	if txt, ok := format.format_arena(&a, "{0:04d}-{1:02d}-{2:02d} {3:02d}:{4:02d} UTC", args[:]); ok {
+		return txt
+	}
+	return "-"
+}
+
+// ============================================================================
+// Non-Blocking Background Workers (`gt:tasks`) + Safe Teardown
+// ============================================================================
+
+Decode_Job :: struct {
+	entry_index:   int,
+	cache_key:     u64,
+	path_buf:      [ENTRY_PATH_CAP]u8,
+	path_len:      int,
+	hint_fmt:      Image_Format,
+	is_thumb:      bool,
+	thumb_max_dim: int,
+	synthetic:     bool,
+	seed_val:      u32,
+	synth_w:       int,
+	synth_h:       int,
+
+	// Worker-owned scratch arena (allocated once via `os.memory_allocate`).
+	scratch_buf:   []u8,
+
+	// Worker outputs read by UI thread after `tasks.pool_poll` returns this job.
+	out_pixels:    []u8, // slice inside `scratch_buf`
+	out_w:         int,
+	out_h:         int,
+	src_w:         int,
+	src_h:         int,
+	detected_fmt:  Image_Format,
+	out_ok:        bool,
+	in_flight:     Atomic(u32),
+}
+
+Export_Job :: struct {
+	target_path_buf: [ENTRY_PATH_CAP]u8,
+	target_path_len: int,
+	format:          Image_Format,
+	width:           int,
+	height:          int,
+	src_pixels:      []u8, // OS-allocated snapshot owned by this job during export
+	scratch_buf:     []u8, // OS-allocated encoding scratch arena
+	out_bytes:       int,
+	out_ok:          bool,
+	in_flight:       Atomic(u32),
+}
+
+Gallery_Workers :: struct {
+	initialized:   bool,
+	scan_arena:    []u8,
+	scan_job:      fsx.Async_List_Job,
+	scan_dir_buf:  [ENTRY_PATH_CAP]u8,
+	scan_dir_len:  int,
+	scan_in_flight: bool,
+
+	full_job:      Decode_Job,
+	thumb_jobs:    [THUMB_JOB_SLOTS]Decode_Job,
+	export_job:    Export_Job,
+	cfg_save_job:  config.Async_Save_Job,
+}
+
+gallery_workers_init :: proc(w: ^Gallery_Workers) -> bool {
+	if w == nil do return false
+	if w.initialized do return true
+	w^ = Gallery_Workers{}
+
+	scan_buf, ok_s := os.memory_allocate(SCAN_ARENA_BYTES)
+	full_buf, ok_f := os.memory_allocate(FULL_SCRATCH_BYTES)
+	exp_buf, ok_e := os.memory_allocate(EXPORT_SCRATCH_BYTES)
+	if !ok_s || !ok_f || !ok_e {
+		if ok_s do _ = os.memory_free(scan_buf)
+		if ok_f do _ = os.memory_free(full_buf)
+		if ok_e do _ = os.memory_free(exp_buf)
+		return false
+	}
+	w.scan_arena = scan_buf
+	w.full_job.scratch_buf = full_buf
+	w.export_job.scratch_buf = exp_buf
+
+	for i in 0 ..< THUMB_JOB_SLOTS {
+		tb, ok_t := os.memory_allocate(THUMB_SCRATCH_BYTES)
+		if !ok_t {
+			gallery_workers_destroy(w, nil)
+			return false
+		}
+		w.thumb_jobs[i].scratch_buf = tb
+	}
+	w.initialized = true
+	return true
+}
+
+// Cancels every in-flight gallery channel and waits until all active workers
+// finish via `gt:tasks.pool_cancel_and_wait` before freeing any worker buffers.
+gallery_workers_cancel_all :: proc "contextless" (w: ^Gallery_Workers, pool: ^tasks.Task_Pool) {
+	if w == nil || pool == nil do return
+	_ = tasks.pool_cancel_and_wait(pool, CH_SCAN)
+	_ = tasks.pool_cancel_and_wait(pool, CH_DECODE_FULL)
+	for i in 0 ..< THUMB_JOB_SLOTS {
+		_ = tasks.pool_cancel_and_wait(pool, CH_DECODE_THUMB_BASE + u32(i))
+	}
+	_ = tasks.pool_cancel_and_wait(pool, CH_EXPORT)
+	_ = tasks.pool_cancel_and_wait(pool, CH_CONFIG_SAVE)
+	w.scan_in_flight = false
+	w.full_job.in_flight.store(0, .Release)
+	for i in 0 ..< THUMB_JOB_SLOTS {
+		w.thumb_jobs[i].in_flight.store(0, .Release)
+	}
+	w.export_job.in_flight.store(0, .Release)
+}
+
+gallery_workers_destroy :: proc(w: ^Gallery_Workers, pool: ^tasks.Task_Pool) {
+	if w == nil do return
+	if pool != nil {
+		gallery_workers_cancel_all(w, pool)
+	}
+	if len(w.scan_arena) > 0 do _ = os.memory_free(w.scan_arena)
+	if len(w.full_job.scratch_buf) > 0 do _ = os.memory_free(w.full_job.scratch_buf)
+	for i in 0 ..< THUMB_JOB_SLOTS {
+		if len(w.thumb_jobs[i].scratch_buf) > 0 {
+			_ = os.memory_free(w.thumb_jobs[i].scratch_buf)
+		}
+	}
+	if len(w.export_job.src_pixels) > 0 do _ = os.memory_free(w.export_job.src_pixels)
+	if len(w.export_job.scratch_buf) > 0 do _ = os.memory_free(w.export_job.scratch_buf)
+	w^ = Gallery_Workers{}
+}
+
+// Submits a non-blocking folder scan via `gt:fsx.submit_list_async`.
+workers_submit_scan :: proc(w: ^Gallery_Workers, pool: ^tasks.Task_Pool, dir_path: string) -> bool {
+	if w == nil || pool == nil || !w.initialized || len(dir_path) == 0 do return false
+	if tasks.pool_channel_in_flight(pool, CH_SCAN) != 0 {
+		_ = tasks.pool_cancel_and_wait(pool, CH_SCAN)
+	}
+	w.scan_dir_len = copy_str_fixed(w.scan_dir_buf[:], dir_path)
+	dir_s := transmute(string)(w.scan_dir_buf[:w.scan_dir_len])
+	w.scan_job = fsx.Async_List_Job{
+		dir_path       = dir_s,
+		include_hidden = false,
+		dirs_first     = false,
+		sort_by        = .Name,
+		arena_backing  = w.scan_arena,
+	}
+	ticket := fsx.submit_list_async(pool, CH_SCAN, &w.scan_job)
+	w.scan_in_flight = ticket.ok
+	return ticket.ok
+}
+
+@(private)
+decode_worker_proc :: proc "contextless" (user_data: rawptr, res: ^tasks.Task_Result) {
+	ctx := context_default()
+	push_context ctx {
+		job := (^Decode_Job)(user_data)
+		if job == nil || len(job.scratch_buf) == 0 {
+			res.ok = false
+			return
+		}
+		defer job.in_flight.store(0, .Release)
+
+		arena := memory.arena_make(job.scratch_buf)
+		job.out_ok = false
+		job.out_pixels = nil
+		job.out_w = 0
+		job.out_h = 0
+
+		decoded: image.Image
+		if job.synthetic {
+			tw := job.synth_w if job.synth_w > 0 else SYNTH_FULL_W
+			th := job.synth_h if job.synth_h > 0 else SYNTH_FULL_H
+			if job.is_thumb {
+				tw = SYNTH_THUMB_W
+				th = SYNTH_THUMB_H
+			}
+			img_mk, mk_err := image.image_make(&arena, tw, th)
+			if mk_err != .None {
+				res.ok = false
+				res.value_ptr = user_data
+				return
+			}
+			generate_synthetic_rgba8(img_mk.pixels, tw, th, job.seed_val)
+			decoded = img_mk
+			job.src_w = job.synth_w
+			job.src_h = job.synth_h
+			job.detected_fmt = job.hint_fmt
+		} else {
+			p := transmute(string)(job.path_buf[:job.path_len])
+			raw_bytes, read_ok := os.read_entire_file(&arena, p)
+			if !read_ok {
+				res.ok = false
+				res.value_ptr = user_data
+				return
+			}
+			dec, det_fmt, dec_err := decode_image_bytes(&arena, raw_bytes, job.hint_fmt)
+			if dec_err != .None {
+				res.ok = false
+				res.value_ptr = user_data
+				return
+			}
+			decoded = dec
+			job.src_w = dec.width
+			job.src_h = dec.height
+			job.detected_fmt = det_fmt
+		}
+
+		if job.is_thumb && !job.synthetic {
+			max_d := job.thumb_max_dim if job.thumb_max_dim > 0 else THUMB_MAX_DIM
+			thumb, ok_sc := downscale_rgba8(&arena, decoded, max_d, max_d, .Bilinear)
+			if !ok_sc {
+				res.ok = false
+				res.value_ptr = user_data
+				return
+			}
+			job.out_pixels = thumb.pixels
+			job.out_w = thumb.width
+			job.out_h = thumb.height
+		} else {
+			job.out_pixels = decoded.pixels
+			job.out_w = decoded.width
+			job.out_h = decoded.height
+		}
+
+		job.out_ok = true
+		res.ok = true
+		res.value_int = i64(job.entry_index)
+		res.value_ptr = user_data
+	}
+}
+
+// Submits a non-blocking full-image decode onto `CH_DECODE_FULL`.
+// Returns false if a decode is already actively executing (caller retries next frame).
+workers_submit_full_decode :: proc(w: ^Gallery_Workers, pool: ^tasks.Task_Pool, entry_index: int, e: ^Catalog_Entry) -> bool {
+	if w == nil || pool == nil || e == nil || !w.initialized do return false
+	if w.full_job.in_flight.load(.Acquire) != 0 do return false
+	if tasks.pool_channel_in_flight(pool, CH_DECODE_FULL) != 0 do return false
+
+	job := &w.full_job
+	job.entry_index = entry_index
+	job.cache_key = e.id
+	job.path_len = copy_str_fixed(job.path_buf[:], entry_path(e))
+	job.hint_fmt = e.format
+	job.is_thumb = false
+	job.thumb_max_dim = 0
+	job.synthetic = e.synthetic
+	job.seed_val = e.seed_val
+	job.synth_w = e.width if e.width > 0 else SYNTH_FULL_W
+	job.synth_h = e.height if e.height > 0 else SYNTH_FULL_H
+	job.out_ok = false
+	job.in_flight.store(1, .Release)
+
+	ticket := tasks.pool_submit(pool, CH_DECODE_FULL, decode_worker_proc, rawptr(job))
+	if !ticket.ok {
+		job.in_flight.store(0, .Release)
+		return false
+	}
+	return true
+}
+
+// Submits a non-blocking thumbnail decode onto an idle thumbnail worker slot.
+workers_submit_thumb_decode :: proc(w: ^Gallery_Workers, pool: ^tasks.Task_Pool, entry_index: int, e: ^Catalog_Entry) -> bool {
+	if w == nil || pool == nil || e == nil || !w.initialized do return false
+	// Avoid duplicating a thumbnail decode already in flight for the same key.
+	for i in 0 ..< THUMB_JOB_SLOTS {
+		if w.thumb_jobs[i].in_flight.load(.Acquire) != 0 && w.thumb_jobs[i].cache_key == e.id {
+			return false
+		}
+	}
+
+	slot_idx := -1
+	for i in 0 ..< THUMB_JOB_SLOTS {
+		ch := CH_DECODE_THUMB_BASE + u32(i)
+		if w.thumb_jobs[i].in_flight.load(.Acquire) == 0 && tasks.pool_channel_in_flight(pool, ch) == 0 {
+			slot_idx = i
+			break
+		}
+	}
+	if slot_idx < 0 do return false
+
+	job := &w.thumb_jobs[slot_idx]
+	job.entry_index = entry_index
+	job.cache_key = e.id
+	job.path_len = copy_str_fixed(job.path_buf[:], entry_path(e))
+	job.hint_fmt = e.format
+	job.is_thumb = true
+	job.thumb_max_dim = THUMB_MAX_DIM
+	job.synthetic = e.synthetic
+	job.seed_val = e.seed_val
+	job.synth_w = e.width if e.width > 0 else SYNTH_FULL_W
+	job.synth_h = e.height if e.height > 0 else SYNTH_FULL_H
+	job.out_ok = false
+	job.in_flight.store(1, .Release)
+
+	ticket := tasks.pool_submit(pool, CH_DECODE_THUMB_BASE + u32(slot_idx), decode_worker_proc, rawptr(job))
+	if !ticket.ok {
+		job.in_flight.store(0, .Release)
+		return false
+	}
+	return true
+}
+
+@(private)
+export_worker_proc :: proc "contextless" (user_data: rawptr, res: ^tasks.Task_Result) {
+	ctx := context_default()
+	push_context ctx {
+		job := (^Export_Job)(user_data)
+		if job == nil || len(job.scratch_buf) == 0 || len(job.src_pixels) == 0 {
+			res.ok = false
+			return
+		}
+		defer job.in_flight.store(0, .Release)
+
+		arena := memory.arena_make(job.scratch_buf)
+		src := image.Image{
+			width  = job.width,
+			height = job.height,
+			pixels = job.src_pixels,
+		}
+		encoded, enc_err := encode_image_bytes(&arena, src, job.format)
+		if enc_err != .None {
+			job.out_ok = false
+			res.ok = false
+			res.value_ptr = user_data
+			return
+		}
+		dst_path := transmute(string)(job.target_path_buf[:job.target_path_len])
+		wrote := fsx.write_file_atomic(dst_path, encoded)
+		job.out_bytes = len(encoded) if wrote else 0
+		job.out_ok = wrote
+		res.ok = wrote
+		res.value_int = i64(job.out_bytes)
+		res.value_ptr = user_data
+	}
+}
+
+// Snapshots RGBA8 pixels and submits an async lossless PNG/QOI/BMP/PPM export
+// onto `CH_EXPORT` using `gt:fsx.write_file_atomic`.
+workers_submit_export :: proc(
+	w:           ^Gallery_Workers,
+	pool:        ^tasks.Task_Pool,
+	target_path: string,
+	fmt:         Image_Format,
+	rgba_pixels: []u8,
+	width:       int,
+	height:      int,
+) -> bool {
+	if w == nil || pool == nil || !w.initialized || len(target_path) == 0 do return false
+	if w.export_job.in_flight.load(.Acquire) != 0 do return false
+	if tasks.pool_channel_in_flight(pool, CH_EXPORT) != 0 do return false
+
+	byte_len, valid := image.image_byte_size(width, height)
+	if !valid || len(rgba_pixels) < byte_len do return false
+
+	if len(w.export_job.src_pixels) > 0 {
+		_ = os.memory_free(w.export_job.src_pixels)
+		w.export_job.src_pixels = nil
+	}
+	snap, alloc_ok := os.memory_allocate(byte_len)
+	if !alloc_ok do return false
+	_ = memory.bytes_copy(snap[:byte_len], rgba_pixels[:byte_len])
+
+	job := &w.export_job
+	job.target_path_len = copy_str_fixed(job.target_path_buf[:], target_path)
+	job.format = fmt
+	job.width = width
+	job.height = height
+	job.src_pixels = snap
+	job.out_bytes = 0
+	job.out_ok = false
+	job.in_flight.store(1, .Release)
+
+	ticket := tasks.pool_submit(pool, CH_EXPORT, export_worker_proc, rawptr(job))
+	if !ticket.ok {
+		job.in_flight.store(0, .Release)
+		_ = os.memory_free(snap)
+		job.src_pixels = nil
+		return false
+	}
+	return true
+}

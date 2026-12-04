@@ -1,0 +1,186 @@
+module galerie_fm
+
+// Pure-Formula Galerie entry point:
+//   galerie_fm [folder|file] [--frames=N] [--seed=N] [--bench] [--loupe]
+//
+// - `--frames=N` or `--bench`: strictly headless (zero OS windows opened),
+//   measures layout+draw and software rasterizer timings at 1280x720.
+// - `--seed=N`: populates N synthetic RGBA images/thumbnails for deterministic
+//   virtualized grid & viewer benchmarking.
+// - Interactive mode: opens native X11/Win32 window via `gt:host` with
+//   non-blocking `gt:tasks` workers and 0% CPU wait at rest.
+
+import "formula:format"
+import "formula:memory"
+import "formula:os"
+import "formula:strings"
+import "gt:base"
+import "gt:host"
+import "gt:platform"
+import "gt:prefs_page"
+import "gt:render"
+import "gt:tasks"
+import "gt:ui"
+
+DEFAULT_WIN_W :: 1280
+DEFAULT_WIN_H :: 720
+
+main :: proc() -> int {
+	arg_buf: [8192]u8
+	arg_arena := memory.arena_make(arg_buf[:])
+	args, _ := os.command_line_arguments(&arg_arena)
+
+	headless_frames := 0
+	seed_count := 0
+	bench_mode := false
+	start_loupe := false
+	target_path := ""
+
+	if len(args) > 1 {
+		for a in args[1:] {
+			if strings.has_prefix(a, "--frames=") {
+				if parsed, ok := strings.parse_int(a[len("--frames="):]); ok && parsed > 0 {
+					headless_frames = int(parsed)
+				}
+			} else if strings.has_prefix(a, "--seed=") {
+				if parsed, ok := strings.parse_int(a[len("--seed="):]); ok && parsed > 0 {
+					seed_count = int(parsed)
+				}
+			} else if a == "--bench" {
+				bench_mode = true
+			} else if a == "--loupe" {
+				start_loupe = true
+			} else if !strings.has_prefix(a, "-") && len(target_path) == 0 {
+				target_path = a
+			}
+		}
+	}
+
+	if bench_mode && headless_frames <= 0 {
+		headless_frames = 100
+	}
+	is_headless := headless_frames > 0
+
+	app_bytes, alloc_ok := os.memory_allocate(size_of(Galerie_App))
+	if !alloc_ok do return 1
+	defer _ = os.memory_free(app_bytes)
+	app := (^Galerie_App)(raw_data(app_bytes))
+
+	if !galerie_app_init(app) do return 1
+	app.headless = is_headless
+
+	opts := host.Window_Options{
+		title    = "galerie (Formula)",
+		size     = base.vec2(f32(DEFAULT_WIN_W), f32(DEFAULT_WIN_H)),
+		headless = is_headless,
+		preset   = .Dark,
+	}
+	if !host.host_open(&app.main, &app.shared, opts, galerie_build, rawptr(app)) {
+		galerie_app_destroy(app)
+		return 1
+	}
+	defer galerie_app_destroy(app)
+
+	if !is_headless {
+		if tasks.pool_start(app.shared.pool, 4) {
+			app.shared.pool_started = true
+		}
+	}
+
+	if seed_count > 0 {
+		galerie_seed_synthetic(app, seed_count, 48)
+		if start_loupe && app.catalog.filtered_count > 0 {
+			app.view_mode = .Loupe
+		}
+	} else {
+		open_target := target_path
+		if len(open_target) == 0 {
+			open_target = "assets" if os.is_directory("assets") else "."
+		}
+		if galerie_open_path(app, open_target) && is_headless {
+			_ = tasks.pool_step_inline(app.shared.pool)
+			_ = galerie_poll_workers(app)
+			// Pre-decode up to 16 thumbnails inline for headless folder preview.
+			limit := app.catalog.filtered_count
+			if limit > 16 do limit = 16
+			for i in 0 ..< limit {
+				ei := app.catalog.filtered[i]
+				if workers_submit_thumb_decode(&app.workers, app.shared.pool, ei, &app.catalog.entries[ei]) {
+					_ = tasks.pool_step_inline(app.shared.pool)
+					_ = galerie_poll_workers(app)
+				}
+			}
+		}
+		if start_loupe && app.catalog.filtered_count > 0 {
+			app.view_mode = .Loupe
+		}
+	}
+
+	if is_headless {
+		vp := base.rect(0.0, 0.0, f32(DEFAULT_WIN_W), f32(DEFAULT_WIN_H))
+		// 2 warmup frames to prime font atlas & caches.
+		for _ in 0 ..< 2 {
+			platform.window_advance_clock(&app.main.win, 16_666_667)
+			if !host.host_frame(&app.main) do return 1
+		}
+
+		total_layout_ns := i64(0)
+		total_raster_ns := i64(0)
+		for _ in 0 ..< headless_frames {
+			platform.window_advance_clock(&app.main.win, 16_666_667)
+
+			t0 := os.monotonic_nanoseconds()
+			render.draw_list_clear(&app.main.draw_list)
+			ui.begin_frame(app.main.state, vp, &app.main.win.events, 1.0 / 60.0, app.shared.font_sys, &app.main.draw_list)
+			galerie_build(&app.main, base.vec2(f32(DEFAULT_WIN_W), f32(DEFAULT_WIN_H)))
+			ui.end_frame(app.main.state)
+			t1 := os.monotonic_nanoseconds()
+
+			render.framebuffer_clear(&app.main.fb, app.main.background)
+			render.rasterize(&app.main.fb, &app.main.draw_list, app.shared.font_sys)
+			t2 := os.monotonic_nanoseconds()
+
+			l_ns := t1 - t0
+			r_ns := t2 - t1
+			total_layout_ns += l_ns
+			total_raster_ns += r_ns
+			prefs_page.frame_ring_push(&app.prefs.diagnostics, f32(l_ns) / 1000.0, f32(r_ns) / 1000.0)
+		}
+
+		checksum := render.framebuffer_checksum(&app.main.fb)
+		layout_us := f64(total_layout_ns) / (f64(headless_frames) * 1000.0)
+		raster_us := f64(total_raster_ns) / (f64(headless_frames) * 1000.0)
+		total_us := layout_us + raster_us
+
+		out_buf: [512]u8
+		out_arena := memory.arena_make(out_buf[:])
+		fmt_args := [8]format.Value{
+			format.value(headless_frames),
+			format.value(app.catalog.entry_count),
+			format.value(app.visible_cards_last),
+			format.value(app.thumb_cache.used_bytes / 1024),
+			format.value(layout_us),
+			format.value(raster_us),
+			format.value(total_us),
+			format.value(checksum),
+		}
+		if line, ok := format.format_arena(
+			&out_arena,
+			"galerie_fm: {0} headless frames (1280x720, {1} images, {2} visible cards, thumb LRU {3} KiB)\n  layout+draw={4:.1f} us/frame, raster={5:.1f} us/frame, total={6:.1f} us/frame\n  checksum=0x{7:016x}\n",
+			fmt_args[:],
+		); ok {
+			_ = os.write_standard_output(line)
+		}
+		return 0
+	}
+
+	hosts := [1]^host.Host{&app.main}
+	for !platform.window_is_closed(&app.main.win) {
+		t0 := os.monotonic_nanoseconds()
+		if !host.host_frame(&app.main) do break
+		t1 := os.monotonic_nanoseconds()
+		prefs_page.frame_ring_push(&app.prefs.diagnostics, 0.0, f32(t1 - t0) / 1000.0)
+		host.hosts_wait(hosts[:], 16)
+	}
+	return 0
+}

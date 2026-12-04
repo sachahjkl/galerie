@@ -61,3 +61,5 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
 - [features/formats.md](features/formats.md): the formats read, GIF's frames, SVG, what comes next and how
 - [features/window.md](features/window.md): the toolkit's settings, palette, licence, updates and install around the
   pictures; the README's pictures
+- [infrastructure/formula-port.md](infrastructure/formula-port.md): the pure-Formula build (`src_fm/`, `build.fm`,
+  `tests_fm/`), async `gt:tasks` workers, bounded LRU cache, and headless benchmarking

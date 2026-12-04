@@ -1,0 +1,528 @@
+// host: linux
+module test_galerie
+
+// Strictly headless tests for pure-Formula Galerie (zero OS windows opened).
+// Covers:
+// 1. Real PNG/BMP/QOI/PPM/TGA encoding to temp dir, async `gt:tasks` folder
+//    scan & decode, natural/size/modified `pdq_sort`, async lossless PNG & QOI
+//    export via `gt:fsx.write_file_atomic`, and `pool_cancel_and_wait` teardown.
+// 2. Bounded LRU cache eviction order & byte-budget invariant under tight cap.
+// 3. Non-destructive 90-degree rotation + H/V flip pixel round-trip and exact
+//    256-bin R/G/B/Luma histogram counts & transform invariance.
+// 4. Headless Grid + Loupe + Filmstrip + Details/Histogram Inspector + Palette
+//    + Settings modal + conflict-free Shortcuts + synthetic input interactions.
+// 5. 1,000-image virtualized grid headless benchmark & scroll verification.
+
+import "formula:format"
+import "formula:image"
+import "formula:memory"
+import "formula:os"
+import "formula:path"
+import "formula:threads"
+import "gt:base"
+import "gt:fsx"
+import "gt:host"
+import "gt:platform"
+import "gt:render"
+import "gt:shortcuts"
+import "gt:tasks"
+import "gt:ui"
+import galerie "../src_fm"
+
+@(private)
+make_test_image :: proc "contextless" (arena: ^memory.Arena, w: int, h: int, seed: u32) -> (img: image.Image, ok: bool) {
+	im, err := image.image_make(arena, w, h)
+	if err != .None do return image.Image{}, false
+	galerie.generate_synthetic_rgba8(im.pixels, w, h, seed)
+	return im, true
+}
+
+// ============================================================================
+// 1. Real PNG/BMP/QOI/PPM/TGA Codecs + Async gt:tasks Scan, Decode & Export
+// ============================================================================
+
+// run: test_galerie_async_scan_decode_and_export() == 1
+test_galerie_async_scan_decode_and_export :: proc() -> int {
+	backing, ok_mem := os.memory_allocate(2 * 1024 * 1024)
+	if !ok_mem do return 10
+	defer _ = os.memory_free(backing)
+	arena := memory.arena_make(backing)
+
+	ns := os.monotonic_nanoseconds()
+	fargs := [1]format.Value{format.value(ns)}
+	root, ok_fmt := format.format_arena(&arena, "/tmp/galerie_fm_test_{0}", fargs[:])
+	if !ok_fmt || !os.make_directory(root) do return 11
+	defer _ = os.remove_tree(root)
+
+	// Generate distinct real images and write PNG, BMP, QOI, PPM, TGA + ignored TXT.
+	img_png, ok1 := make_test_image(&arena, 24, 16, 1)
+	img_qoi, ok2 := make_test_image(&arena, 32, 20, 2)
+	img_bmp, ok3 := make_test_image(&arena, 16, 16, 3)
+	img_ppm, ok4 := make_test_image(&arena, 20, 12, 4)
+	img_tga, ok5 := make_test_image(&arena, 18, 14, 5)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 do return 12
+
+	b_png, e1 := image.png_encode(&arena, img_png)
+	b_qoi, e2 := image.qoi_encode(&arena, img_qoi, 4, 0)
+	b_bmp, e3 := image.bmp_encode(&arena, img_bmp, 32)
+	b_ppm, e4 := image.ppm_encode(&arena, img_ppm)
+	b_tga, e5 := galerie.tga_encode(&arena, img_tga)
+	if e1 != .None || e2 != .None || e3 != .None || e4 != .None || e5 != .None do return 13
+
+	p_png, _ := path.join(&arena, root, "img_2.png")
+	p_qoi, _ := path.join(&arena, root, "img_10.qoi")
+	p_bmp, _ := path.join(&arena, root, "alpha.bmp")
+	p_ppm, _ := path.join(&arena, root, "zebra.ppm")
+	p_tga, _ := path.join(&arena, root, "mid.tga")
+	p_txt, _ := path.join(&arena, root, "notes.txt")
+
+	if !fsx.write_file_atomic(p_png, b_png) do return 14
+	if !fsx.write_file_atomic(p_qoi, b_qoi) do return 15
+	if !fsx.write_file_atomic(p_bmp, b_bmp) do return 16
+	if !fsx.write_file_atomic(p_ppm, b_ppm) do return 17
+	if !fsx.write_file_atomic(p_tga, b_tga) do return 18
+	if !fsx.write_file_atomic(p_txt, transmute([]u8)string("not an image")) do return 19
+
+	// Boot a full headless Galerie_App with real background `gt:tasks` worker threads.
+	app_bytes, ok_app := os.memory_allocate(size_of(galerie.Galerie_App))
+	if !ok_app do return 20
+	defer _ = os.memory_free(app_bytes)
+	app := (^galerie.Galerie_App)(raw_data(app_bytes))
+
+	if !galerie.galerie_app_init(app) do return 21
+	app.headless = true
+	opts := host.Window_Options{
+		title    = "test_async",
+		size     = base.vec2(640.0, 400.0),
+		headless = true,
+		preset   = .Dark,
+	}
+	if !host.host_open(&app.main, &app.shared, opts, galerie.galerie_build, rawptr(app)) {
+		galerie.galerie_app_destroy(app)
+		return 22
+	}
+	defer galerie.galerie_app_destroy(app)
+
+	if !tasks.pool_start(app.shared.pool, 2) do return 23
+	app.shared.pool_started = true
+
+	// Async scan on worker thread (never blocks UI thread).
+	if !galerie.galerie_open_path(app, root) do return 24
+	for _ in 0 ..< 1000 {
+		_ = galerie.galerie_poll_workers(app)
+		if !app.workers.scan_in_flight && app.catalog.entry_count > 0 do break
+		threads.sleep_milliseconds(1)
+	}
+	if app.workers.scan_in_flight do return 25
+	// Exactly 5 images cataloged; notes.txt must be excluded!
+	if app.catalog.entry_count != 5 || app.catalog.filtered_count != 5 do return 26
+
+	// Natural name sort order: alpha.bmp, img_2.png, img_10.qoi, mid.tga, zebra.ppm!
+	n0 := galerie.entry_name(&app.catalog.entries[app.catalog.filtered[0]])
+	n1 := galerie.entry_name(&app.catalog.entries[app.catalog.filtered[1]])
+	n2 := galerie.entry_name(&app.catalog.entries[app.catalog.filtered[2]])
+	n3 := galerie.entry_name(&app.catalog.entries[app.catalog.filtered[3]])
+	n4 := galerie.entry_name(&app.catalog.entries[app.catalog.filtered[4]])
+	if n0 != "alpha.bmp" || n1 != "img_2.png" || n2 != "img_10.qoi" || n3 != "mid.tga" || n4 != "zebra.ppm" do return 27
+
+	// Verify Size sort & Modified sort via `formula:sort.pdq_sort`.
+	galerie.catalog_set_sort(&app.catalog, .Size, true)
+	for i in 1 ..< app.catalog.filtered_count {
+		prev := app.catalog.entries[app.catalog.filtered[i - 1]].size_bytes
+		curr := app.catalog.entries[app.catalog.filtered[i]].size_bytes
+		if prev < curr do return 28
+	}
+	galerie.catalog_set_sort(&app.catalog, .Modified, false)
+	for i in 1 ..< app.catalog.filtered_count {
+		prev := app.catalog.entries[app.catalog.filtered[i - 1]].mtime_unix
+		curr := app.catalog.entries[app.catalog.filtered[i]].mtime_unix
+		if prev > curr do return 29
+	}
+	// Restore Name ascending.
+	galerie.catalog_set_sort(&app.catalog, .Name, false)
+
+	// Submit async full decode + thumbnail decode for every image and verify exact pixels!
+	expected_imgs := [5]image.Image{img_bmp, img_png, img_qoi, img_tga, img_ppm}
+	for vi in 0 ..< 5 {
+		ei := app.catalog.filtered[vi]
+		e := &app.catalog.entries[ei]
+
+		// Full decode
+		if !galerie.workers_submit_full_decode(&app.workers, app.shared.pool, ei, e) do return 30
+		decoded_ok := false
+		for _ in 0 ..< 1000 {
+			_ = galerie.galerie_poll_workers(app)
+			if slot, found := galerie.lru_cache_peek(&app.full_cache, e.id); found {
+				exp := expected_imgs[vi]
+				if slot.width != exp.width || slot.height != exp.height do return 31
+				if !memory.bytes_equal(slot.pixels[:len(exp.pixels)], exp.pixels) do return 32
+				decoded_ok = true
+				break
+			}
+			threads.sleep_milliseconds(1)
+		}
+		if !decoded_ok do return 33
+
+		// Thumbnail decode
+		if !galerie.workers_submit_thumb_decode(&app.workers, app.shared.pool, ei, e) do return 34
+		thumb_ok := false
+		for _ in 0 ..< 1000 {
+			_ = galerie.galerie_poll_workers(app)
+			if _, found := galerie.lru_cache_peek(&app.thumb_cache, e.id); found {
+				thumb_ok = true
+				break
+			}
+			threads.sleep_milliseconds(1)
+		}
+		if !thumb_ok do return 35
+	}
+
+	// Select img_2.png (vi = 1), rotate 90 deg CW, and export lossless PNG + QOI asynchronously!
+	galerie.galerie_select_view_index(app, 1)
+	_, e_sel, has_sel := galerie.galerie_selected_entry(app)
+	if !has_sel do return 36
+	galerie.transform_rotate_cw(&e_sel.transform)
+	galerie.galerie_invalidate_preview(app)
+	galerie.galerie_sync_active_preview(app)
+	if app.preview_w != 16 || app.preview_h != 24 do return 37
+
+	out_png, _ := path.join(&arena, root, "exported_rot.png")
+	if !galerie.galerie_export_current(app, .Png, out_png) do return 38
+	for _ in 0 ..< 1000 {
+		_ = galerie.galerie_poll_workers(app)
+		if app.export_count == 1 do break
+		threads.sleep_milliseconds(1)
+	}
+	if app.export_count != 1 do return 39
+
+	out_qoi, _ := path.join(&arena, root, "exported_rot.qoi")
+	if !galerie.galerie_export_current(app, .Qoi, out_qoi) do return 40
+	for _ in 0 ..< 1000 {
+		_ = galerie.galerie_poll_workers(app)
+		if app.export_count == 2 do break
+		threads.sleep_milliseconds(1)
+	}
+	if app.export_count != 2 do return 41
+
+	// Decode exported files back and verify pixel-exact match against rotated preview!
+	raw_ep, ok_rp := os.read_entire_file(&arena, out_png)
+	raw_eq, ok_rq := os.read_entire_file(&arena, out_qoi)
+	if !ok_rp || !ok_rq do return 42
+	dec_ep, err_ep := image.png_decode(&arena, raw_ep)
+	dec_eq, err_eq := image.qoi_decode(&arena, raw_eq)
+	if err_ep != .None || err_eq != .None do return 43
+	if dec_ep.width != 16 || dec_ep.height != 24 || dec_eq.width != 16 || dec_eq.height != 24 do return 44
+	if !memory.bytes_equal(dec_ep.pixels, app.preview_pixels) do return 45
+	if !memory.bytes_equal(dec_eq.pixels, app.preview_pixels) do return 46
+
+	// Explicit `pool_cancel_and_wait` safety check before defer teardown.
+	galerie.gallery_workers_cancel_all(&app.workers, app.shared.pool)
+	if tasks.pool_channel_in_flight(app.shared.pool, galerie.CH_SCAN) != 0 do return 47
+	if tasks.pool_channel_in_flight(app.shared.pool, galerie.CH_DECODE_FULL) != 0 do return 48
+	if tasks.pool_channel_in_flight(app.shared.pool, galerie.CH_EXPORT) != 0 do return 49
+
+	return 1
+}
+
+// ============================================================================
+// 2. Bounded LRU Cache Eviction Order & Tight Byte Budget
+// ============================================================================
+
+// run: test_galerie_lru_cache_eviction() == 1
+test_galerie_lru_cache_eviction :: proc() -> int {
+	cache_bytes, ok_c := os.memory_allocate(size_of(galerie.Lru_Cache))
+	if !ok_c do return 50
+	defer _ = os.memory_free(cache_bytes)
+	cache := (^galerie.Lru_Cache)(raw_data(cache_bytes))
+
+	// Each 8x8 RGBA8 image is 256 bytes; tight budget holds strictly 3 images (768 bytes).
+	galerie.lru_cache_init(cache, 768, 16)
+	defer galerie.lru_cache_destroy(cache)
+
+	px_a: [256]u8
+	px_b: [256]u8
+	px_c: [256]u8
+	px_d: [256]u8
+	for i in 0 ..< 256 {
+		px_a[i] = 11
+		px_b[i] = 22
+		px_c[i] = 33
+		px_d[i] = 44
+	}
+
+	if _, ok := galerie.lru_cache_put(cache, 101, 0, 8, 8, px_a[:]); !ok do return 51
+	if _, ok := galerie.lru_cache_put(cache, 102, 1, 8, 8, px_b[:]); !ok do return 52
+	if _, ok := galerie.lru_cache_put(cache, 103, 2, 8, 8, px_c[:]); !ok do return 53
+	if cache.used_bytes != 768 || cache.occupied_count != 3 || cache.eviction_count != 0 do return 54
+
+	// Touch key 101 so key 102 becomes least-recently-used.
+	if s_a, hit := galerie.lru_cache_get(cache, 101); !hit || s_a.pixels[0] != 11 do return 55
+
+	// Insert key 104: must evict key 102 (LRU), keeping 101, 103, 104 within 768 bytes!
+	if _, ok := galerie.lru_cache_put(cache, 104, 3, 8, 8, px_d[:]); !ok do return 56
+	if cache.used_bytes > 768 || cache.occupied_count != 3 || cache.eviction_count != 1 do return 57
+
+	if _, has_102 := galerie.lru_cache_peek(cache, 102); has_102 do return 58
+	if _, has_101 := galerie.lru_cache_peek(cache, 101); !has_101 do return 59
+	if _, has_103 := galerie.lru_cache_peek(cache, 103); !has_103 do return 60
+	if _, has_104 := galerie.lru_cache_peek(cache, 104); !has_104 do return 61
+
+	// Oversized 16x16 image (1024 bytes > 768 budget) must be rejected without corrupting cache.
+	big_px: [1024]u8
+	if _, ok_big := galerie.lru_cache_put(cache, 999, 9, 16, 16, big_px[:]); ok_big do return 62
+	if cache.used_bytes != 768 || cache.occupied_count != 3 do return 63
+
+	// Clear frees everything cleanly.
+	galerie.lru_cache_clear(cache)
+	if cache.used_bytes != 0 || cache.occupied_count != 0 do return 64
+
+	return 1
+}
+
+// ============================================================================
+// 3. 90-Degree Rotation + Flip Pixel Round-Trip & 256-Bin Histogram Invariance
+// ============================================================================
+
+// run: test_galerie_transforms_and_histogram() == 1
+test_galerie_transforms_and_histogram :: proc() -> int {
+	backing: [65536]u8
+	arena := memory.arena_make(backing[:])
+
+	// Asymmetric 6x4 image with unique RGB per coordinate.
+	src, err := image.image_make(&arena, 6, 4)
+	if err != .None do return 70
+	for y in 0 ..< 4 {
+		for x in 0 ..< 6 {
+			_ = image.image_pixel_set(&src, x, y, u8(10 + x * 40), u8(20 + y * 60), u8(30 + (x + y) * 20), 255)
+		}
+	}
+
+	h0 := galerie.compute_histogram(src.pixels, src.width, src.height)
+	if !h0.valid || h0.pixel_count != 24 do return 71
+	sum_r := u32(0)
+	sum_g := u32(0)
+	sum_b := u32(0)
+	sum_l := u32(0)
+	for i in 0 ..< 256 {
+		sum_r += h0.r[i]
+		sum_g += h0.g[i]
+		sum_b += h0.b[i]
+		sum_l += h0.luma[i]
+	}
+	if sum_r != 24 || sum_g != 24 || sum_b != 24 || sum_l != 24 do return 72
+
+	// 90 deg CW: 6x4 -> 4x6, (0,0) -> (3,0), (5,0) -> (3,5).
+	t90 := galerie.Image_Transform{rotation_steps = 1}
+	rot1, ok1 := galerie.apply_transform_rgba8(&arena, src, t90)
+	if !ok1 || rot1.width != 4 || rot1.height != 6 do return 73
+	r_src, g_src, b_src, _, _ := image.image_pixel_get(&src, 0, 0)
+	r_dst, g_dst, b_dst, _, _ := image.image_pixel_get(&rot1, 3, 0)
+	if r_src != r_dst || g_src != g_dst || b_src != b_dst do return 74
+	r_s2, g_s2, b_s2, _, _ := image.image_pixel_get(&src, 5, 0)
+	r_d2, g_d2, b_d2, _, _ := image.image_pixel_get(&rot1, 3, 5)
+	if r_s2 != r_d2 || g_s2 != g_d2 || b_s2 != b_d2 do return 75
+
+	// 4 consecutive 90-degree CW rotations must round-trip bit-for-bit!
+	cur := src
+	for _ in 0 ..< 4 {
+		nxt, ok_r := galerie.apply_transform_rgba8(&arena, cur, t90)
+		if !ok_r do return 76
+		cur = nxt
+	}
+	if cur.width != src.width || cur.height != src.height do return 77
+	if !memory.bytes_equal(cur.pixels, src.pixels) do return 78
+
+	// Double horizontal flip and double vertical flip round-trip bit-for-bit!
+	tfh := galerie.Image_Transform{flip_h = true}
+	fh1, ok_fh1 := galerie.apply_transform_rgba8(&arena, src, tfh)
+	fh2, ok_fh2 := galerie.apply_transform_rgba8(&arena, fh1, tfh)
+	if !ok_fh1 || !ok_fh2 || !memory.bytes_equal(fh2.pixels, src.pixels) do return 79
+
+	tfv := galerie.Image_Transform{flip_v = true}
+	fv1, ok_fv1 := galerie.apply_transform_rgba8(&arena, src, tfv)
+	fv2, ok_fv2 := galerie.apply_transform_rgba8(&arena, fv1, tfv)
+	if !ok_fv1 || !ok_fv2 || !memory.bytes_equal(fv2.pixels, src.pixels) do return 80
+
+	// Combined Rotate 90 CW + Flip H + Flip V must preserve every histogram bin!
+	t_combo := galerie.Image_Transform{rotation_steps = 1, flip_h = true, flip_v = true}
+	combo, ok_cb := galerie.apply_transform_rgba8(&arena, src, t_combo)
+	if !ok_cb do return 81
+	h1 := galerie.compute_histogram(combo.pixels, combo.width, combo.height)
+	for i in 0 ..< 256 {
+		if h0.r[i] != h1.r[i] || h0.g[i] != h1.g[i] || h0.b[i] != h1.b[i] || h0.luma[i] != h1.luma[i] do return 82
+	}
+
+	// Verify nearest and bilinear downscale produce valid dimensions.
+	ds_n, ok_dn := galerie.downscale_rgba8(&arena, src, 3, 3, .Nearest)
+	ds_b, ok_db := galerie.downscale_rgba8(&arena, src, 3, 3, .Bilinear)
+	if !ok_dn || !ok_db || ds_n.width != 3 || ds_n.height != 2 || ds_b.width != 3 || ds_b.height != 2 do return 83
+
+	return 1
+}
+
+// ============================================================================
+// 4. Headless Grid + Loupe + Inspector + Palette + Settings Interactions
+// ============================================================================
+
+// run: test_galerie_headless_ui_interactions() == 1
+test_galerie_headless_ui_interactions :: proc() -> int {
+	app_bytes, ok_app := os.memory_allocate(size_of(galerie.Galerie_App))
+	if !ok_app do return 90
+	defer _ = os.memory_free(app_bytes)
+	app := (^galerie.Galerie_App)(raw_data(app_bytes))
+
+	if !galerie.galerie_app_init(app) do return 91
+	app.headless = true
+
+	// Zero shortcut conflicts across the entire registry!
+	conflicts: [8]shortcuts.Conflict
+	if shortcuts.registry_find_conflicts(&app.shortcuts_reg, conflicts[:]) != 0 do return 92
+
+	opts := host.Window_Options{
+		title    = "galerie_ui_test",
+		size     = base.vec2(1280.0, 720.0),
+		headless = true,
+		preset   = .Dark,
+	}
+	if !host.host_open(&app.main, &app.shared, opts, galerie.galerie_build, rawptr(app)) {
+		galerie.galerie_app_destroy(app)
+		return 93
+	}
+	defer galerie.galerie_app_destroy(app)
+
+	galerie.galerie_seed_synthetic(app, 32, 32)
+	if app.catalog.entry_count != 32 || app.catalog.filtered_count != 32 do return 94
+
+	// Render Grid frame & verify deterministic non-zero checksum.
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 95
+	sum_grid_1 := host.host_checksum(&app.main)
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 96
+	sum_grid_2 := host.host_checksum(&app.main)
+	if sum_grid_1 == 0 || sum_grid_1 != sum_grid_2 do return 97
+
+	// Fuzzy filter narrows 32 items to 1 ("photo_0005"), then restores 32.
+	galerie.catalog_set_filter(&app.catalog, "photo_0005")
+	if app.catalog.filtered_count != 1 do return 98
+	galerie.catalog_set_filter(&app.catalog, "")
+	if app.catalog.filtered_count != 32 do return 99
+
+	// Press 'G' to enter Loupe mode -> renders Loupe + Filmstrip + Inspector.
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .G})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 100
+	if app.view_mode != .Loupe || !app.active_hist.valid do return 101
+	sum_loupe_0 := host.host_checksum(&app.main)
+	if sum_loupe_0 == 0 || sum_loupe_0 == sum_grid_1 do return 102
+
+	// Press Right -> next picture (index 1); Left -> back to 0.
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Right})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 103
+	if app.selected_view_idx != 1 do return 104
+	sum_loupe_1 := host.host_checksum(&app.main)
+	if sum_loupe_1 == sum_loupe_0 do return 105
+
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Left})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 106
+	if app.selected_view_idx != 0 do return 107
+
+	// Rotate (R), Flip H (H), Flip V (V), 1:1 (1), Fit (0), Toggle Inspector (I).
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .R})
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .H})
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .V})
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Digit_1})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 108
+	_, e0, has0 := galerie.galerie_selected_entry(app)
+	if !has0 || e0.transform.rotation_steps != 1 || !e0.transform.flip_h || !e0.transform.flip_v do return 109
+	if app.zoom_mode != .One_To_One do return 110
+
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Digit_0})
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .I})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 111
+	if app.zoom_mode != .Fit || app.inspector_open do return 112
+
+	// Open Command Palette (`Ctrl+K`), render, then close with `Escape`.
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .K, modifiers = base.Modifiers{ctrl = true}})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 113
+	if !app.palette.open do return 114
+
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Escape})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 115
+	if app.palette.open do return 116
+
+	// Open Settings Modal (`Ctrl+,`), render, then close with `Escape`.
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Comma, modifiers = base.Modifiers{ctrl = true}})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 117
+	if !app.settings_open do return 118
+
+	_ = platform.window_inject_event(&app.main.win, base.Input_Event{kind = .Key_Down, key = .Escape})
+	platform.window_advance_clock(&app.main.win, 16_666_667)
+	if !host.host_frame(&app.main) do return 119
+	if app.settings_open do return 120
+
+	return 1
+}
+
+// ============================================================================
+// 5. 1,000-Image Virtualized Grid Headless Benchmark & Bounded LRU Stress
+// ============================================================================
+
+// run: test_galerie_1000_image_virtualized_grid() == 1
+test_galerie_1000_image_virtualized_grid :: proc() -> int {
+	app_bytes, ok_app := os.memory_allocate(size_of(galerie.Galerie_App))
+	if !ok_app do return 130
+	defer _ = os.memory_free(app_bytes)
+	app := (^galerie.Galerie_App)(raw_data(app_bytes))
+
+	// Tight 512 KiB thumbnail budget (~42 64x48 RGBA thumbnails) to force LRU eviction during scroll!
+	TIGHT_THUMB_BUDGET :: 512 * 1024
+	if !galerie.galerie_app_init(app, TIGHT_THUMB_BUDGET, 2 * 1024 * 1024) do return 131
+	app.headless = true
+
+	opts := host.Window_Options{
+		title    = "galerie_bench_1000",
+		size     = base.vec2(1280.0, 720.0),
+		headless = true,
+		preset   = .Dark,
+	}
+	if !host.host_open(&app.main, &app.shared, opts, galerie.galerie_build, rawptr(app)) {
+		galerie.galerie_app_destroy(app)
+		return 132
+	}
+	defer galerie.galerie_app_destroy(app)
+
+	galerie.galerie_seed_synthetic(app, 1000, 48)
+	if app.catalog.entry_count != 1000 || app.catalog.filtered_count != 1000 do return 133
+
+	// Render 10 headless frames while scrolling down through the 1,000-image grid.
+	for f in 0 ..< 10 {
+		if f > 0 {
+			_ = platform.window_inject_event(&app.main.win, base.Input_Event{
+				kind     = .Mouse_Wheel,
+				position = base.vec2(640.0, 360.0),
+				wheel    = base.vec2(0.0, -6.0),
+			})
+		}
+		platform.window_advance_clock(&app.main.win, 16_666_667)
+		if !host.host_frame(&app.main) do return 134
+
+		// O(visible) guarantee: never build boxes proportional to 1,000 items!
+		if app.visible_cards_last <= 0 || app.visible_cards_last > 80 do return 135
+		if app.main.state.boxes_built > 400 do return 136
+		// Strict LRU byte-budget invariant across every scrolled frame!
+		if app.thumb_cache.used_bytes > TIGHT_THUMB_BUDGET do return 137
+	}
+
+	if app.thumb_cache.eviction_count == 0 do return 138
+	if host.host_checksum(&app.main) == 0 do return 139
+
+	return 1
+}
