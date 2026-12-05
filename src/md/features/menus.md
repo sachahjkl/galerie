@@ -1,6 +1,6 @@
 # Menus
 
-Every act of galerie is one line of the actions' table (`src/actions.odin`): its words, its group, its keys, its icon.
+Every act of galerie is one line of the actions' table (`src/actions.fm`): its words, its group, its keys, its icon.
 The menu bar, the context menus, the palette (Ctrl+K), the keys' sheet (F1) and the keys themselves read the same
 line: an act is added once and shows everywhere.
 

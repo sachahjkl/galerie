@@ -40,7 +40,7 @@ that the same frame shows the next picture.
 
 ## Refused
 
-- The toolkit's `gt:pictures` cache: it takes the file's bytes on the interface's thread, decodes at most 2048
+- The toolkit's `trame:pictures` cache: it takes the file's bytes on the interface's thread, decodes at most 2048
   pixels and knows nothing of orientation, animations or histograms. It fits a page's images; a viewer owns its
   pictures' life.
 - One thread for every decode: a large JPEG holds it for a quarter of a second, and the next picture waits behind it.

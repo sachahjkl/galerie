@@ -5,34 +5,36 @@
 ```sh
 git clone --recurse-submodules https://github.com/sachahjkl/galerie
 cd galerie
-nix develop        # the pinned Odin, prebuilt gt_native, the git hooks
+nix develop        # the pinned Formula compiler, prebuilt trame_native, the git hooks
 ```
 
-Without Nix: Odin `dev-2026-11a` (`odin.version`), clang and lld, fontconfig (prebuilt `gt_native` downloads from the
-toolkit's release; `cargo` only for `notices` or local native builds).
+Without Nix: Formula (`ext/gui_toolkit/flake.nix`), clang and lld, fontconfig (prebuilt `trame_native` downloads from
+the toolkit's release; `cargo` only for `notices` or local native builds).
 
 ## galerietool
 
-Every step is a command of `tools/galerietool`. `./build.sh` is its shortcut for `build`.
+Every step is a command of `tools/galerietool`. `./build.sh` and `build.bat` are its shortcuts for `build`.
 
 ```sh
-odin run tools/galerietool -collection:gt=ext/gui_toolkit/src -out:build/galerietool -keep-executable -- help
+formula build --emit-obj --collection trame=ext/gui_toolkit/src --collection vendor=ext/gui_toolkit/vendor tools/galerietool -o build/galerietool.o
+cc -no-pie build/galerietool.o -lm -ldl -lpthread -o build/galerietool
+rm -f build/galerietool.o
+./build/galerietool help
 ```
 
 | Command | What it does |
 |---|---|
 | `build [release]` | the toolkit's native library (text, WebP, JPEG) when its sources changed, then `build/galerie` (debug; `release`: optimised) |
-| `test [names]` | the tests of `src`, `src/picture`, `src/develop` and the tool, with no window of the system |
+| `test [names]` | the tests of `src`, `src/picture` and `src/develop`, with no window of the system |
 | `shots [--out folder]` | the README's and the site's pictures: the program's own frames, headless, on pictures the tests paint |
-| `check` | the changelog and the roadmap, the scopes, `odin check -vet` for this system, Windows and macOS and of the tool, the tests, a release build |
+| `check` | the changelog and the roadmap, the scopes, the translations, the flake pin, `formula check` for this system and Windows and of the tool, the tests, a release build |
 | `changelog new <type> <text>`, `check`, `preview` | a fragment of `changelog.d/`, their check, what the next version brings |
 | `logo` | `assets/logo*.png`, `assets/galerie.ico` and `.project/image.png`, drawn by the toolkit's paint package |
-| `notices [--check]` | `THIRD-PARTY-NOTICES`: the licences of the toolkit, its fonts and icons, Odin's core library, the native library's crates (libwebp among them); `check` checks it is up to date |
+| `notices [--check]` | `THIRD-PARTY-NOTICES`: the licences of the toolkit, its fonts and icons, Formula's standard library, the native library's crates (libwebp among them); `check` checks it is up to date |
 | `site build\|check\|card` | the site; `check` also checks that each system's browser is offered its own download |
 | `i18n fr [-check]` | `i18n/fr.txt` from the code's texts |
 
-`build`, `test` and `check` are gui_toolkit's (`toolbox.build_commands`). `GT=<folder>` builds against another checkout
-of gui_toolkit.
+`TRAME=<folder>` builds against another checkout of Trame (`ext/gui_toolkit`).
 
 The flake's package does not read the submodule: `nix run github:sachahjkl/galerie` fetches a tarball, which has no
 submodule. It takes the toolkit from the input `gui_toolkit` of `flake.nix`, pinned to a commit. A move of the

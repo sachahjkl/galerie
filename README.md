@@ -30,8 +30,8 @@ glance; the details say what the camera wrote, where, and the colour under the p
 | **Light** | **The settings (Ctrl+,)** |
 | ![The light theme](docs/screenshots/light.png) | ![The settings](docs/screenshots/settings.png) |
 
-One small native program, written in [Odin](https://odin-lang.org) on
-[gui_toolkit](https://github.com/sachahjkl/gui_toolkit): nothing ships beside it. Windows and Linux. Its site:
+One small native program, written in [Formula](https://github.com/sachahjkl/formula) on
+[Trame](https://github.com/sachahjkl/gui_toolkit): nothing ships beside it. Windows and Linux. Its site:
 [galerie.froment.software](https://galerie.froment.software/).
 
 ## Features

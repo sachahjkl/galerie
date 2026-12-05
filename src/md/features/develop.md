@@ -38,7 +38,7 @@ and `draw.filter_lut` previews the same table on the graphics card.
 - The interface takes an answer only when it is the newest asked (its ticket); it makes the texture of it. The picture
   shows unedited until the first answer: a slider moved shows its effect within a reduced pass, tens of milliseconds.
 - The picture drawn is the edited texture (or the slot's own texture when the CPU portion is empty), turned already:
-  its size at one to one is the recipe's (`size_of`), so 1:1 still shows the file's pixels.
+  its size at one to one is the recipe's (`result_size`), so 1:1 still shows the file's pixels.
 
 ## Undo
 

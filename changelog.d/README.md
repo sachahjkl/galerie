@@ -16,5 +16,5 @@ type: Fixed
 - A change that no user can see has no fragment.
 
 `galerietool changelog new <type> <text> [-subject:<subject>]` writes one. `galerietool changelog check` refuses a
-malformed one. `galerietool changelog preview` prints what the next version brings. gui_toolkit's `gt:changelog` reads
+malformed one. `galerietool changelog preview` prints what the next version brings. Trame's `trame:changelog` reads
 and assembles them (its `docs/changelog.md`).

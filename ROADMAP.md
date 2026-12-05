@@ -13,7 +13,7 @@
 - **AVIF, HEIC and JPEG XL.** The formats of today's phones and cameras: a decoder of the toolkit's native library
   (dav1d for AVIF, libheif for HEIC, jxl-oxide for JPEG XL), behind a feature as WebP is (src/md/features/formats.md).
 - **The folder followed on the disk.** A picture added, removed or changed by another program shows at once
-  (gt:fsx's Watch, as feuille follows its document).
+  (`trame:fsx`'s Watch, as feuille follows its document).
 - **Recent folders.** The last folders a key away, and the last one opened again at the start, at its picture.
 - **Animated WebP.** Every frame of a WebP animation, as a GIF's (libwebp's demuxer in the toolkit's native WebP).
 
@@ -30,7 +30,7 @@
 
 ## Maybe
 
-- **Video.** Short clips beside the photographs: the toolkit's gt:h264 decodes one kind; the others wait for a system
+- **Video.** Short clips beside the photographs: the toolkit's `trame:h264` decodes one kind; the others wait for a system
   decoder (Media Foundation, VA-API) in the toolkit.
 - **Edits that stay editable.** Exposure, contrast, colour kept as a recipe beside the picture: waits for colour
   management and a decision on where the recipe lives (XMP, a file beside it).

@@ -679,8 +679,8 @@ fr Filtres
 en Show
 fr Afficher
 
-en Galerie %s, on gui_toolkit %s. %s
-fr Galerie %s, sur gui_toolkit %s. %s
+en Galerie %s, on Trame %s. %s
+fr Galerie %s, sur Trame %s. %s
 
 en The version is copied
 fr La version est copiée
@@ -697,8 +697,8 @@ fr Animations activées
 en Animations off
 fr Animations désactivées
 
-en Text size: %v
-fr Taille du texte : %v
+en Text size: %g
+fr Taille du texte : %g
 
 en The picture is set as wallpaper
 fr L'image est définie comme fond d'écran

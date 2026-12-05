@@ -20,7 +20,7 @@
   them on in the gutters, under the views (`strip_band_draw`), up to `ui.view_dock_line`, the rule as `ui.hline` draws
   it (`ui.machined_groove`).
 - The cell's children are built in `if ui.parent(cell) { ... }`. `if !ui.parent(cell) { return }` ends the parent at
-  the end of the `if` (Odin's `deferred_none`): the children went to the row and lay at its left, one over another.
+  the end of the `if` (Formula's `deferred_none`): the children went to the row and lay at its left, one over another.
 
 ## The grid
 

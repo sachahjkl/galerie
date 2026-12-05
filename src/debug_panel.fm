@@ -1,0 +1,72 @@
+#module galerie
+
+// The program's own panel in the toolkit's debug window (Ctrl+Alt+Shift+D, trame:debug): the folder, the picture shown
+// and the loader's window around it, the caches, the view's switches, and acts a person or a tool presses. It reads
+// only what the interface's thread holds already: no system call.
+
+#import "std:collections"
+#import "std:reflect"
+debug :: #import "trame:debug"
+
+@(private = "file")
+watch_val :: proc(label: string, v: $T) {
+	val := v
+	debug.watch(label, reflect.Any{data = &val, id = typeid_of(T)})
+}
+
+debug_panel_register :: proc(app: ^App) {
+	debug.panel(&app.main.state, "Galerie", debug_panel, app)
+}
+
+@(private = "file")
+debug_panel :: proc(app: ^App) {
+	if debug.section("Folder") {
+		watch_val("folder", app.folder.dir)
+		watch_val("pictures", app.folder.entries.count)
+		watch_val("revision", app.folder.revision)
+		watch_val("listing", app.folder.listing)
+		watch_val("index", app.index)
+		watch_val("shown", current_path(app))
+		if app.folder.dir != "" && debug.act("List again") { folder_list(app, app.folder.dir) }
+	}
+	if debug.section("Loader") {
+		l := &app.loader
+		watch_val("slots", l.slots.count)
+		watch_val("decodes", l.decodes)
+		watch_val("decodes on the interface's thread", l.on_ui)
+		watch_val("largest side", l.max_side)
+		watch_val("direction", l.direction)
+		if s := slot_of(app, current_path(app)); s != nil {
+			watch_val("state", s.state)
+			watch_val("read ms", s.read_ms)
+			watch_val("decode ms", s.decode_ms)
+			watch_val("frames", len(s.picture.frames))
+			watch_val("turn", s.turn)
+		}
+		if debug.act("Drop the pictures") {
+			for p in current_paths(app) { loader_forget(app, p) }
+			loader_follow(app)
+		}
+	}
+	if debug.section("Thumbnails") {
+		watch_val("kept", app.thumbs.entries.count)
+		if debug.act("Drop the thumbnails") { thumbs_drop(app) }
+	}
+	if debug.section("View") {
+		debug.choice("mode", &app.mode)
+		debug.toggle("animations play", &app.playing)
+		watch_val("zoom", app.preview.zoom)
+		watch_val("pointer on the picture", app.shown.on)
+		watch_val("pixel", app.shown.at)
+	}
+}
+
+// Every path the loader holds (copied: the slots go as they are dropped).
+@(private = "file")
+current_paths :: proc(app: ^App) -> []string {
+	list := collections.array_alloc_make(context.temp_allocator, string, app.loader.slots.count)
+	for entry in app.loader.slots.entries {
+		if entry.state == .Occupied { collections.array_alloc_append(&list, entry.key) }
+	}
+	return collections.array_alloc_slice(&list)
+}

@@ -1,23 +1,25 @@
 # galerie
 
-A picture viewer, in Odin, on the `ext/gui_toolkit` submodule (collection `gt`), for Windows and Linux (Wayland and
-X11). It opens a picture or a folder, shows each picture as large as the window lets it, goes through the folder at
-once (the pictures around the one shown are read ahead), shows the folder as a grid, and the details of each picture.
+A picture viewer, in Formula, on the `ext/gui_toolkit` submodule (Trame, collection `trame`), for Windows and Linux
+(Wayland and X11). It opens a picture or a folder, shows each picture as large as the window lets it, goes through the
+folder at once (the pictures around the one shown are read ahead), shows the folder as a grid, and the details of each
+picture.
 
 Read first: [README.md](README.md), [src/md/README.md](src/md/README.md) (the intent), [ROADMAP.md](ROADMAP.md),
 [docs/development.md](docs/development.md).
 
 ## Build and test
 
-Every step is a command of `tools/galerietool` (`help` lists them):
+Every step is a command of `tools/galerietool` (`help` lists them). Build it once:
 
-    odin run tools/galerietool -collection:gt=ext/gui_toolkit/src -out:build/galerietool -keep-executable -- <command>
+    formula build --emit-obj --collection trame=ext/gui_toolkit/src --collection vendor=ext/gui_toolkit/vendor tools/galerietool -o build/galerietool.o && cc -no-pie build/galerietool.o -lm -ldl -lpthread -o build/galerietool && rm -f build/galerietool.o
 
 - `build [release]` builds `build/galerie` (`build.sh` and `build.bat` are shortcuts).
-- `test [names]`: the tests of `src`, `src/picture`, `src/develop` and the tool, headless. `check`: the changelog and the
-  roadmap, the scopes, `odin check -vet` for this system, Windows and macOS, the tests, a release build.
+- `test [names]`: the tests of `src`, `src/picture` and `src/develop`, headless. `check`: the changelog and the
+  roadmap, the scopes, the translations, the flake pin, `formula check` for this system and Windows and of the tool,
+  the tests, a release build.
 - `changelog new|check|preview`, `logo`, `shots`.
-- Linux: `nix develop` first (`flake.nix`: the pinned Odin, prebuilt `gt_native`, the hooks).
+- Linux: `nix develop` first (`flake.nix`: the pinned Formula compiler, prebuilt `trame_native`, the hooks).
 
 ## Rules
 
@@ -30,7 +32,7 @@ Every step is a command of `tools/galerietool` (`help` lists them):
   needs it. What more than one program needs goes in gui_toolkit, generic, with its docs, test and changelog fragment;
   galerie then points to the toolkit's new commit, in the submodule and in `flake.nix`'s `gui_toolkit` input
   (docs/development.md).
-- A preference is a `config.Def` in `src/settings.odin` with its line in `docs/configuration.md`.
+- A preference is a `config.Def` in `src/settings.fm` with its line in `docs/configuration.md`.
 - Tests never read or write the person's files or desktop: the tests paint their pictures (`src/fixture`), the trash
   is the test's own folder, and the window is headless.
 - Automation is a command of `tools/galerietool`, never a shell, batch, PowerShell, Python or Node script.
