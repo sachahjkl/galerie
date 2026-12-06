@@ -415,41 +415,41 @@ fr Renommer
 en The clipboard holds no picture
 fr Le presse-papiers ne contient pas d'image
 
-en %s cannot go to the trash
-fr %s ne peut pas aller à la corbeille
+en {} cannot go to the trash
+fr {} ne peut pas aller à la corbeille
 
-en %s is in the trash
-fr %s est dans la corbeille
+en {} is in the trash
+fr {} est dans la corbeille
 
 en Ctrl+Z puts it back
 fr Ctrl+Z la remet en place
 
-en %s cannot be put back: a file has its name
-fr %s ne peut pas être remise : un fichier porte son nom
+en {} cannot be put back: a file has its name
+fr {} ne peut pas être remise : un fichier porte son nom
 
-en %s is back
-fr %s est revenue
+en {} is back
+fr {} est revenue
 
-en %s cannot be written: it is turned in the view only
-fr %s ne peut pas être écrite : elle est tournée à l'affichage seulement
+en {} cannot be written: it is turned in the view only
+fr {} ne peut pas être écrite : elle est tournée à l'affichage seulement
 
-en %s cannot be copied
-fr %s ne peut pas être copiée
+en {} cannot be copied
+fr {} ne peut pas être copiée
 
 en The picture is copied
 fr L'image est copiée
 
-en %s cannot be renamed: the name is taken or the folder refuses
-fr %s ne peut pas être renommée : le nom est pris ou le dossier refuse
+en {} cannot be renamed: the name is taken or the folder refuses
+fr {} ne peut pas être renommée : le nom est pris ou le dossier refuse
 
-en Pasted as %s
-fr Collée sous le nom %s
+en Pasted as {}
+fr Collée sous le nom {}
 
-en %s cannot be written
-fr %s ne peut pas être écrit
+en {} cannot be written
+fr {} ne peut pas être écrit
 
-en Saved as %s
-fr Enregistrée sous %s
+en Saved as {}
+fr Enregistrée sous {}
 
 en Export
 fr Exporter
@@ -460,8 +460,8 @@ fr Impression…
 en Stopping the export…
 fr Arrêt de l'export…
 
-en Exporting %d of %d…
-fr Export de %d sur %d…
+en Exporting {} of {}…
+fr Export de {} sur {}…
 
 en Printing is not offered on this system
 fr L'impression n'est pas proposée sur ce système
@@ -469,14 +469,14 @@ fr L'impression n'est pas proposée sur ce système
 en The picture could not be printed
 fr L'image n'a pas pu être imprimée
 
-en Export stopped: %d of %d written
-fr Export arrêté : %d sur %d écrites
+en Export stopped: {} of {} written
+fr Export arrêté : {} sur {} écrites
 
-en %d of %d pictures could not be written
-fr %d images sur %d n'ont pas pu être écrites
+en {} of {} pictures could not be written
+fr {} images sur {} n'ont pas pu être écrites
 
-en %d pictures exported
-fr %d images exportées
+en {} pictures exported
+fr {} images exportées
 
 en Save a copy as
 fr Enregistrer une copie sous
@@ -490,8 +490,8 @@ fr Fermer
 en The picture shown
 fr L'image affichée
 
-en The folder (%d)
-fr Le dossier (%d)
+en The folder ({})
+fr Le dossier ({})
 
 en Format
 fr Format
@@ -526,20 +526,20 @@ fr Exporter dans un dossier
 en Beside
 fr À côté
 
-en Stopping: %d of %d written
-fr Arrêt : %d sur %d écrites
+en Stopping: {} of {} written
+fr Arrêt : {} sur {} écrites
 
-en %d of %d written
-fr %d sur %d écrites
+en {} of {} written
+fr {} sur {} écrites
 
-en Done: %d of %d written
-fr Terminé : %d sur %d écrites
+en Done: {} of {} written
+fr Terminé : {} sur {} écrites
 
-en %s, %d failed
-fr %s, %d en échec
+en {}, {} failed
+fr {}, {} en échec
 
-en %s cannot be read
-fr %s ne peut pas être lu
+en {} cannot be read
+fr {} ne peut pas être lu
 
 en No pictures in this folder
 fr Aucune image dans ce dossier
@@ -574,8 +574,8 @@ fr Affichée en
 en Animation
 fr Animation
 
-en %d frames, %.1f s
-fr %d images, %.1f s
+en {} frames, {:.1f} s
+fr {} images, {:.1f} s
 
 en Transparency
 fr Transparence
@@ -586,8 +586,8 @@ fr oui
 en Histogram
 fr Histogramme
 
-en %s (%d mm in 35 mm)
-fr %s (%d mm en 24 × 36)
+en {} ({} mm in 35 mm)
+fr {} ({} mm en 24 × 36)
 
 en Camera
 fr Appareil
@@ -646,17 +646,17 @@ fr Ouvrir les images avec Galerie (dans Ouvrir avec)
 en Galerie opens pictures by default
 fr Galerie ouvre les images par défaut
 
-en No browser opens %s
-fr Aucun navigateur n'ouvre %s
+en No browser opens {}
+fr Aucun navigateur n'ouvre {}
 
-en No file manager opens %s
-fr Aucun gestionnaire de fichiers n'ouvre %s
+en No file manager opens {}
+fr Aucun gestionnaire de fichiers n'ouvre {}
 
-en %s cannot start
-fr %s ne peut pas démarrer
+en {} cannot start
+fr {} ne peut pas démarrer
 
-en %s cannot be shown in its folder
-fr %s ne peut pas être affiché dans son dossier
+en {} cannot be shown in its folder
+fr {} ne peut pas être affiché dans son dossier
 
 en No window could be started
 fr Aucune fenêtre n'a pu démarrer
@@ -679,14 +679,14 @@ fr Filtres
 en Show
 fr Afficher
 
-en Galerie %s, on Trame %s. %s
-fr Galerie %s, sur Trame %s. %s
+en Galerie {}, on Trame {}. {}
+fr Galerie {}, sur Trame {}. {}
 
 en The version is copied
 fr La version est copiée
 
-en Theme: %s
-fr Thème : %s
+en Theme: {}
+fr Thème : {}
 
 en Comfortable rows
 fr Lignes confortables
@@ -697,8 +697,8 @@ fr Animations activées
 en Animations off
 fr Animations désactivées
 
-en Text size: %g
-fr Taille du texte : %g
+en Text size: {:g}
+fr Taille du texte : {:g}
 
 en The picture is set as wallpaper
 fr L'image est définie comme fond d'écran
@@ -796,17 +796,17 @@ fr Retour aux images
 en Reading the folder…
 fr Lecture du dossier…
 
-en %d of %d
-fr %d sur %d
+en {} of {}
+fr {} sur {}
 
-en %s · slideshow
-fr %s · diaporama
+en {} · slideshow
+fr {} · diaporama
 
-en %s · edited, the file unchanged
-fr %s · retouchée, fichier inchangé
+en {} · edited, the file unchanged
+fr {} · retouchée, fichier inchangé
 
-en %s · crop %s: Enter crops, Esc leaves
-fr %s · recadrage %s : Entrée recadre, Échap quitte
+en {} · crop {}: Enter crops, Esc leaves
+fr {} · recadrage {} : Entrée recadre, Échap quitte
 
 en Commands
 fr Commandes
@@ -817,14 +817,14 @@ fr Ouvrez une image ou un dossier
 en Drop it here, or press Ctrl+O. The whole folder comes with it.
 fr Déposez-le ici, ou appuyez sur Ctrl+O. Tout le dossier vient avec.
 
-en No pictures in %s
-fr Aucune image dans %s
+en No pictures in {}
+fr Aucune image dans {}
 
-en Opening %s…
-fr Ouverture de %s…
+en Opening {}…
+fr Ouverture de {}…
 
-en %s cannot be shown
-fr %s ne peut pas être affichée
+en {} cannot be shown
+fr {} ne peut pas être affichée
 
 en The file cannot be read.
 fr Le fichier ne peut pas être lu.

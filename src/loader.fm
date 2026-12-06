@@ -9,7 +9,6 @@
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
-#import "std:sync"
 time :: #import "std:temporal"
 base :: #import "trame:base"
 fsx :: #import "trame:fsx"
@@ -52,13 +51,13 @@ Slot :: struct {
 // last to let go frees it. (The job alone freed it before: a job that ended while the window closed, its answer
 // refused, freed it under a slot that still wrote its flag.)
 Load_Ticket :: struct {
-	cancelled: bool,   // (atomic)
-	refs:      int,    // (atomic) the slot's and the job's
+	cancelled: Atomic(bool),
+	refs:      Atomic(int),    // the slot's and the job's
 }
 
 @(private = "file")
 ticket_release :: proc(t: ^Load_Ticket) {
-	if sync.atomic_sub(&t.refs, 1) == 1 { memory.allocator_free(os.heap_allocator(), t) }
+	if t.refs.sub(1, .Acq_Rel) == 1 { memory.free(t, os.heap_allocator()) }
 }
 
 Loader :: struct {
@@ -96,8 +95,8 @@ Load_Job :: struct {
 loader_start :: proc(l: ^Loader, max_side: int) {
 	l.max_side = max_side
 	l.direction = 1
-	l.ui_thread = sync.current_thread_id()
-	l.slots = collections.map_alloc_make(os.heap_allocator(), string, ^Slot)
+	l.ui_thread = os.current_thread_id()
+	l.slots = collections.map_make(string, ^Slot, allocator = os.heap_allocator())
 	// (the newest first: the picture the person landed on comes before those they went past)
 	tasks.start(&l.pool, {threads = LOAD_THREADS, newest_first = true})
 }
@@ -109,13 +108,13 @@ loader_stop :: proc(app: ^App) {
 	for entry in l.slots.entries {
 		if entry.state == .Occupied { slot_free(app, entry.value) }
 	}
-	collections.map_alloc_destroy(&l.slots)
+	collections.destroy(&l.slots)
 }
 
 // The slot of a path, nil when it is not in the window.
 slot_of :: proc(app: ^App, target_path: string) -> ^Slot {
 	if target_path == "" { return nil }
-	s, ok := collections.map_alloc_get(&app.loader.slots, target_path)
+	s, ok := collections.get(&app.loader.slots, target_path)
 	return ok ? s : nil
 }
 
@@ -125,8 +124,8 @@ loader_follow :: proc(app: ^App) {
 	l := &app.loader
 	l.follows += 1
 	f := &app.folder
-	want := collections.array_alloc_make(context.temp_allocator, string, 1 + LOAD_AHEAD + LOAD_BEHIND)
-	if p := current_path(app); p != "" { collections.array_alloc_append(&want, p) }
+	want := collections.array_make(string, 1 + LOAD_AHEAD + LOAD_BEHIND, context.temp_allocator)
+	if p := current_path(app); p != "" { collections.append(&want, p) }
 	n := f.entries.count
 	if n > 0 && app.index >= 0 {
 		step :: proc(app: ^App, at, by: int) -> int {
@@ -136,17 +135,17 @@ loader_follow :: proc(app: ^App) {
 			return i >= 0 && i < n ? i : -1
 		}
 		for k in 1 ..= LOAD_AHEAD {
-			if i := step(app, app.index, k * l.direction); i >= 0 { collections.array_alloc_append(&want, f.entries.data[i].path) }
+			if i := step(app, app.index, k * l.direction); i >= 0 { collections.append(&want, f.entries.data[i].path) }
 		}
 		for k in 1 ..= LOAD_BEHIND {
-			if i := step(app, app.index, -k * l.direction); i >= 0 { collections.array_alloc_append(&want, f.entries.data[i].path) }
+			if i := step(app, app.index, -k * l.direction); i >= 0 { collections.append(&want, f.entries.data[i].path) }
 		}
 	}
 	// (the asks go in reverse: the pool takes the newest first, so the picture shown, asked last, decodes first)
-	want_slice := collections.array_alloc_slice(&want)
+	want_slice := collections.to_slice(&want)
 	for idx := len(want_slice) - 1; idx >= 0; idx -= 1 {
 		p := want_slice[idx]
-		s, ok := collections.map_alloc_get(&l.slots, p)
+		s, ok := collections.get(&l.slots, p)
 		if !ok || s == nil { s = slot_ask(app, p) }
 		s.used = l.follows
 	}
@@ -157,16 +156,16 @@ loader_follow :: proc(app: ^App) {
 slot_ask :: proc(app: ^App, target_path: string) -> ^Slot {
 	heap := os.heap_allocator()
 	l := &app.loader
-	s := memory.allocator_new(heap, Slot)
-	s.path = strings.clone_or_empty(heap, target_path)
+	s, _ := memory.new(Slot, heap)
+	s.path = strings.clone(target_path, heap) or_else ""
 	s.state = .Asked
-	t_val, _ := collections.map_alloc_get(&app.turns, target_path)
+	t_val, _ := collections.get(&app.turns, target_path)
 	s.turn = t_val
-	s.ticket = memory.allocator_new(heap, Load_Ticket)
-	s.ticket.refs = 2
-	collections.map_alloc_set(&l.slots, s.path, s)
-	job := memory.allocator_new(heap, Load_Job)
-	job^ = {app = app, ticket = s.ticket, path = strings.clone_or_empty(heap, target_path), max_side = l.max_side, headless = app.headless}
+	s.ticket, _ = memory.new(Load_Ticket, heap)
+	s.ticket.refs.store(2, .Relaxed)
+	collections.set(&l.slots, s.path, s)
+	job, _ := memory.new(Load_Job, heap)
+	job^ = {app = app, ticket = s.ticket, path = strings.clone(target_path, heap) or_else "", max_side = l.max_side, headless = app.headless}
 	if !tasks.add(&l.pool, load_work, job) { load_job_free(job) }
 	return s
 }
@@ -181,12 +180,12 @@ loader_trim :: proc(app: ^App, want: []string) {
 		return false
 	}
 	held := 0
-	gone := collections.array_alloc_make(context.temp_allocator, ^Slot, 0)
+	gone := collections.array_make(^Slot, 0, context.temp_allocator)
 	for entry in l.slots.entries {
 		if entry.state != .Occupied { continue }
 		s := entry.value
 		if wanted(want, s.path) { held += slot_bytes(s); continue }
-		if s.state == .Asked { collections.array_alloc_append(&gone, s); continue }
+		if s.state == .Asked { collections.append(&gone, s); continue }
 		held += slot_bytes(s)
 		// (its pixels stay for a step back; its texture goes: the graphics memory holds the window's pictures alone,
 		// four 50 MP pictures with their mips are a gigabyte already. A step back makes it again in one upload)
@@ -197,7 +196,7 @@ loader_trim :: proc(app: ^App, want: []string) {
 	}
 	for held > LOAD_BUDGET {
 		oldest: ^Slot
-		gone_slice := collections.array_alloc_slice(&gone)
+		gone_slice := collections.to_slice(&gone)
 		for entry in l.slots.entries {
 			if entry.state != .Occupied { continue }
 			s := entry.value
@@ -208,11 +207,11 @@ loader_trim :: proc(app: ^App, want: []string) {
 			if oldest == nil || s.used < oldest.used { oldest = s }
 		}
 		if oldest == nil { break }
-		collections.array_alloc_append(&gone, oldest)
+		collections.append(&gone, oldest)
 		held -= slot_bytes(oldest)
 	}
-	for s in collections.array_alloc_slice(&gone) {
-		collections.map_alloc_delete_key(&l.slots, s.path)
+	for s in collections.to_slice(&gone) {
+		collections.remove(&l.slots, s.path)
 		slot_free(app, s)
 	}
 }
@@ -228,33 +227,33 @@ slot_free :: proc(app: ^App, s: ^Slot) {
 	heap := os.heap_allocator()
 	// (its job, still out, sees the slot is gone)
 	if s.ticket != nil {
-		sync.atomic_store(&s.ticket.cancelled, true)
+		s.ticket.cancelled.store(true, .Release)
 		ticket_release(s.ticket)
 	}
 	if s.texture != 0 { render.destroy_texture(&app.shared.r, s.texture) }
 	picture.destroy(&s.picture, heap)
-	memory.allocator_free_string(heap, s.path)
-	memory.allocator_free(heap, s)
+	memory.free(s.path, heap)
+	memory.free(s, heap)
 }
 
 // The slot of `from` is the slot of `to` now: the same file, named in the listing's form.
 loader_rename :: proc(app: ^App, from, to: string) {
 	l := &app.loader
-	s, ok := collections.map_alloc_get(&l.slots, from)
+	s, ok := collections.get(&l.slots, from)
 	if !ok || s == nil || from == to { return }
-	if other, has_other := collections.map_alloc_get(&l.slots, to); has_other && other != nil { return }
+	if other, has_other := collections.get(&l.slots, to); has_other && other != nil { return }
 	heap := os.heap_allocator()
-	collections.map_alloc_delete_key(&l.slots, from)
-	memory.allocator_free_string(heap, s.path)
-	s.path = strings.clone_or_empty(heap, to)
-	collections.map_alloc_set(&l.slots, s.path, s)
+	collections.remove(&l.slots, from)
+	memory.free(s.path, heap)
+	s.path = strings.clone(to, heap) or_else ""
+	collections.set(&l.slots, s.path, s)
 }
 
 // Every slot let go (the folder is another; a file changed under the picture shown).
 loader_forget :: proc(app: ^App, target_path: string) {
 	l := &app.loader
-	if s, ok := collections.map_alloc_get(&l.slots, target_path); ok && s != nil {
-		collections.map_alloc_delete_key(&l.slots, target_path)
+	if s, ok := collections.get(&l.slots, target_path); ok && s != nil {
+		collections.remove(&l.slots, target_path)
 		slot_free(app, s)
 	}
 }
@@ -264,22 +263,22 @@ load_work :: proc(data: rawptr) {
 	job := (^Load_Job)(data)
 	heap := os.heap_allocator()
 	defer if !ui.post(&job.app.main.state, load_done, job) { load_job_free(job) }
-	if sync.atomic_load(&job.ticket.cancelled) { return }
+	if job.ticket.cancelled.load(.Acquire) { return }
 	job.ran = true
-	job.thread = sync.current_thread_id()
+	job.thread = os.current_thread_id()
 	base.blocking("galerie.load")
-	start := os.tick_now()
+	start := time.monotonic_now()
 	bytes, ok_read := fsx.read_all(job.path, heap)
 	if !ok_read { job.failure = .File; return }
-	defer memory.allocator_free_slice(heap, bytes)
+	defer memory.free(bytes, heap)
 	job.file_size = i64(len(bytes))
-	job.read_ms = time.duration_milliseconds(os.tick_since(start))
+	job.read_ms = time.duration_milliseconds(time.monotonic_since(start))
 	// (a read from a slow disk is long: a picture flown past meanwhile is not decoded)
-	if sync.atomic_load(&job.ticket.cancelled) { return }
-	start = os.tick_now()
+	if job.ticket.cancelled.load(.Acquire) { return }
+	start = time.monotonic_now()
 	fonts := host.worker_fonts(&load_fonts, job.headless)
 	p, failure := picture.decode(bytes, {max_side = job.max_side, fonts = &fonts.state, face = fonts.face}, heap)
-	job.decode_ms = time.duration_milliseconds(os.tick_since(start))
+	job.decode_ms = time.duration_milliseconds(time.monotonic_since(start))
 	switch failure {
 	case .None:           job.picture = p
 	case .Unknown_Format: job.failure = .Format
@@ -298,8 +297,8 @@ load_done :: proc(data: rawptr, _: u64) {
 		l.decodes += 1
 		if job.thread == l.ui_thread { l.on_ui += 1 }
 	}
-	if sync.atomic_load(&job.ticket.cancelled) { return }
-	s, _ := collections.map_alloc_get(&l.slots, job.path)
+	if job.ticket.cancelled.load(.Acquire) { return }
+	s, _ := collections.get(&l.slots, job.path)
 	if s == nil || s.ticket != job.ticket {
 		// (its slot renamed meanwhile, loader_rename: found by its ticket among the few slots)
 		s = nil
@@ -326,9 +325,9 @@ load_done :: proc(data: rawptr, _: u64) {
 load_job_free :: proc(job: ^Load_Job) {
 	heap := os.heap_allocator()
 	picture.destroy(&job.picture, heap)
-	memory.allocator_free_string(heap, job.path)
+	memory.free(job.path, heap)
 	ticket_release(job.ticket)
-	memory.allocator_free(heap, job)
+	memory.free(job, heap)
 }
 
 // The texture of a ready slot, made now if it is not (its first frame, or the frame the animation is at).

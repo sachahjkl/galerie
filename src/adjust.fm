@@ -62,7 +62,7 @@ adjust_body :: proc(app: ^App, em: f32) {
 	s := slot_of(app, p)
 	if s == nil || s.state != .Ready {
 		ui.space(ui.SPACE_3)
-		if ui.tags("weak") { ui.label(fmt.printf_alloc(context.temp_allocator, "%s###adjust_none", fmt.value(i18n.tr("Open a picture to edit it.")))) }
+		if ui.tags("weak") { ui.label(fmt.temp("{}###adjust_none", i18n.tr("Open a picture to edit it."))) }
 		return
 	}
 	r := recipe_of(app, p)
@@ -72,23 +72,23 @@ adjust_body :: proc(app: ^App, em: f32) {
 	if a.gamma == 0 { a.gamma = 1 }
 	if a.white == 0 { a.white = 1 }
 	heading(i18n.tr("Light"), "light")
-	slide(&control, i18n.tr("Exposure"), "exposure", &a.exposure, -3, 3, 0, "%+.2f EV")
-	slide(&control, i18n.tr("Brightness"), "brightness", &a.brightness, -1, 1, 0, "%+.2f")
-	slide(&control, i18n.tr("Contrast"), "contrast", &a.contrast, -1, 1, 0, "%+.2f")
-	slide(&control, i18n.tr("Gamma"), "gamma", &a.gamma, 0.2, 3, 1, "%.2f")
+	slide(&control, i18n.tr("Exposure"), "exposure", &a.exposure, -3, 3, 0, "{:+.2f} EV")
+	slide(&control, i18n.tr("Brightness"), "brightness", &a.brightness, -1, 1, 0, "{:+.2f}")
+	slide(&control, i18n.tr("Contrast"), "contrast", &a.contrast, -1, 1, 0, "{:+.2f}")
+	slide(&control, i18n.tr("Gamma"), "gamma", &a.gamma, 0.2, 3, 1, "{:.2f}")
 	heading(i18n.tr("Levels"), "levels")
-	slide(&control, i18n.tr("Black"), "black", &a.black, 0, 0.9, 0, "%.2f")
-	slide(&control, i18n.tr("White"), "white", &a.white, 0.1, 1, 1, "%.2f")
+	slide(&control, i18n.tr("Black"), "black", &a.black, 0, 0.9, 0, "{:.2f}")
+	slide(&control, i18n.tr("White"), "white", &a.white, 0.1, 1, 1, "{:.2f}")
 	toggle(&control, i18n.tr("Auto levels"), "auto", &r, .Auto_Levels)
 	heading(i18n.tr("Colour"), "colour")
-	slide(&control, i18n.tr("Saturation"), "saturation", &a.saturation, -1, 1, 0, "%+.2f")
-	slide(&control, i18n.tr("Hue"), "hue", &a.hue, -0.5, 0.5, 0, "%+.2f")
+	slide(&control, i18n.tr("Saturation"), "saturation", &a.saturation, -1, 1, 0, "{:+.2f}")
+	slide(&control, i18n.tr("Hue"), "hue", &a.hue, -0.5, 0.5, 0, "{:+.2f}")
 	toggle(&control, i18n.tr("Grayscale"), "gray", &r, .Grayscale)
 	toggle(&control, i18n.tr("Invert"), "invert", &r, .Invert)
 	heading(i18n.tr("Detail"), "detail")
-	slide(&control, i18n.tr("Sharpen"), "sharpen", &r.sharpen, 0, 2, 0, "%.2f")
-	slide(&control, i18n.tr("Blur"), "blur", &r.blur, 0, 30, 0, "%.1f px")
-	slide(&control, i18n.tr("Noise"), "denoise", &r.denoise, 0, 1, 0, "%.2f")
+	slide(&control, i18n.tr("Sharpen"), "sharpen", &r.sharpen, 0, 2, 0, "{:.2f}")
+	slide(&control, i18n.tr("Blur"), "blur", &r.blur, 0, 30, 0, "{:.1f} px")
+	slide(&control, i18n.tr("Noise"), "denoise", &r.denoise, 0, 1, 0, "{:.2f}")
 	// (gamma 1 and white 1 are none: kept as zero, so that an untouched recipe stays none)
 	if a.gamma == 1 { a.gamma = 0 }
 	if a.white == 1 { a.white = 0 }
@@ -108,7 +108,7 @@ heading :: proc(text, id: string) {
 	ui.space(ui.SPACE_3)
 	if ui.tags("weak") {
 		ui.next({width = ui.fill(), font_size = ui.font_size() * 0.8})
-		ui.label(fmt.printf_alloc(context.temp_allocator, "%s###adjust_h_%s", fmt.value(text), fmt.value(id)))
+		ui.label(fmt.temp("{}###adjust_h_{}", text, id))
 	}
 	ui.space(ui.SPACE_1)
 }
@@ -117,16 +117,16 @@ heading :: proc(text, id: string) {
 // that a drag is one undo.
 @(private = "file")
 slide :: proc(control: ^string, label, id: string, v: ^f32, lo, hi, none: f32, format: string) {
-	if ui.dense_row(label, fmt.printf_alloc(context.temp_allocator, "adjust_row_%s", fmt.value(id)), ui.font_size() * ADJUST_LABEL_EM) {
+	if ui.dense_row(label, fmt.temp("adjust_row_{}", id), ui.font_size() * ADJUST_LABEL_EM) {
 		ui.next({width = ui.fill()})
-		if ui.slider(fmt.printf_alloc(context.temp_allocator, "###adjust_%s", fmt.value(id)), v, lo, hi, 0, format, none) { control^ = id }
+		if ui.slider(fmt.temp("###adjust_{}", id), v, lo, hi, 0, format, none) { control^ = id }
 	}
 }
 
 @(private = "file")
 toggle :: proc(control: ^string, label, id: string, r: ^develop.Recipe, t: develop.Toggle) {
 	on := t in r.toggles
-	if ui.checkbox(fmt.printf_alloc(context.temp_allocator, "adjust_%s", fmt.value(id)), label, &on) {
+	if ui.checkbox(fmt.temp("adjust_{}", id), label, &on) {
 		if on { r.toggles += {t} } else { r.toggles -= {t} }
 		control^ = ""
 	}
@@ -186,7 +186,7 @@ resize_view :: proc(v: ^ui.View, app: ^App) {
 		}
 		if ui.form_row(i18n.tr("Quick")) {
 			for pct in ([3]int{25, 50, 200}) {
-				if ui.button(fmt.printf_alloc(context.temp_allocator, "resize_%d", fmt.value(pct)), fmt.printf_alloc(context.temp_allocator, "%d %%", fmt.value(pct))).clicked {
+				if ui.button(fmt.temp("resize_{}", pct), fmt.temp("{} %", pct)).clicked {
 					base_sz, _ := size_before(app)
 					f.size = {max(1, base_sz.x * pct / 100), max(1, base_sz.y * pct / 100)}
 				}
@@ -223,7 +223,7 @@ canvas_view :: proc(v: ^ui.View, app: ^App) {
 					if ui.row() {
 						for col in 0 ..< 3 {
 							k := row * 3 + col
-							_ = ui.radio(fmt.printf_alloc(context.temp_allocator, "canvas_at%d", fmt.value(k)), "", &f.anchor, k)
+							_ = ui.radio(fmt.temp("canvas_at{}", k), "", &f.anchor, k)
 						}
 					}
 				}

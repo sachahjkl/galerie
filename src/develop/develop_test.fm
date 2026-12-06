@@ -1,7 +1,6 @@
 #module galerie_develop
 
 #import "std:collections"
-fmt :: #import "std:format"
 #import "std:testing"
 exif :: #import "trame:exif"
 image :: #import "trame:image"
@@ -30,7 +29,7 @@ the_tones_move_as_they_say :: proc(t: ^testing.T) {
 	testing.expect(t, none, "gamma 1 and white 1 change nothing")
 	lit, _ := tone_lut({exposure = 1})
 	// (a stop doubles the light, in linear values: 60 encoded is 0.045 linear, twice that is 85 encoded)
-	testing.expectf(t, abs(int(lit[60][0]) - 85) <= 1, "a stop up: 60 becomes %d", fmt.value(lit[60][0]))
+	testing.expectf(t, abs(int(lit[60][0]) - 85) <= 1, "a stop up: 60 becomes {}", lit[60][0])
 	testing.expect_value(t, lit[60][3], u8(60))
 	mid, _ := tone_lut({gamma = 2})
 	testing.expect(t, mid[64][0] > 64, "a gamma above 1 lightens the middle tones")
@@ -96,13 +95,13 @@ every_format_is_written_with_its_metadata :: proc(t: ^testing.T) {
 	for f in Format {
 		data := encode(src, {format = f, quality = 90, metadata = tiff}, context.temp_allocator)
 		if f == .Webp && !image.webp_available() { testing.expect(t, data == nil); continue }
-		testing.expectf(t, data != nil, "%d is written", fmt.value(int(f)))
+		testing.expectf(t, data != nil, "{} is written", int(f))
 		img, _, ok := image.decode(data, context.temp_allocator)
-		testing.expectf(t, ok && img.width == 8 && img.height == 4, "%d reads back at its size: %v", fmt.value(int(f)), fmt.value(ok))
+		testing.expectf(t, ok && img.width == 8 && img.height == 4, "{} reads back at its size: {}", int(f), ok)
 		if f == .Bmp { continue }
 		info := exif.read(data, context.temp_allocator)
-		testing.expectf(t, info.orientation == 1, "%d: its metadata is kept, upright (%d)", fmt.value(int(f)), fmt.value(info.orientation))
-		testing.expectf(t, info.model == "Galerie Test", "%d: the camera's model kept (%q)", fmt.value(int(f)), fmt.value(info.model))
+		testing.expectf(t, info.orientation == 1, "{}: its metadata is kept, upright ({})", int(f), info.orientation)
+		testing.expectf(t, info.model == "Galerie Test", "{}: the camera's model kept ({:q})", int(f), info.model)
 	}
 	plain := encode(src, {format = .Png}, context.temp_allocator)
 	testing.expect_value(t, exif.read(plain, context.temp_allocator).model, "")
@@ -128,7 +127,7 @@ a_turn_under_a_recipe_turns_its_result :: proc(t: ^testing.T) {
 			under := r
 			under.quarters = q
 			got := apply(src, turned(under, q), 1, context.temp_allocator)
-			testing.expectf(t, got.width == want.width && got.height == want.height && string(got.pixels) == string(want.pixels), "recipe %d turned %d: the same picture turned", fmt.value(ri), fmt.value(q))
+			testing.expectf(t, got.width == want.width && got.height == want.height && string(got.pixels) == string(want.pixels), "recipe {} turned {}: the same picture turned", ri, q)
 		}
 		testing.expect_value(t, turned(r, 4), r)
 		testing.expect_value(t, turned(turned(r, 1), -1), r)
@@ -153,46 +152,46 @@ the_metadata_kept_is_the_written_pictures :: proc(t: ^testing.T) {
 		data := encode(src, {format = f, quality = 90}, context.temp_allocator)
 		if data == nil { continue }
 		bare := exif.read(data, context.temp_allocator)
-		testing.expectf(t, !bare.gps && bare.model == "", "%d without the metadata: no place, no camera", fmt.value(int(f)))
+		testing.expectf(t, !bare.gps && bare.model == "", "{} without the metadata: no place, no camera", int(f))
 	}
 }
 
 // A JPEG of nothing but its APP1 Exif segment: what exif.read takes.
 @(private = "file")
 jpeg_of :: proc(tiff: []u8) -> []u8 {
-	b := collections.array_alloc_make(context.temp_allocator, u8, len(tiff) + 16)
+	b := collections.array_make(u8, len(tiff) + 16, context.temp_allocator)
 	body := 2 + 6 + len(tiff)
-	collections.array_alloc_append_slice(&b, []u8{0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
-	collections.array_alloc_append_slice(&b, transmute([]u8)string("Exif\x00\x00"))
-	collections.array_alloc_append_slice(&b, tiff)
-	collections.array_alloc_append_slice(&b, []u8{0xFF, 0xD9})
-	return collections.array_alloc_slice(&b)
+	collections.append_slice(&b, []u8{0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
+	collections.append_slice(&b, transmute([]u8)string("Exif\x00\x00"))
+	collections.append_slice(&b, tiff)
+	collections.append_slice(&b, []u8{0xFF, 0xD9})
+	return collections.to_slice(&b)
 }
 
 @(private = "file")
 put_u16le :: proc(b: ^collections.Array(u8), v: int) {
-	collections.array_alloc_append(b, u8(v))
-	collections.array_alloc_append(b, u8(v >> 8))
+	collections.append(b, u8(v))
+	collections.append(b, u8(v >> 8))
 }
 
 @(private = "file")
 put_u32le :: proc(b: ^collections.Array(u8), v: int) {
-	collections.array_alloc_append(b, u8(v))
-	collections.array_alloc_append(b, u8(v >> 8))
-	collections.array_alloc_append(b, u8(v >> 16))
-	collections.array_alloc_append(b, u8(v >> 24))
+	collections.append(b, u8(v))
+	collections.append(b, u8(v >> 8))
+	collections.append(b, u8(v >> 16))
+	collections.append(b, u8(v >> 24))
 }
 
 // A little-endian TIFF block with an orientation, an EXIF directory with the camera's size, a GPS directory, and a
 // second directory pointing to a thumbnail whose bytes say "THMB".
 @(private = "file")
 tiff_with_thumbnail :: proc() -> []u8 {
-	b := collections.array_alloc_make(context.temp_allocator, u8, 256)
+	b := collections.array_make(u8, 256, context.temp_allocator)
 	// IFD0 at 8: 3 entries (8 + 2 + 36 + 4 = 50)
 	exif_at, gps_at, ifd1_at := 50, 50 + 2 + 2 * 12 + 4, 0
 	ifd1_at = gps_at + 2 + 3 * 12 + 4 + 3 * 8
 	thumb_at := ifd1_at + 2 + 2 * 12 + 4
-	collections.array_alloc_append_slice(&b, []u8{'I', 'I'})
+	collections.append_slice(&b, []u8{'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 3)
@@ -207,7 +206,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	put_u32le(&b, 0)
 	// the GPS directory: north, its latitude and its longitude (the same three rationals after it)
 	put_u16le(&b, 3)
-	put_u16le(&b, 0x0001); put_u16le(&b, 2); put_u32le(&b, 2); collections.array_alloc_append_slice(&b, []u8{'N', 0, 0, 0})
+	put_u16le(&b, 0x0001); put_u16le(&b, 2); put_u32le(&b, 2); collections.append_slice(&b, []u8{'N', 0, 0, 0})
 	put_u16le(&b, 0x0002); put_u16le(&b, 5); put_u32le(&b, 3); put_u32le(&b, gps_at + 2 + 3 * 12 + 4)
 	put_u16le(&b, 0x0004); put_u16le(&b, 5); put_u32le(&b, 3); put_u32le(&b, gps_at + 2 + 3 * 12 + 4)
 	put_u32le(&b, 0)
@@ -217,16 +216,16 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	put_u16le(&b, 0x0201); put_u16le(&b, 4); put_u32le(&b, 1); put_u32le(&b, thumb_at)
 	put_u16le(&b, 0x0202); put_u16le(&b, 4); put_u32le(&b, 1); put_u32le(&b, 4)
 	put_u32le(&b, 0)
-	collections.array_alloc_append_slice(&b, []u8{'T', 'H', 'M', 'B'})
-	return collections.array_alloc_slice(&b)
+	collections.append_slice(&b, []u8{'T', 'H', 'M', 'B'})
+	return collections.to_slice(&b)
 }
 
 // A little-endian TIFF block: the orientation and a camera's model.
 @(private = "file")
 tiff_with_orientation :: proc(o: int) -> []u8 {
 	model := "Galerie Test\x00"
-	b := collections.array_alloc_make(context.temp_allocator, u8, 64)
-	collections.array_alloc_append_slice(&b, []u8{'I', 'I'})
+	b := collections.array_make(u8, 64, context.temp_allocator)
+	collections.append_slice(&b, []u8{'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 2)
@@ -234,6 +233,6 @@ tiff_with_orientation :: proc(o: int) -> []u8 {
 	put_u16le(&b, 0x0110); put_u16le(&b, 2); put_u32le(&b, len(model)); put_u32le(&b, 8 + 2 + 2 * 12 + 4)
 	put_u16le(&b, 0x0112); put_u16le(&b, 3); put_u32le(&b, 1); put_u16le(&b, o); put_u16le(&b, 0)
 	put_u32le(&b, 0)
-	collections.array_alloc_append_slice(&b, transmute([]u8)model)
-	return collections.array_alloc_slice(&b)
+	collections.append_slice(&b, transmute([]u8)model)
+	return collections.to_slice(&b)
 }

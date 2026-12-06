@@ -28,7 +28,7 @@ Grid_View :: struct {
 
 grid_destroy :: proc(g: ^Grid_View) {
 	ui.vlist_destroy(&g.vl)
-	collections.array_alloc_destroy(&g.ids)
+	collections.destroy(&g.ids)
 }
 
 grid_build :: proc(app: ^App, em: f32) {
@@ -51,7 +51,7 @@ grid_build :: proc(app: ^App, em: f32) {
 	g.vl.sel = app.index >= 0 ? app.index / cols : -1
 	g.vl.list.no_typeahead = true
 	ui.next({width = ui.fill(), height = ui.fill()})
-	rows, ok := ui.vlist("###grid", &g.vl, collections.array_alloc_slice(&g.ids), ids_version = g.ids_version)
+	rows, ok := ui.vlist("###grid", &g.vl, collections.to_slice(&g.ids), ids_version = g.ids_version)
 	if !ok { return }
 	if g.focus && g.vl.key != 0 {
 		ui.set_focus(g.vl.key)
@@ -80,8 +80,8 @@ grid_ids :: proc(g: ^Grid_View, f: ^Folder, cols: int) {
 	n := f.entries.count
 	rows := (n + cols - 1) / cols
 	g.ids.count = 0
-	_ = collections.array_alloc_reserve(&g.ids, rows)
-	for r in 0 ..< rows { collections.array_alloc_append(&g.ids, f.entries.data[r * cols].id ~ u64(cols)) }
+	_ = collections.reserve(&g.ids, rows)
+	for r in 0 ..< rows { collections.append(&g.ids, f.entries.data[r * cols].id ~ u64(cols)) }
 	g.ids_version += 1
 }
 
@@ -90,7 +90,7 @@ card :: proc(app: ^App, at: int, side, height, em: f32) {
 	e := app.folder.entries.data[at]
 	shown := at == app.index
 	ui.next({width = ui.px(side), height = ui.px(height), axis = .Y, radius = em * 0.4, bg = shown ? ui.color("track") : ui.Color{}})
-	b := ui.build_box({.Clickable, .Draw_Hot_Effects, .Draw_Background}, fmt.printf_alloc(context.temp_allocator, "###card%d", fmt.value(e.id)))
+	b := ui.build_box({.Clickable, .Draw_Hot_Effects, .Draw_Background}, fmt.temp("###card{}", e.id))
 	ui.a11y_default(b, {role = .Button, name = e.name})
 	sig := ui.signal(b)
 	if sig.clicked { go_to(app, at) }
@@ -119,15 +119,15 @@ card_body :: proc(app: ^App, e: Entry, shown: bool, side, em: f32) {
 			_ = ui.thumb_picture("###thumb", t, em * 0.3)
 		} else {
 			ui.next({width = ui.fill(), height = ui.fill(), font = ui.lucide_icons(), font_size = side * 0.3, text_align = .Center})
-			if ui.tags("weak") { ui.label(fmt.printf_alloc(context.temp_allocator, "%s###icon", fmt.value(lucide.IMAGE))) }
+			if ui.tags("weak") { ui.label(fmt.temp("{}###icon", lucide.IMAGE)) }
 		}
 		ui.space(pad / em)
 	}
 	ui.next({width = ui.fill(), height = ui.fill(), text_align = .Center, font_size = em * 0.85})
 	if shown {
-		ui.label(fmt.printf_alloc(context.temp_allocator, "%s###name", fmt.value(e.name)))
+		ui.label(fmt.temp("{}###name", e.name))
 	} else if ui.tags("weak") {
-		ui.label(fmt.printf_alloc(context.temp_allocator, "%s###name", fmt.value(e.name)))
+		ui.label(fmt.temp("{}###name", e.name))
 	}
 }
 

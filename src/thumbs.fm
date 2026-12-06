@@ -62,8 +62,8 @@ Thumb_Job :: struct {
 thumb_ask :: proc(user: rawptr, target_path: string, side: int, ticket: u64) {
 	app := (^App)(user)
 	a := os.heap_allocator()
-	job := memory.allocator_new(a, Thumb_Job)
-	job^ = {app = app, ticket = ticket, path = strings.clone_or_empty(a, target_path), side = side}
+	job, _ := memory.new(Thumb_Job, a)
+	job^ = {app = app, ticket = ticket, path = strings.clone(target_path, a) or_else "", side = side}
 	if !tasks.add(&app.thumb_pool, thumb_run, job) { thumb_free(job) }
 }
 
@@ -75,7 +75,7 @@ thumb_run :: proc(data: rawptr) {
 	base.blocking("galerie.thumbnail")
 	bytes, ok_read := fsx.read_all(job.path, heap)
 	if !ok_read { return }
-	defer memory.allocator_free_slice(heap, bytes)
+	defer memory.free(bytes, heap)
 	rgba, w, h, ok := picture.thumbnail(bytes, job.side, allocator = heap)
 	if ok { job.rgba, job.size = rgba, {w, h} }
 }
@@ -83,9 +83,9 @@ thumb_run :: proc(data: rawptr) {
 @(private = "file")
 thumb_free :: proc(job: ^Thumb_Job) {
 	a := os.heap_allocator()
-	memory.allocator_free_string(a, job.path)
-	memory.allocator_free_slice(a, job.rgba)
-	memory.allocator_free(a, job)
+	memory.free(job.path, a)
+	memory.free(job.rgba, a)
+	memory.free(job, a)
 }
 
 // The answer, on the interface's thread: the pixels (copied by the cache), or none (the card keeps its icon).

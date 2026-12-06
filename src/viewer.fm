@@ -67,11 +67,11 @@ stage_build :: proc(app: ^App, s: ^Slot, p: string, full: bool) {
 		if p != "" && wait < OPENING_SHOWN_MS { ui.wake_within(&app.main.state, int(OPENING_SHOWN_MS - wait) + 1) }
 		ui.next({width = ui.fill(), height = ui.fill(), text_align = .Center})
 		if ui.tags("weak") {
-			words := p != "" && wait >= OPENING_SHOWN_MS ? fmt.printf_alloc(context.temp_allocator, i18n.tr("Opening %s…"), fmt.value(path.base_name(p))) : ""
-			ui.label(fmt.printf_alloc(context.temp_allocator, "%s###opening", fmt.value(words)))
+			words := p != "" && wait >= OPENING_SHOWN_MS ? fmt.temp(i18n.tr("Opening {}…"), path.base_name(p)) : ""
+			ui.label(fmt.temp("{}###opening", words))
 		}
 	case s.state == .Failed:
-		e := ui.Empty_State{icon = lucide.IMAGE_OFF, title = fmt.printf_alloc(context.temp_allocator, i18n.tr("%s cannot be shown"), fmt.value(path.base_name(p))), note = failure_words(s.failure)}
+		e := ui.Empty_State{icon = lucide.IMAGE_OFF, title = fmt.temp(i18n.tr("{} cannot be shown"), path.base_name(p)), note = failure_words(s.failure)}
 		ui.next({width = ui.fill(), height = ui.fill()})
 		_ = ui.empty_state("###failed", e)
 	case:

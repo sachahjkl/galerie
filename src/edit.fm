@@ -9,7 +9,6 @@
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
-#import "std:sync"
 develop :: #import "develop"
 picture :: #import "picture"
 base :: #import "trame:base"
@@ -32,7 +31,7 @@ DENOISE_DEFAULT :: 0.5
 
 // A picture's pixels for its edits, decoded once by the first job and shared by count with the jobs after it.
 Develop_Source :: struct {
-	refs:   int,           // (atomic)
+	refs:   Atomic(int),
 	path:   string,        // the heap's
 	full:   image.Image,   // the picture as the loader shows it (turned by its file, no larger than a texture)
 	small:  image.Image,   // the same, DEVELOP_PREVIEW_SIDE at most
@@ -42,12 +41,12 @@ Develop_Source :: struct {
 @(private = "file")
 source_release :: proc(s: ^Develop_Source) {
 	if s == nil { return }
-	if sync.atomic_sub(&s.refs, 1) != 1 { return }
+	if s.refs.sub(1, .Acq_Rel) != 1 { return }
 	heap := os.heap_allocator()
 	image.destroy(&s.full, heap)
 	image.destroy(&s.small, heap)
-	memory.allocator_free_string(heap, s.path)
-	memory.allocator_free(heap, s)
+	memory.free(s.path, heap)
+	memory.free(s, heap)
 }
 
 // What a preview is of: the picture, its recipe and the view's turn.
@@ -59,7 +58,7 @@ Develop_Want :: struct {
 Edit_View :: struct {
 	recipes:     collections.Map(string, develop.Recipe), // by path (keys owned)
 	pool:        tasks.Pool,
-	asked:       u64,              // (atomic: the jobs read it) the newest ticket
+	asked:       Atomic(u64),      // the newest ticket (the jobs read it)
 	want:        Develop_Want,     // what the newest ticket is of
 	want_path:   string,           // owned
 	waiting:     bool,             // asked, not sent: the source is on its way
@@ -84,7 +83,7 @@ Edit_View :: struct {
 }
 
 edit_start :: proc(app: ^App) {
-	app.edit.recipes = collections.map_alloc_make(os.heap_allocator(), string, develop.Recipe)
+	app.edit.recipes = collections.map_make(string, develop.Recipe, allocator = os.heap_allocator())
 	// (one thread, the newest first: a slider dragged asks many; only the last one matters)
 	tasks.start(&app.edit.pool, {threads = 1, newest_first = true})
 }
@@ -97,12 +96,12 @@ edit_stop :: proc(app: ^App) {
 	source_release(ev.source)
 	heap := os.heap_allocator()
 	for entry in ev.recipes.entries {
-		if entry.state == .Occupied { memory.allocator_free_string(heap, entry.key) }
+		if entry.state == .Occupied { memory.free(entry.key, heap) }
 	}
-	collections.map_alloc_destroy(&ev.recipes)
-	memory.allocator_free_string(heap, ev.want_path)
-	memory.allocator_free_string(heap, ev.building)
-	memory.allocator_free_string(heap, ev.shown_path)
+	collections.destroy(&ev.recipes)
+	memory.free(ev.want_path, heap)
+	memory.free(ev.building, heap)
+	memory.free(ev.shown_path, heap)
 	ev^ = {}
 }
 
@@ -120,7 +119,7 @@ edit_forget :: proc(app: ^App, target_path: string) {
 // The recipe of a picture ({}: none).
 recipe_of :: proc(app: ^App, target_path: string) -> develop.Recipe {
 	if target_path == "" { return {} }
-	r, ok := collections.map_alloc_get(&app.edit.recipes, target_path)
+	r, ok := collections.get(&app.edit.recipes, target_path)
 	return ok ? r : {}
 }
 
@@ -156,15 +155,15 @@ recipe_restore :: proc(app: ^App, target_path: string, r: develop.Recipe) {
 	ev := &app.edit
 	heap := os.heap_allocator()
 	if develop.is_none(r) {
-		if owned_key, _ := collections.map_alloc_delete_key_kv(&ev.recipes, target_path); owned_key != "" {
-			memory.allocator_free_string(heap, owned_key)
+		if owned_key, _, removed := collections.remove_kv(&ev.recipes, target_path); removed {
+			memory.free(owned_key, heap)
 		}
 	} else {
-		_, exists := collections.map_alloc_get(&ev.recipes, target_path)
+		_, exists := collections.get(&ev.recipes, target_path)
 		if exists {
-			collections.map_alloc_set(&ev.recipes, target_path, r)
+			collections.set(&ev.recipes, target_path, r)
 		} else {
-			collections.map_alloc_set(&ev.recipes, strings.clone_or_empty(heap, target_path), r)
+			collections.set(&ev.recipes, strings.clone(target_path, heap) or_else "", r)
 		}
 	}
 	host.host_settle(&app.main)
@@ -282,11 +281,11 @@ Develop_Answer :: struct {
 develop_ask :: proc(app: ^App, s: ^Slot, want: Develop_Want) {
 	ev := &app.edit
 	heap := os.heap_allocator()
-	sync.atomic_add(&ev.asked, 1)
+	ticket := ev.asked.add(1, .Acq_Rel) + 1
 	ev.want = want
 	if ev.want_path != s.path {
-		memory.allocator_free_string(heap, ev.want_path)
-		ev.want_path = strings.clone_or_empty(heap, s.path)
+		memory.free(ev.want_path, heap)
+		ev.want_path = strings.clone(s.path, heap) or_else ""
 	}
 	if ev.source != nil && ev.source.path != s.path {
 		source_release(ev.source)
@@ -298,14 +297,14 @@ develop_ask :: proc(app: ^App, s: ^Slot, want: Develop_Want) {
 		return
 	}
 	ev.waiting = false
-	job := memory.allocator_new(heap, Develop_Job)
-	job^ = {app = app, ticket = sync.atomic_load(&ev.asked), path = strings.clone_or_empty(heap, s.path), want = want, max_side = app.loader.max_side}
+	job, _ := memory.new(Develop_Job, heap)
+	job^ = {app = app, ticket = ticket, path = strings.clone(s.path, heap) or_else "", want = want, max_side = app.loader.max_side}
 	if ev.source != nil {
-		sync.atomic_add(&ev.source.refs, 1)
+		_ = ev.source.refs.add(1, .Relaxed)
 		job.source = ev.source
 	} else {
-		memory.allocator_free_string(heap, ev.building)
-		ev.building = strings.clone_or_empty(heap, s.path)
+		memory.free(ev.building, heap)
+		ev.building = strings.clone(s.path, heap) or_else ""
 	}
 	if !tasks.add(&ev.pool, develop_work, job) { develop_job_free(job) }
 }
@@ -314,8 +313,8 @@ develop_ask :: proc(app: ^App, s: ^Slot, want: Develop_Want) {
 develop_job_free :: proc(j: ^Develop_Job) {
 	heap := os.heap_allocator()
 	source_release(j.source)
-	memory.allocator_free_string(heap, j.path)
-	memory.allocator_free(heap, j)
+	memory.free(j.path, heap)
+	memory.free(j, heap)
 }
 
 @(private = "file")
@@ -333,7 +332,7 @@ develop_work :: proc(data: rawptr) {
 			return
 		}
 		// (one for this job, one for the interface's answer)
-		made.refs = 2
+		made.refs.store(2, .Relaxed)
 		j.source = made
 	}
 	src := j.source
@@ -345,7 +344,7 @@ develop_work :: proc(data: rawptr) {
 	whole := src.full.width == src.small.width
 	post_answer(app, {ticket = j.ticket, path = j.path, want = j.want, pixels = small, source = made, full = whole})
 	// (a newer ask came meanwhile: the full pass would be thrown away)
-	if sync.atomic_load(&app.edit.asked) != j.ticket || whole { return }
+	if app.edit.asked.load(.Acquire) != j.ticket || whole { return }
 	k = f32(src.full.width) / f32(max(src.source.x, 1))
 	full := develop.apply(src.full, r, k, heap)
 	post_answer(app, {ticket = j.ticket, path = j.path, want = j.want, pixels = full, full = true})
@@ -354,10 +353,10 @@ develop_work :: proc(data: rawptr) {
 @(private = "file")
 post_answer :: proc(app: ^App, a: Develop_Answer) {
 	heap := os.heap_allocator()
-	ans := memory.allocator_new(heap, Develop_Answer)
+	ans, _ := memory.new(Develop_Answer, heap)
 	ans^ = a
 	ans.app = app
-	ans.path = strings.clone_or_empty(heap, a.path)
+	ans.path = strings.clone(a.path, heap) or_else ""
 	if !ui.post(&app.main.state, develop_done, ans) { answer_free(ans) }
 }
 
@@ -366,8 +365,8 @@ answer_free :: proc(a: ^Develop_Answer) {
 	heap := os.heap_allocator()
 	image.destroy(&a.pixels, heap)
 	source_release(a.source)
-	memory.allocator_free_string(heap, a.path)
-	memory.allocator_free(heap, a)
+	memory.free(a.path, heap)
+	memory.free(a, heap)
 }
 
 // The file read and decoded as the loader does it, and its reduced copy.
@@ -376,11 +375,11 @@ source_make :: proc(target_path: string, max_side: int) -> ^Develop_Source {
 	heap := os.heap_allocator()
 	bytes, ok_read := fsx.read_all(target_path, heap)
 	if !ok_read { return nil }
-	defer memory.allocator_free_slice(heap, bytes)
+	defer memory.free(bytes, heap)
 	p, failure := picture.decode(bytes, {max_side = max_side, still = true}, heap)
 	if failure != .None { return nil }
-	s := memory.allocator_new(heap, Develop_Source)
-	s.path = strings.clone_or_empty(heap, target_path)
+	s, _ := memory.new(Develop_Source, heap)
+	s.path = strings.clone(target_path, heap) or_else ""
 	s.source = p.source
 	s.full = {pixels = p.frames[0].pixels, width = p.size.x, height = p.size.y}
 	p.frames[0].pixels = nil
@@ -405,7 +404,7 @@ develop_done :: proc(data: rawptr, _: u64) {
 	defer answer_free(a)
 	if a.source != nil {
 		if ev.building == a.path {
-			memory.allocator_free_string(heap, ev.building)
+			memory.free(ev.building, heap)
 			ev.building = ""
 		}
 		if a.path == ev.want_path && ev.source == nil {
@@ -415,7 +414,7 @@ develop_done :: proc(data: rawptr, _: u64) {
 			}
 		}
 	}
-	if a.failed || a.ticket != sync.atomic_load(&ev.asked) || a.path != ev.want_path { return }
+	if a.failed || a.ticket != ev.asked.load(.Acquire) || a.path != ev.want_path { return }
 	// (the full answer after the reduced one; a reduced one never replaces the full one of the same ask)
 	if !a.full && ev.shown_full && ev.shown == a.want && ev.shown_path == a.path { return }
 	r := &app.shared.r
@@ -430,8 +429,8 @@ develop_done :: proc(data: rawptr, _: u64) {
 	ev.shown = a.want
 	ev.shown_full = a.full
 	if ev.shown_path != a.path {
-		memory.allocator_free_string(heap, ev.shown_path)
-		ev.shown_path = strings.clone_or_empty(heap, a.path)
+		memory.free(ev.shown_path, heap)
+		ev.shown_path = strings.clone(a.path, heap) or_else ""
 	}
 	ev.answers += 1
 	host.host_settle(&app.main)

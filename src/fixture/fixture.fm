@@ -31,7 +31,7 @@ write_samples :: proc(dir: string, scale: int = 1) -> bool {
 	ok := true
 	w, h := 480 * scale, 300 * scale
 	for s in Sample {
-		path := fmt.printf_alloc(context.temp_allocator, "%s/%s", fmt.value(dir), fmt.value(SAMPLE_NAMES[s]))
+		path := fmt.temp("{}/{}", dir, SAMPLE_NAMES[s])
 		data: []u8
 		switch s {
 		case .Dusk:    data = png.encode(landscape(w, h, DUSK), w, h, allocator = context.temp_allocator)
@@ -44,7 +44,7 @@ write_samples :: proc(dir: string, scale: int = 1) -> bool {
 		case .Glass:   data = png.encode(glass(h, h), h, h, allocator = context.temp_allocator)
 		case .Field:   data = bmp(landscape(w, h, FIELD), w, h)
 		}
-		if !os.write_entire_file(path, data) { ok = false }
+		if os.write_entire_file(path, data) != .None { ok = false }
 	}
 	return ok
 }
@@ -147,14 +147,14 @@ camera_jpeg :: proc(rgba: []u8, w, h: int) -> []u8 {
 	lying := image.rotate(upright, -1, context.temp_allocator)
 	jpeg := image.jpeg_encode(lying, 92, context.temp_allocator)
 	tiff := camera_tiff()
-	out := collections.array_alloc_make(context.temp_allocator, u8, len(jpeg) + len(tiff) + 16)
-	collections.array_alloc_append_slice(&out, jpeg[:2])
+	out := collections.array_make(u8, len(jpeg) + len(tiff) + 16, context.temp_allocator)
+	collections.append_slice(&out, jpeg[:2])
 	n := 2 + 6 + len(tiff)
-	collections.array_alloc_append_slice(&out, []u8{0xFF, 0xE1, u8(n >> 8), u8(n)})
-	collections.array_alloc_append_slice(&out, []u8{'E', 'x', 'i', 'f', 0, 0})
-	collections.array_alloc_append_slice(&out, tiff)
-	collections.array_alloc_append_slice(&out, jpeg[2:])
-	return collections.array_alloc_slice(&out)
+	collections.append_slice(&out, []u8{0xFF, 0xE1, u8(n >> 8), u8(n)})
+	collections.append_slice(&out, []u8{'E', 'x', 'i', 'f', 0, 0})
+	collections.append_slice(&out, tiff)
+	collections.append_slice(&out, jpeg[2:])
+	return collections.to_slice(&out)
 }
 
 // The camera's metadata: Make, Model, Orientation 6; the exposure (1/320 s, f/5.6, ISO 200, 35 mm, taken 2026-06-14
@@ -166,16 +166,16 @@ CAMERA_LONGITUDE :: 5.374
 
 @(private = "file")
 put_u16be :: proc(b: ^collections.Array(u8), v: int) {
-	collections.array_alloc_append(b, u8(v >> 8))
-	collections.array_alloc_append(b, u8(v))
+	collections.append(b, u8(v >> 8))
+	collections.append(b, u8(v))
 }
 
 @(private = "file")
 put_u32be :: proc(b: ^collections.Array(u8), v: int) {
-	collections.array_alloc_append(b, u8(v >> 24))
-	collections.array_alloc_append(b, u8(v >> 16))
-	collections.array_alloc_append(b, u8(v >> 8))
-	collections.array_alloc_append(b, u8(v))
+	collections.append(b, u8(v >> 24))
+	collections.append(b, u8(v >> 16))
+	collections.append(b, u8(v >> 8))
+	collections.append(b, u8(v))
 }
 
 @(private = "file")
@@ -193,7 +193,7 @@ tiff_degrees :: proc(b: ^collections.Array(u8), v: f64) {
 }
 
 camera_tiff :: proc() -> []u8 {
-	b := collections.array_alloc_make(context.temp_allocator, u8, 256)
+	b := collections.array_make(u8, 256, context.temp_allocator)
 	// the values that do not fit in an entry go after the directories: their offsets are counted here
 	ifd0 := 8
 	ifd0_n := 5
@@ -210,7 +210,7 @@ camera_tiff :: proc() -> []u8 {
 	focal_at := date_at + 20
 	lat_at := focal_at + 8
 	lon_at := lat_at + 24
-	collections.array_alloc_append_slice(&b, []u8{'M', 'M', 0, 42})
+	collections.append_slice(&b, []u8{'M', 'M', 0, 42})
 	put_u32be(&b, ifd0)
 	put_u16be(&b, ifd0_n)
 	tiff_entry(&b, 0x010F, 2, len(CAMERA_MAKE) + 1, make_at)
@@ -233,25 +233,25 @@ camera_tiff :: proc() -> []u8 {
 	tiff_entry(&b, 3, 2, 2, 'E' << 24)
 	tiff_entry(&b, 4, 5, 3, lon_at)
 	put_u32be(&b, 0)
-	collections.array_alloc_append_slice(&b, transmute([]u8)string(CAMERA_MAKE))
-	collections.array_alloc_append(&b, 0)
-	collections.array_alloc_append_slice(&b, transmute([]u8)string(CAMERA_MODEL))
-	collections.array_alloc_append(&b, 0)
+	collections.append_slice(&b, transmute([]u8)string(CAMERA_MAKE))
+	collections.append(&b, 0)
+	collections.append_slice(&b, transmute([]u8)string(CAMERA_MODEL))
+	collections.append(&b, 0)
 	put_u32be(&b, 1); put_u32be(&b, 320)
 	put_u32be(&b, 56); put_u32be(&b, 10)
-	collections.array_alloc_append_slice(&b, transmute([]u8)string("2026:06:14 19:42:00"))
-	collections.array_alloc_append(&b, 0)
+	collections.append_slice(&b, transmute([]u8)string("2026:06:14 19:42:00"))
+	collections.append(&b, 0)
 	put_u32be(&b, 35); put_u32be(&b, 1)
 	tiff_degrees(&b, CAMERA_LATITUDE)
 	tiff_degrees(&b, CAMERA_LONGITUDE)
-	return collections.array_alloc_slice(&b)
+	return collections.to_slice(&b)
 }
 
 // A BMP of 24 bits, bottom-up, its rows padded to four bytes.
 bmp :: proc(rgba: []u8, w, h: int) -> []u8 {
 	row := (w * 3 + 3) &~ 3
 	size := 54 + row * h
-	b := memory.allocator_make_slice(context.temp_allocator, u8, size)
+	b, _ := memory.make_slice(u8, size, context.temp_allocator)
 	le32 :: proc(b: []u8, at, v: int) { b[at], b[at + 1], b[at + 2], b[at + 3] = u8(v), u8(v >> 8), u8(v >> 16), u8(v >> 24) }
 	b[0], b[1] = 'B', 'M'
 	le32(b, 2, size)

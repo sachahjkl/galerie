@@ -18,10 +18,10 @@ MENU_WIDTH_EM :: 16
 
 // The entries of the menu bar, in the title bar after the icon.
 menu_bar :: proc(app: ^App, em: f32) {
-	if m := ui.menu_bar_button(fmt.printf_alloc(context.temp_allocator, "%s###mb_file", fmt.value(i18n.tr("File")))); ui.menu(m, em * MENU_WIDTH_EM) { file_menu(app) }
-	if m := ui.menu_bar_button(fmt.printf_alloc(context.temp_allocator, "%s###mb_edit", fmt.value(i18n.tr("Edit")))); ui.menu(m, em * MENU_WIDTH_EM) { edit_menu(app) }
-	if m := ui.menu_bar_button(fmt.printf_alloc(context.temp_allocator, "%s###mb_view", fmt.value(i18n.tr("View")))); ui.menu(m, em * MENU_WIDTH_EM) { view_menu(app) }
-	if m := ui.menu_bar_button(fmt.printf_alloc(context.temp_allocator, "%s###mb_image", fmt.value(i18n.tr("Image")))); ui.menu(m, em * MENU_WIDTH_EM) { image_menu(app) }
+	if m := ui.menu_bar_button(fmt.temp("{}###mb_file", i18n.tr("File"))); ui.menu(m, em * MENU_WIDTH_EM) { file_menu(app) }
+	if m := ui.menu_bar_button(fmt.temp("{}###mb_edit", i18n.tr("Edit"))); ui.menu(m, em * MENU_WIDTH_EM) { edit_menu(app) }
+	if m := ui.menu_bar_button(fmt.temp("{}###mb_view", i18n.tr("View"))); ui.menu(m, em * MENU_WIDTH_EM) { view_menu(app) }
+	if m := ui.menu_bar_button(fmt.temp("{}###mb_image", i18n.tr("Image"))); ui.menu(m, em * MENU_WIDTH_EM) { image_menu(app) }
 }
 
 @(private = "file")
@@ -29,8 +29,8 @@ file_menu :: proc(app: ^App) {
 	item(app, .Open)
 	item(app, .Open_Folder)
 	if ui.menu_submenu(i18n.tr("Recent pictures"), icon = ACTIONS[.Open].icon, disabled = app.settings.recent.count == 0) {
-		for p, i in collections.array_alloc_slice(&app.settings.recent) {
-			if ui.menu_item(fmt.printf_alloc(context.temp_allocator, "%s###recent%d", fmt.value(path.base_name(p)), fmt.value(i))).clicked { open_path(app, p) }
+		for p, i in collections.to_slice(&app.settings.recent) {
+			if ui.menu_item(fmt.temp("{}###recent{}", path.base_name(p), i)).clicked { open_path(app, p) }
 		}
 	}
 	ui.menu_separator()

@@ -24,10 +24,10 @@ the_title_bar_spans_the_window_above_the_details :: proc(t: ^testing.T) {
 	bar := session.get(s, "titlebar")
 	close := session.get(s, "wb_close")
 	panel := session.get(s, "info_scroll")
-	testing.expectf(t, bar.rect.min.x <= 0.5 && bar.rect.max.x >= w - 0.5, "the title bar spans the window: %f..%f of %f", fmt.value(bar.rect.min.x), fmt.value(bar.rect.max.x), fmt.value(w))
-	testing.expectf(t, close.rect.max.x >= w - 0.5, "the close button at the window's right edge: %f of %f", fmt.value(close.rect.max.x), fmt.value(w))
-	testing.expectf(t, panel.rect.min.y >= bar.rect.max.y, "the details under the title bar: %f vs %f", fmt.value(panel.rect.min.y), fmt.value(bar.rect.max.y))
-	testing.expectf(t, panel.rect.min.x > close.rect.min.x - 2 * (close.rect.max.x - close.rect.min.x) || panel.rect.max.x >= w - 0.5, "the panel at the right edge: %f..%f", fmt.value(panel.rect.min.x), fmt.value(panel.rect.max.x))
+	testing.expectf(t, bar.rect.min.x <= 0.5 && bar.rect.max.x >= w - 0.5, "the title bar spans the window: {}..{} of {}", bar.rect.min.x, bar.rect.max.x, w)
+	testing.expectf(t, close.rect.max.x >= w - 0.5, "the close button at the window's right edge: {} of {}", close.rect.max.x, w)
+	testing.expectf(t, panel.rect.min.y >= bar.rect.max.y, "the details under the title bar: {} vs {}", panel.rect.min.y, bar.rect.max.y)
+	testing.expectf(t, panel.rect.min.x > close.rect.min.x - 2 * (close.rect.max.x - close.rect.min.x) || panel.rect.max.x >= w - 0.5, "the panel at the right edge: {}..{}", panel.rect.min.x, panel.rect.max.x)
 }
 
 // A folder of `n` small pictures, for a strip longer than the window.
@@ -36,7 +36,7 @@ many :: proc(t: ^testing.T, n: int) -> string {
 	dir := samples(t)
 	img := image.create(64, 40, {200, 120, 40, 255}, context.temp_allocator)
 	data := png.encode(img.pixels, 64, 40, allocator = context.temp_allocator)
-	for i in 0 ..< n { _ = os.write_entire_file(fmt.printf_alloc(context.temp_allocator, "%s/z%03d.png", fmt.value(dir), fmt.value(i)), data) }
+	for i in 0 ..< n { _ = os.write_entire_file(fmt.temp("{}/z{:03d}.png", dir, i), data) }
 	return dir
 }
 
@@ -53,12 +53,12 @@ the_wheel_over_the_strip_scrolls_it :: proc(t: ^testing.T) {
 	at := session.center(strip)
 	session.wheel(s, at, {0, 3})
 	session.frames(s, 3)
-	testing.expectf(t, app.strip.scroll > before, "the vertical wheel moves the row across: %f then %f", fmt.value(before), fmt.value(app.strip.scroll))
+	testing.expectf(t, app.strip.scroll > before, "the vertical wheel moves the row across: {} then {}", before, app.strip.scroll)
 	testing.expect_value(t, app.preview.zoom, zoom)
 	mid := app.strip.scroll
 	session.wheel(s, at, {-2, 0})
 	session.frames(s, 3)
-	testing.expectf(t, app.strip.scroll < mid, "the horizontal wheel moves it back: %f then %f", fmt.value(mid), fmt.value(app.strip.scroll))
+	testing.expectf(t, app.strip.scroll < mid, "the horizontal wheel moves it back: {} then {}", mid, app.strip.scroll)
 	testing.expect_value(t, app.preview.zoom, zoom)
 	testing.expect_value(t, app.index, 0)
 }
@@ -70,12 +70,12 @@ a_thumbnail_drags_its_file_out :: proc(t: ^testing.T) {
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, strip_thumbs_ready, "the strip's thumbnails are drawn")
 	session.frames(s, 2)
-	entries := collections.array_alloc_slice(&app.folder.entries)
+	entries := collections.to_slice(&app.folder.entries)
 	e := entries[1]
-	cell := session.get(s, fmt.printf_alloc(context.temp_allocator, "cell%d", fmt.value(e.id)))
+	cell := session.get(s, fmt.temp("cell{}", e.id))
 	from := session.center(cell)
 	session.drag(s, from, from + {0, -120})
-	recorded := collections.array_alloc_slice(&app.drag_out.recorded)
+	recorded := collections.to_slice(&app.drag_out.recorded)
 	testing.expect_value(t, len(recorded), 1)
 	if len(recorded) == 1 { testing.expect_value(t, recorded[0], e.path) }
 }
@@ -98,9 +98,9 @@ frame_on_every_side :: proc(t: ^testing.T, prefs: []string, accent: session.Colo
 	s, app := start(t, sample_path(dir, .Glass), prefs = prefs)
 	session.wait_until(s, app, strip_thumbs_ready, "the strip's thumbnails are drawn")
 	session.frames(s, 4)
-	entries := collections.array_alloc_slice(&app.folder.entries)
+	entries := collections.to_slice(&app.folder.entries)
 	e := entries[app.index]
-	cell := session.get(s, fmt.printf_alloc(context.temp_allocator, "cell%d", fmt.value(e.id)))
+	cell := session.get(s, fmt.temp("cell{}", e.id))
 	img := session.capture(s)
 	session.save_png(s, shot)
 	r := cell.rect
@@ -120,14 +120,14 @@ frame_on_every_side :: proc(t: ^testing.T, prefs: []string, accent: session.Colo
 	for side, i in sides {
 		n := session.count_color(img, side[0], side[1], accent, 40)
 		all := (side[1].x - side[0].x) * (side[1].y - side[0].y)
-		testing.expectf(t, n * 10 >= all * 9, "the frame's %s side shows %d of %d pixels", fmt.value(names[i]), fmt.value(n), fmt.value(all))
+		testing.expectf(t, n * 10 >= all * 9, "the frame's {} side shows {} of {} pixels", names[i], n, all)
 	}
 }
 
 // Every cell of the strip has its thumbnail.
 strip_thumbs_ready :: proc(s: ^session.Session, app: ^App) -> bool {
 	if !shown_ready(s, app) { return false }
-	for e in collections.array_alloc_slice(&app.folder.entries) {
+	for e in collections.to_slice(&app.folder.entries) {
 		th := thumb_of(app, e, 0)
 		if th == nil || th.state != .Ready { return false }
 	}

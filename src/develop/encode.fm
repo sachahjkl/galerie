@@ -57,7 +57,7 @@ upright :: proc(tiff: []u8, size: [2]int, allocator: Allocator = context.allocat
 	if len(tiff) < 8 { return nil }
 	big := string(tiff[:2]) == "MM"
 	if !big && string(tiff[:2]) != "II" { return nil }
-	out := slice.clone_or_nil(allocator, tiff)
+	out, _ := slice.clone(tiff, allocator)
 	u16_at :: proc(b: []u8, at: int, big: bool) -> int {
 		if at < 0 || at + 2 > len(b) { return -1 }
 		return big ? int(b[at]) << 8 | int(b[at + 1]) : int(b[at + 1]) << 8 | int(b[at])
@@ -133,7 +133,7 @@ le32_put :: proc(b: []u8, v: u32) { b[0], b[1], b[2], b[3] = u8(v), u8(v >> 8), 
 png_with_exif :: proc(data, tiff: []u8, allocator: Allocator = context.allocator) -> []u8 {
 	at := 8 + 25
 	if len(data) < at { return data }
-	out := memory.allocator_make_slice(allocator, u8, len(data) + 12 + len(tiff))
+	out, _ := memory.make_slice(u8, len(data) + 12 + len(tiff), allocator)
 	copy(out, data[:at])
 	c := out[at:]
 	be32_put(c, u32(len(tiff)))
@@ -141,7 +141,7 @@ png_with_exif :: proc(data, tiff: []u8, allocator: Allocator = context.allocator
 	copy(c[8:], tiff)
 	be32_put(c[8 + len(tiff):], hash.crc32(c[4:][:4 + len(tiff)]))
 	copy(out[at + 12 + len(tiff):], data[at:])
-	memory.allocator_free_slice(allocator, data)
+	memory.free(data, allocator)
 	return out
 }
 
@@ -150,14 +150,14 @@ png_with_exif :: proc(data, tiff: []u8, allocator: Allocator = context.allocator
 jpeg_with_exif :: proc(data, tiff: []u8, allocator: Allocator = context.allocator) -> []u8 {
 	body := 2 + 6 + len(tiff)
 	if len(data) < 2 || body > 0xFFFF { return data }
-	out := memory.allocator_make_slice(allocator, u8, len(data) + 2 + body)
+	out, _ := memory.make_slice(u8, len(data) + 2 + body, allocator)
 	copy(out, data[:2])
 	s := out[2:]
 	s[0], s[1], s[2], s[3] = 0xFF, 0xE1, u8(body >> 8), u8(body)
 	copy(s[4:], transmute([]u8)string("Exif\x00\x00"))
 	copy(s[10:], tiff)
 	copy(out[4 + body:], data[2:])
-	memory.allocator_free_slice(allocator, data)
+	memory.free(data, allocator)
 	return out
 }
 
@@ -169,7 +169,7 @@ webp_with_exif :: proc(data, tiff: []u8, img: image.Image, allocator: Allocator 
 	exif_chunk := 8 + len(tiff) + pad
 	extended := string(data[12:16]) == "VP8X"
 	head := extended ? 0 : 18
-	out := memory.allocator_make_slice(allocator, u8, len(data) + head + exif_chunk)
+	out, _ := memory.make_slice(u8, len(data) + head + exif_chunk, allocator)
 	copy(out, data[:12])
 	at := 12
 	if !extended {
@@ -190,7 +190,7 @@ webp_with_exif :: proc(data, tiff: []u8, img: image.Image, allocator: Allocator 
 	le32_put(out[at + 4:], u32(len(tiff)))
 	copy(out[at + 8:], tiff)
 	le32_put(out[4:], u32(len(out) - 8))
-	memory.allocator_free_slice(allocator, data)
+	memory.free(data, allocator)
 	return out
 }
 
@@ -218,7 +218,7 @@ bmp :: proc(img: image.Image, allocator: Allocator = context.allocator) -> []u8 
 	w, h := flat.width, flat.height
 	row := (w * 3 + 3) &~ 3
 	size := 54 + row * h
-	b := memory.allocator_make_slice(allocator, u8, size)
+	b, _ := memory.make_slice(u8, size, allocator)
 	b[0], b[1] = 'B', 'M'
 	le32_put(b[2:], u32(size))
 	le32_put(b[10:], 54)

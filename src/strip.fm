@@ -75,7 +75,7 @@ strip_cell :: proc(app: ^App, em: f32, i: int) {
 	side := max(st.height - 2 * st.gap, f32(1))
 	ui.cell_row_next(st, i)
 	ui.next_merge({radius = radius})
-	cb := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.printf_alloc(context.temp_allocator, "###cell%d", fmt.value(e.id)))
+	cb := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.temp("###cell{}", e.id))
 	ui.a11y_default(cb, {role = .Button, name = e.name})
 	sig := ui.signal(cb)
 	if sig.clicked { go_to(app, i) }
@@ -94,16 +94,16 @@ strip_cell_inside :: proc(app: ^App, e: Entry, i: int, cell, side, radius: f32) 
 	if t != nil && t.state == .Ready {
 		// (width and height said too: thumb_picture sizes a box whose width is not said, and the place went with it)
 		ui.next({fixed_x = inset, fixed_y = inset, fixed_w = cell - 2 * inset, fixed_h = side - 2 * inset, width = ui.px(cell - 2 * inset), height = ui.px(side - 2 * inset)})
-		_ = ui.thumb_picture(fmt.printf_alloc(context.temp_allocator, "###t%d", fmt.value(e.id)), t, max(radius - inset, f32(0)))
+		_ = ui.thumb_picture(fmt.temp("###t{}", e.id), t, max(radius - inset, f32(0)))
 	} else {
 		ui.next({fixed_x = inset, fixed_y = inset, fixed_w = cell - 2 * inset, fixed_h = side - 2 * inset, font = ui.lucide_icons(), font_size = cell * 0.35, text_align = .Center})
-		if ui.tags("weak") { ui.label(fmt.printf_alloc(context.temp_allocator, "%s###i%d", fmt.value(lucide.IMAGE), fmt.value(e.id))) }
+		if ui.tags("weak") { ui.label(fmt.temp("{}###i{}", lucide.IMAGE, e.id)) }
 	}
 	if i == app.index {
 		r := ui.frame_new(Ring)
 		r^ = {color = ui.color("accent"), width = ring, radius = radius}
 		ui.next({fixed_x = 0, fixed_y = 0, fixed_w = cell, fixed_h = side, width = ui.px(cell), height = ui.px(side)})
-		_ = ui.custom(fmt.printf_alloc(context.temp_allocator, "###ring%d", fmt.value(e.id)), ring_draw, r)
+		_ = ui.custom(fmt.temp("###ring{}", e.id), ring_draw, r)
 	}
 }
 

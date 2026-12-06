@@ -1,7 +1,6 @@
 #module galerie_picture
 
 #import "std:collections"
-fmt :: #import "std:format"
 #import "std:hash"
 #import "std:memory"
 #import "std:testing"
@@ -76,7 +75,7 @@ a_large_picture_is_reduced_to_the_side_asked :: proc(t: ^testing.T) {
 every_frame_of_a_gif_is_read :: proc(t: ^testing.T) {
 	e: gif.Encoder
 	testing.expect(t, gif.begin(&e, 8, 8, 0, {}, allocator = context.temp_allocator))
-	frame := memory.allocator_make_slice(context.temp_allocator, u8, 8 * 8 * 4)
+	frame, _ := memory.make_slice(u8, 8 * 8 * 4, context.temp_allocator)
 	for k in 0 ..< 3 {
 		for &b, i in frame { b = (i % 4 == 3) ? 255 : 255 }   // (white, opaque)
 		for y in 0 ..< 2 { for x in 0 ..< 2 {
@@ -161,17 +160,17 @@ coded :: proc(w, h: int) -> image.Image {
 png_oriented :: proc(img: image.Image, o: int) -> []u8 {
 	data := png.encode(img.pixels, img.width, img.height, allocator = context.temp_allocator)
 	tiff := [26]u8{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, u8(o), 0, 0, 0, 0, 0, 0}
-	chunk := collections.array_alloc_make(context.temp_allocator, u8, 40)
+	chunk := collections.array_make(u8, 40, context.temp_allocator)
 	n := len(tiff)
-	collections.array_alloc_append_slice(&chunk, []u8{u8(n >> 24), u8(n >> 16), u8(n >> 8), u8(n), 'e', 'X', 'I', 'f'})
-	collections.array_alloc_append_slice(&chunk, tiff[:])
-	crc := hash.crc32(collections.array_alloc_slice(&chunk)[4:])
-	collections.array_alloc_append_slice(&chunk, []u8{u8(crc >> 24), u8(crc >> 16), u8(crc >> 8), u8(crc)})
-	out := collections.array_alloc_make(context.temp_allocator, u8, len(data) + chunk.count)
-	collections.array_alloc_append_slice(&out, data[:33])   // (the signature and IHDR)
-	collections.array_alloc_append_slice(&out, collections.array_alloc_slice(&chunk))
-	collections.array_alloc_append_slice(&out, data[33:])
-	return collections.array_alloc_slice(&out)
+	collections.append_slice(&chunk, []u8{u8(n >> 24), u8(n >> 16), u8(n >> 8), u8(n), 'e', 'X', 'I', 'f'})
+	collections.append_slice(&chunk, tiff[:])
+	crc := hash.crc32(collections.to_slice(&chunk)[4:])
+	collections.append_slice(&chunk, []u8{u8(crc >> 24), u8(crc >> 16), u8(crc >> 8), u8(crc)})
+	out := collections.array_make(u8, len(data) + chunk.count, context.temp_allocator)
+	collections.append_slice(&out, data[:33])   // (the signature and IHDR)
+	collections.append_slice(&out, collections.to_slice(&chunk))
+	collections.append_slice(&out, data[33:])
+	return collections.to_slice(&out)
 }
 
 // Each of the eight orientations shows the picture as EXIF says: every pixel where the tag puts it.
@@ -202,6 +201,6 @@ every_orientation_shows_upright :: proc(t: ^testing.T) {
 			c := at(p, x, y)
 			if c.r != u8(sx * 40) || c.g != u8(sy * 60) { wrong += 1 }
 		} }
-		testing.expectf(t, wrong == 0, "orientation %d: %d pixels misplaced", fmt.value(o), fmt.value(wrong))
+		testing.expectf(t, wrong == 0, "orientation {}: {} pixels misplaced", o, wrong)
 	}
 }

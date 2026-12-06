@@ -104,7 +104,7 @@ decode :: proc(data: []u8, o: Options, allocator: Allocator = context.allocator,
 	case .Svg:
 		rgba, w, h, ok := svg_pixels(data, o.svg_side > 0 ? o.svg_side : SVG_SIDE, o.fonts, o.face, allocator)
 		if !ok { return {}, .Damaged }
-		p.frames = memory.allocator_make_slice(allocator, Frame, 1)
+		p.frames, _ = memory.make_slice(Frame, 1, allocator)
 		p.frames[0] = {pixels = rgba}
 		p.size = {w, h}
 	case .Gif:
@@ -115,7 +115,7 @@ decode :: proc(data: []u8, o: Options, allocator: Allocator = context.allocator,
 	case .Png, .Jpeg, .Webp, .Bmp:
 		img, _, ok := image.decode(data, allocator)
 		if !ok { return {}, .Damaged }
-		p.frames = memory.allocator_make_slice(allocator, Frame, 1)
+		p.frames, _ = memory.make_slice(Frame, 1, allocator)
 		p.frames[0] = {pixels = img.pixels}
 		p.size = {img.width, img.height}
 	}
@@ -134,8 +134,8 @@ decode :: proc(data: []u8, o: Options, allocator: Allocator = context.allocator,
 }
 
 destroy :: proc(p: ^Picture, allocator: Allocator = context.allocator) {
-	for f in p.frames { memory.allocator_free_slice(allocator, f.pixels) }
-	memory.allocator_free_slice(allocator, p.frames)
+	for f in p.frames { memory.free(f.pixels, allocator) }
+	memory.free(p.frames, allocator)
 	exif.destroy(&p.meta, allocator)
 	p^ = {}
 }
@@ -149,7 +149,7 @@ thumbnail :: proc(data: []u8, side: int, fonts: ^font.State = nil, face: font.Fo
 	p, err := decode(data, {max_side = side, fonts = fonts, face = face, svg_side = side, still = true}, arena, loc)
 	if err != .None { return }
 	defer destroy(&p, arena)
-	px := memory.allocator_make_slice(allocator, u8, len(p.frames[0].pixels))
+	px, _ := memory.make_slice(u8, len(p.frames[0].pixels), allocator)
 	copy(px, p.frames[0].pixels)
 	return px, p.size.x, p.size.y, true
 }
@@ -161,12 +161,12 @@ turn :: proc(p: ^Picture, t: exif.Turn, allocator: Allocator = context.allocator
 		img := image.Image{pixels = f.pixels, width = p.size.x, height = p.size.y}
 		if t.mirror {
 			m := image.flip(img, true, allocator)
-			memory.allocator_free_slice(allocator, img.pixels)
+			memory.free(img.pixels, allocator)
 			img = m
 		}
 		if t.quarters % 4 != 0 {
 			r := image.rotate(img, t.quarters, allocator)
-			memory.allocator_free_slice(allocator, img.pixels)
+			memory.free(img.pixels, allocator)
 			img = r
 		}
 		f.pixels = img.pixels
@@ -184,7 +184,7 @@ reduce_size :: proc(p: ^Picture, side: int, allocator: Allocator = context.alloc
 	for &f in p.frames {
 		img := image.Image{pixels = f.pixels, width = p.size.x, height = p.size.y}
 		small := image.resize(img, w, h, .Box, allocator)
-		memory.allocator_free_slice(allocator, f.pixels)
+		memory.free(f.pixels, allocator)
 		f.pixels = small.pixels
 	}
 	p.size = {w, h}

@@ -62,7 +62,7 @@ info_body :: proc(app: ^App, em: f32) {
 	// (nothing shown: one weak line, so that the panel does not look broken; the body says what to do)
 	if p_path == "" {
 		ui.space(ui.SPACE_3)
-		if ui.tags("weak") { ui.label(fmt.printf_alloc(context.temp_allocator, "%s###info_none", fmt.value(i18n.tr("No picture is open.")))) }
+		if ui.tags("weak") { ui.label(fmt.temp("{}###info_none", i18n.tr("No picture is open."))) }
 		return
 	}
 	heading(i18n.tr("File"), em)
@@ -72,17 +72,17 @@ info_body :: proc(app: ^App, em: f32) {
 	if app.index >= 0 && app.index < app.folder.entries.count {
 		e := app.folder.entries.data[app.index]
 		field(i18n.tr("Size"), timefmt.size(e.size), "size")
-		field(i18n.tr("Changed"), timefmt.moment(f64(e.modified), f64(time.time_to_unix_nano(time.now())) / 1e6, timefmt.local_offset_minutes()), "changed")
+		field(i18n.tr("Changed"), timefmt.moment(f64(e.modified), f64(time.instant_to_unix_nanoseconds(time.instant_now())) / 1e6, timefmt.local_offset_minutes()), "changed")
 	}
 	if s == nil || s.state != .Ready { return }
 	p := &s.picture
 	field(i18n.tr("Kind"), format_name(p.format), "kind")
-	field(i18n.tr("Pixels"), fmt.printf_alloc(context.temp_allocator, "%d × %d (%.1f MP)", fmt.value(p.source.x), fmt.value(p.source.y), fmt.value(f64(p.source.x * p.source.y) / 1e6)), "pixels")
-	if p.size != p.source { field(i18n.tr("Shown at"), fmt.printf_alloc(context.temp_allocator, "%d × %d", fmt.value(p.size.x), fmt.value(p.size.y)), "reduced") }
+	field(i18n.tr("Pixels"), fmt.temp("{} × {} ({:.1f} MP)", p.source.x, p.source.y, f64(p.source.x * p.source.y) / 1e6), "pixels")
+	if p.size != p.source { field(i18n.tr("Shown at"), fmt.temp("{} × {}", p.size.x, p.size.y), "reduced") }
 	if len(p.frames) > 1 {
 		total := 0
 		for f in p.frames { total += f.delay_ms }
-		field(i18n.tr("Animation"), fmt.printf_alloc(context.temp_allocator, i18n.tr("%d frames, %.1f s"), fmt.value(len(p.frames)), fmt.value(f64(total) / 1000)), "frames")
+		field(i18n.tr("Animation"), fmt.temp(i18n.tr("{} frames, {:.1f} s"), len(p.frames), f64(total) / 1000), "frames")
 	}
 	if !p.opaque { field(i18n.tr("Transparency"), i18n.tr("yes"), "alpha") }
 	camera(p.meta, em)
@@ -99,24 +99,24 @@ info_body :: proc(app: ^App, em: f32) {
 @(private = "file")
 camera :: proc(m: exif.Info, em: f32) {
 	if !m.found { return }
-	words := collections.array_alloc_make(context.temp_allocator, string, 6)
-	if e := exif.exposure_words(m.exposure); e != "" { collections.array_alloc_append(&words, e) }
-	if m.f_number > 0 { collections.array_alloc_append(&words, fmt.printf_alloc(context.temp_allocator, "f/%.3g", fmt.value(m.f_number))) }
-	if m.iso > 0 { collections.array_alloc_append(&words, fmt.printf_alloc(context.temp_allocator, "ISO %d", fmt.value(m.iso))) }
+	words := collections.array_make(string, 6, context.temp_allocator)
+	if e := exif.exposure_words(m.exposure); e != "" { collections.append(&words, e) }
+	if m.f_number > 0 { collections.append(&words, fmt.temp("f/{:.3g}", m.f_number)) }
+	if m.iso > 0 { collections.append(&words, fmt.temp("ISO {}", m.iso)) }
 	if m.focal > 0 {
-		f := fmt.printf_alloc(context.temp_allocator, "%.4g mm", fmt.value(m.focal))
-		if m.focal_35 > 0 && f64(m.focal_35) != m.focal { f = fmt.printf_alloc(context.temp_allocator, i18n.tr("%s (%d mm in 35 mm)"), fmt.value(f), fmt.value(m.focal_35)) }
-		collections.array_alloc_append(&words, f)
+		f := fmt.temp("{:.4g} mm", m.focal)
+		if m.focal_35 > 0 && f64(m.focal_35) != m.focal { f = fmt.temp(i18n.tr("{} ({} mm in 35 mm)"), f, m.focal_35) }
+		collections.append(&words, f)
 	}
-	if m.bias != 0 { collections.array_alloc_append(&words, fmt.printf_alloc(context.temp_allocator, "%+.2g EV", fmt.value(m.bias))) }
-	device := strings.trim_space(strings.concatenate(context.temp_allocator, []string{m.make, " ", m.model}) or_else "")
+	if m.bias != 0 { collections.append(&words, fmt.temp("{:+.2g} EV", m.bias)) }
+	device := strings.trim_space(strings.concatenate([]string{m.make, " ", m.model}, context.temp_allocator) or_else "")
 	// (many cameras repeat their make in their model: "Canon Canon EOS R6")
 	if m.make != "" && strings.has_prefix(m.model, m.make) { device = m.model }
 	if device == "" && words.count == 0 && m.taken == "" && !m.gps && m.artist == "" && m.copyright == "" { return }
 	heading(i18n.tr("Camera"), em)
 	if device != "" { field(i18n.tr("Camera"), device, "device") }
 	if m.lens != "" { field(i18n.tr("Lens"), m.lens, "lens") }
-	if words.count > 0 { field(i18n.tr("Exposure"), strings.join(context.temp_allocator, collections.array_alloc_slice(&words), " · ") or_else "", "exposure") }
+	if words.count > 0 { field(i18n.tr("Exposure"), strings.join(collections.to_slice(&words), " · ", context.temp_allocator) or_else "", "exposure") }
 	if m.flash >= 0 { field(i18n.tr("Flash"), m.flash & 1 != 0 ? i18n.tr("fired") : i18n.tr("did not fire"), "flash") }
 	if m.taken != "" { field(i18n.tr("Taken"), taken_words(m.taken), "taken") }
 	if m.software != "" { field(i18n.tr("Software"), m.software, "software") }
@@ -125,7 +125,7 @@ camera :: proc(m: exif.Info, em: f32) {
 	if m.description != "" { field(i18n.tr("Description"), m.description, "description") }
 	if m.gps {
 		field(i18n.tr("Place"), place_words(m.latitude, m.longitude), "place")
-		if m.altitude != 0 { field(i18n.tr("Altitude"), fmt.printf_alloc(context.temp_allocator, "%.0f m", fmt.value(m.altitude)), "altitude") }
+		if m.altitude != 0 { field(i18n.tr("Altitude"), fmt.temp("{:.0f} m", m.altitude), "altitude") }
 	}
 }
 
@@ -133,12 +133,12 @@ camera :: proc(m: exif.Info, em: f32) {
 @(private = "file")
 taken_words :: proc(s: string) -> string {
 	if len(s) < 16 { return s }
-	return fmt.printf_alloc(context.temp_allocator, "%s-%s-%s %s", fmt.value(s[0:4]), fmt.value(s[5:7]), fmt.value(s[8:10]), fmt.value(s[11:16]))
+	return fmt.temp("{}-{}-{} {}", s[0:4], s[5:7], s[8:10], s[11:16])
 }
 
 // Degrees as a map reads them: 48.858222° N, 2.294500° E.
 place_words :: proc(lat, lon: f64) -> string {
-	return fmt.printf_alloc(context.temp_allocator, "%.6f° %s, %.6f° %s", fmt.value(abs(lat)), fmt.value(lat < 0 ? "S" : "N"), fmt.value(abs(lon)), fmt.value(lon < 0 ? "W" : "E"))
+	return fmt.temp("{:.6f}° {}, {:.6f}° {}", abs(lat), lat < 0 ? "S" : "N", abs(lon), lon < 0 ? "W" : "E")
 }
 
 // The colour under the pointer: its square, its value, where it is.
@@ -152,7 +152,7 @@ pixel_field :: proc(app: ^App, em: f32) {
 	if !sh.on {
 		if ui.tags("weak") {
 			ui.next({width = ui.fill()})
-			ui.label(fmt.printf_alloc(context.temp_allocator, "%s###pixel_none", fmt.value(i18n.tr("Point at the picture"))))
+			ui.label(fmt.temp("{}###pixel_none", i18n.tr("Point at the picture")))
 		}
 		return
 	}
@@ -163,18 +163,18 @@ pixel_field :: proc(app: ^App, em: f32) {
 		_ = ui.build_box({.Draw_Background, .Draw_Border}, "###swatch")
 		ui.space(ui.SPACE_2)
 		ui.next({width = ui.fill(), flags = {.Selectable}})
-		ui.label(fmt.printf_alloc(context.temp_allocator, "#%02X%02X%02X###pixel_hex", fmt.value(c.r), fmt.value(c.g), fmt.value(c.b)))
+		ui.label(fmt.temp("#{:02X}{:02X}{:02X}###pixel_hex", c.r, c.g, c.b))
 	}
-	field(i18n.tr("Colour"), fmt.printf_alloc(context.temp_allocator, "%d, %d, %d", fmt.value(c.r), fmt.value(c.g), fmt.value(c.b)), "pixel_rgb")
-	if c.a != 255 { field(i18n.tr("Opacity"), fmt.printf_alloc(context.temp_allocator, "%d %%", fmt.value(int(math.round(f32(c.a) / 2.55)))), "pixel_alpha") }
-	field(i18n.tr("At"), fmt.printf_alloc(context.temp_allocator, "%d, %d", fmt.value(sh.at.x), fmt.value(sh.at.y)), "pixel_at")
+	field(i18n.tr("Colour"), fmt.temp("{}, {}, {}", c.r, c.g, c.b), "pixel_rgb")
+	if c.a != 255 { field(i18n.tr("Opacity"), fmt.temp("{} %", int(math.round(f32(c.a) / 2.55))), "pixel_alpha") }
+	field(i18n.tr("At"), fmt.temp("{}, {}", sh.at.x, sh.at.y), "pixel_at")
 }
 
 @(private = "file")
 heading :: proc(text: string, em: f32) {
 	ui.space(ui.SPACE_2)
 	ui.next({width = ui.fill(), font_size = em * 0.8})
-	if ui.tags("weak") { ui.label(fmt.printf_alloc(context.temp_allocator, "%s###h_%s", fmt.value(strings.to_upper_alloc(context.temp_allocator, text)), fmt.value(text))) }
+	if ui.tags("weak") { ui.label(fmt.temp("{}###h_{}", strings.to_upper(text, context.temp_allocator) or_else text, text)) }
 	ui.space(ui.SPACE_1)
 }
 
@@ -185,9 +185,9 @@ field :: proc(label, value, id: string) {
 	ui.next({width = ui.fill(), axis = .X, height = ui.children_sum()})
 	if ui.row() {
 		ui.next({width = ui.px(em * 6.2)})
-		if ui.tags("weak") { ui.label(fmt.printf_alloc(context.temp_allocator, "%s###l_%s", fmt.value(label), fmt.value(id))) }
+		if ui.tags("weak") { ui.label(fmt.temp("{}###l_{}", label, id)) }
 		ui.next({width = ui.fill()})
-		_ = ui.paragraph(fmt.printf_alloc(context.temp_allocator, "%s###v_%s", fmt.value(value), fmt.value(id)))
+		_ = ui.paragraph(fmt.temp("{}###v_{}", value, id))
 	}
 }
 

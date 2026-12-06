@@ -161,7 +161,7 @@ crop_bar :: proc(app: ^App) {
 crop_bar_items :: proc(app: ^App) {
 	c := &app.edit.crop
 	ui.space(ui.SPACE_2)
-	words := memory.allocator_make_slice(context.temp_allocator, string, len(CROP_RATIO_WORDS))
+	words, _ := memory.make_slice(string, len(CROP_RATIO_WORDS), context.temp_allocator)
 	for w, i in CROP_RATIO_WORDS { words[i] = i18n.tr(w) }
 	if ui.segmented("###crop_ratio", words, &c.ratio) { c.rect = fit_ratio(app, c.rect) }
 	ui.space(ui.CONTROL_GAP)
@@ -304,5 +304,5 @@ round2 :: proc(v: [2]f32) -> [2]f32 { return {math.round(v.x), math.round(v.y)} 
 crop_words :: proc(app: ^App) -> string {
 	c := &app.edit.crop
 	size := app.shown.hi - app.shown.lo
-	return fmt.printf_alloc(context.temp_allocator, "%d × %d", fmt.value(int(c.rect.z * size.x)), fmt.value(int(c.rect.w * size.y)))
+	return fmt.temp("{} × {}", int(c.rect.z * size.x), int(c.rect.w * size.y))
 }

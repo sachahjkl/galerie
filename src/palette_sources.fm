@@ -27,7 +27,7 @@ palette_sources_add :: proc(app: ^App) {
 
 // The palette opened on a source.
 palette_open_on :: proc(app: ^App, prefix: ui.Palette_Prefix) {
-	ui.palette_open(&app.palette, fmt.printf_alloc(context.temp_allocator, "%c", fmt.value(ui.palette_prefix_char(prefix))))
+	ui.palette_open(&app.palette, fmt.temp("{:c}", rune(ui.palette_prefix_char(prefix))))
 }
 
 // Every picture of the folder; the palette's search ranks them.
@@ -36,11 +36,11 @@ pictures_read :: proc(p: ^ui.Command_Palette, src: ^ui.Palette_Source, q: ui.Pal
 	app := (^App)(src.user)
 	a: ui.Palette_Answer
 	al := ui.palette_answer_allocator(&a)
-	items := collections.array_alloc_make(al, ui.Palette_Item, app.folder.entries.count)
-	for e, i in collections.array_alloc_slice(&app.folder.entries) {
-		collections.array_alloc_append(&items, ui.palette_item_clone({id = fmt.printf_alloc(context.temp_allocator, "%d", fmt.value(i)), title = e.name, icon = lucide.IMAGE}, al))
+	items := collections.array_make(ui.Palette_Item, app.folder.entries.count, al)
+	for e, i in collections.to_slice(&app.folder.entries) {
+		collections.append(&items, ui.palette_item_clone({id = fmt.temp("{}", i), title = e.name, icon = lucide.IMAGE}, al))
 	}
-	a.items = collections.array_alloc_slice(&items)
+	a.items = collections.to_slice(&items)
 	ui.palette_answer(q, &a)
 }
 
@@ -48,7 +48,7 @@ pictures_read :: proc(p: ^ui.Command_Palette, src: ^ui.Palette_Source, q: ui.Pal
 @(private = "file")
 pictures_mark :: proc(src: ^ui.Palette_Source, id: string) -> bool {
 	app := (^App)(src.user)
-	return id == fmt.printf_alloc(context.temp_allocator, "%d", fmt.value(app.index))
+	return id == fmt.temp("{}", app.index)
 }
 
 @(private = "file")

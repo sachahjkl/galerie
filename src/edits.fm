@@ -65,12 +65,12 @@ Edit_Job :: struct {
 @(private = "file")
 edit :: proc(app: ^App, job: Edit_Job) {
 	heap := os.heap_allocator()
-	j := memory.allocator_new(heap, Edit_Job)
+	j, _ := memory.new(Edit_Job, heap)
 	j^ = job
 	j.app = app
-	j.path = strings.clone_or_empty(heap, job.path)
-	j.in_trash = strings.clone_or_empty(heap, job.in_trash)
-	j.to = strings.clone_or_empty(heap, job.to)
+	j.path = strings.clone(job.path, heap) or_else ""
+	j.in_trash = strings.clone(job.in_trash, heap) or_else ""
+	j.to = strings.clone(job.to, heap) or_else ""
 	if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
 }
 
@@ -79,14 +79,14 @@ edit_lost :: proc(data: rawptr) { edit_free((^Edit_Job)(data)) }
 @(private = "file")
 edit_free :: proc(j: ^Edit_Job) {
 	heap := os.heap_allocator()
-	memory.allocator_free_string(heap, j.path)
-	memory.allocator_free_string(heap, j.in_trash)
-	memory.allocator_free_string(heap, j.to)
-	memory.allocator_free_string(heap, j.mime)
-	memory.allocator_free_slice(heap, j.rgba)
-	memory.allocator_free_slice(heap, j.png)
-	memory.allocator_free_string(heap, j.out)
-	memory.allocator_free(heap, j)
+	memory.free(j.path, heap)
+	memory.free(j.in_trash, heap)
+	memory.free(j.to, heap)
+	memory.free(j.mime, heap)
+	memory.free(j.rgba, heap)
+	memory.free(j.png, heap)
+	memory.free(j.out, heap)
+	memory.free(j, heap)
 }
 
 ////////////////////////////////
@@ -132,10 +132,10 @@ turn_path :: proc(app: ^App, target_path: string, quarters: int, undoing: bool, 
 @(private = "file")
 view_turn :: proc(app: ^App, target_path: string, quarters: int) {
 	heap := os.heap_allocator()
-	if cur, exists := collections.map_alloc_get(&app.turns, target_path); exists {
-		collections.map_alloc_set(&app.turns, target_path, cur + quarters)
+	if cur, exists := collections.get(&app.turns, target_path); exists {
+		collections.set(&app.turns, target_path, cur + quarters)
 	} else {
-		collections.map_alloc_set(&app.turns, strings.clone_or_empty(heap, target_path), quarters)
+		collections.set(&app.turns, strings.clone(target_path, heap) or_else "", quarters)
 	}
 }
 
@@ -154,9 +154,9 @@ draw_on_current :: proc(app: ^App) {
 		if !ok { return }
 		heap := os.heap_allocator()
 		p := current_path(app)
-		if p == "" { memory.allocator_free_slice(heap, rgba); return }
-		j := memory.allocator_new(heap, Edit_Job)
-		j^ = {app = app, kind = .Save_Drawn, path = strings.clone_or_empty(heap, p), rgba = rgba, size = size}
+		if p == "" { memory.free(rgba, heap); return }
+		j, _ := memory.new(Edit_Job, heap)
+		j^ = {app = app, kind = .Save_Drawn, path = strings.clone(p, heap) or_else "", rgba = rgba, size = size}
 		if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
 	}
 	p := s.picture
@@ -168,8 +168,8 @@ rename_ask :: proc(app: ^App) {
 	p := current_path(app)
 	if p == "" { return }
 	heap := os.heap_allocator()
-	memory.allocator_free_string(heap, app.rename_path)
-	app.rename_path = strings.clone_or_empty(heap, p)
+	memory.free(app.rename_path, heap)
+	app.rename_path = strings.clone(p, heap) or_else ""
 	name := path.base_name(p)
 	ui.line_edit_set(&app.rename_field, name)
 	// (the stem chosen, as a file manager does: the extension stays unless the person goes there)
@@ -182,7 +182,7 @@ RENAME_PROMPT :: "galerie_rename"
 // At each build: the rename's answer.
 rename_follow :: proc(app: ^App) {
 	if ui.prompt_answer(RENAME_PROMPT) != .Confirmed || app.rename_path == "" { return }
-	name := strings.trim_space(string(collections.array_alloc_slice(&app.rename_field.buf)))
+	name := strings.trim_space(string(collections.to_slice(&app.rename_field.buf)))
 	if name == "" || name == path.base_name(app.rename_path) || strings.contains_any(name, "/\\") { return }
 	to := fsx.path_join(path.parent(app.rename_path), name, allocator = context.temp_allocator)
 	edit(app, {kind = .Rename, path = app.rename_path, to = to})
@@ -196,8 +196,8 @@ paste_new :: proc(app: ^App) {
 	if dir == "" && current_path(app) != "" { dir = path.parent(current_path(app)) }
 	if dir == "" { return }
 	heap := os.heap_allocator()
-	memory.allocator_free_string(heap, app.paste_dir)
-	app.paste_dir = strings.clone_or_empty(heap, dir)
+	memory.free(app.paste_dir, heap)
+	app.paste_dir = strings.clone(dir, heap) or_else ""
 	if !ui.paste_request(ui.key_from_string(0, PASTE_KEY_NAME), {.Image}) { say(app, i18n.tr("The clipboard holds no picture")) }
 }
 
@@ -210,16 +210,16 @@ paste_follow :: proc(app: ^App) {
 	if !ok || app.paste_dir == "" { return }
 	if a.kind == .Nothing || len(a.image.data) == 0 { say(app, i18n.tr("The clipboard holds no picture")); return }
 	heap := os.heap_allocator()
-	j := memory.allocator_new(heap, Edit_Job)
-	j^ = {app = app, kind = .Paste, to = strings.clone_or_empty(heap, app.paste_dir), mime = strings.clone_or_empty(heap, a.image.mime)}
-	j.rgba = memory.allocator_make_slice(heap, u8, len(a.image.data))
+	j, _ := memory.new(Edit_Job, heap)
+	j^ = {app = app, kind = .Paste, to = strings.clone(app.paste_dir, heap) or_else "", mime = strings.clone(a.image.mime, heap) or_else ""}
+	j.rgba, _ = memory.make_slice(u8, len(a.image.data), heap)
 	copy(j.rgba, a.image.data)
 	if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
 }
 
 // Ctrl+Z: the last change put back; it goes to the redo list.
 undo_last :: proc(app: ^App) {
-	u, ok := collections.array_alloc_pop(&app.undo)
+	u, ok := collections.pop(&app.undo)
 	if !ok { return }
 	defer undo_free(u)
 	redo := u
@@ -231,12 +231,12 @@ undo_last :: proc(app: ^App) {
 		recipe_restore(app, u.path, u.recipe)
 	case .Rename: edit(app, {kind = .Rename, path = u.path, to = u.in_trash, undoing = true})
 	}
-	collections.array_alloc_append(&app.redo, undo_clone(redo))
+	collections.append(&app.redo, undo_clone(redo))
 }
 
 // Ctrl+Y: the last change put back done again; its undo keeps the rest of the redo list.
 redo_last :: proc(app: ^App) {
-	r, ok := collections.array_alloc_pop(&app.redo)
+	r, ok := collections.pop(&app.redo)
 	if !ok { return }
 	defer undo_free(r)
 	switch r.kind {
@@ -254,7 +254,7 @@ undo_push :: proc(app: ^App, u: Undo, keep_redo: bool = false) {
 		for k := 0; k + 1 < app.undo.count; k += 1 { app.undo.data[k] = app.undo.data[k + 1] }
 		app.undo.count -= 1
 	}
-	collections.array_alloc_append(&app.undo, undo_clone(u))
+	collections.append(&app.undo, undo_clone(u))
 	if !keep_redo { redo_clear(app) }
 }
 
@@ -262,25 +262,25 @@ undo_push :: proc(app: ^App, u: Undo, keep_redo: bool = false) {
 undo_clone :: proc(u: Undo) -> Undo {
 	heap := os.heap_allocator()
 	c := u
-	c.path = strings.clone_or_empty(heap, u.path)
-	c.in_trash = strings.clone_or_empty(heap, u.in_trash)
+	c.path = strings.clone(u.path, heap) or_else ""
+	c.in_trash = strings.clone(u.in_trash, heap) or_else ""
 	return c
 }
 
 redo_clear :: proc(app: ^App) {
-	for r in collections.array_alloc_slice(&app.redo) { undo_free(r) }
+	for r in collections.to_slice(&app.redo) { undo_free(r) }
 	app.redo.count = 0
 }
 
 @(private = "file")
 undo_free :: proc(u: Undo) {
 	heap := os.heap_allocator()
-	memory.allocator_free_string(heap, u.path)
-	memory.allocator_free_string(heap, u.in_trash)
+	memory.free(u.path, heap)
+	memory.free(u.in_trash, heap)
 }
 
 undo_clear :: proc(app: ^App) {
-	for u in collections.array_alloc_slice(&app.undo) { undo_free(u) }
+	for u in collections.to_slice(&app.undo) { undo_free(u) }
 	app.undo.count = 0
 	redo_clear(app)
 }
@@ -302,21 +302,21 @@ edit_work :: proc(data: rawptr) {
 	case .Turn:
 		bytes, ok_read := fsx.read_all(j.path, heap)
 		if !ok_read { return }
-		defer memory.allocator_free_slice(heap, bytes)
+		defer memory.free(bytes, heap)
 		info := exif.read(bytes, context.temp_allocator)
 		t := exif.orientation_turn(info.orientation)
 		t.quarters += j.quarters
 		out, result := exif.set_orientation(bytes, exif.turn_orientation(t), heap)
 		j.turned = result
 		if result == .Refused { j.ok = true; return }
-		defer memory.allocator_free_slice(heap, out)
+		defer memory.free(out, heap)
 		// (a person's file: on the disk when it returns, its mode and owner kept, a link written through)
 		j.ok = fsx.write_atomic(j.path, out, fsx.DOCUMENT)
 		if j.ok { j.file = file_stamp(j.path) }
 	case .Copy:
 		bytes, ok_read := fsx.read_all(j.path, heap)
 		if !ok_read { return }
-		defer memory.allocator_free_slice(heap, bytes)
+		defer memory.free(bytes, heap)
 		p, failure := picture.decode(bytes, {still = true}, heap)
 		if failure != .None { return }
 		defer picture.destroy(&p, heap)
@@ -327,9 +327,9 @@ edit_work :: proc(data: rawptr) {
 		j.ok = true
 	case .Rename:
 		// (never over another file: the new name is claimed first, then the picture renamed over that empty file; a
-		// name taken is refused. os.path_exists then a rename let a file made between the two be written over)
+		// name taken is refused. os.exists then a rename let a file made between the two be written over)
 		if !claim_name(j.to) { return }
-		j.ok = os.rename_file(j.path, j.to)
+		j.ok = os.rename(j.path, j.to) == .None
 		if !j.ok { _ = os.remove(j.to) }
 	case .Paste:
 		// (a PNG is written as the clipboard held it; another type is decoded and encoded)
@@ -337,20 +337,18 @@ edit_work :: proc(data: rawptr) {
 		if j.mime != "image/png" {
 			img, got := platform.clipboard_image_decode(j.mime, j.rgba, heap)
 			if !got { return }
-			defer memory.allocator_free_slice(heap, img.rgba)
+			defer memory.free(img.rgba, heap)
 			data_out = png.encode(img.rgba, img.size.x, img.size.y, allocator = heap)
 			if data_out == nil { return }
 		}
-		defer if j.mime != "image/png" { memory.allocator_free_slice(heap, data_out) }
-		stamp := time.now()
-		y, mo, d := time.date(stamp)
-		hh, mm, ss := time.clock(stamp)
-		fname := fmt.printf_alloc(context.temp_allocator, "Pasted %04d-%02d-%02d %02d.%02d.%02d.png", fmt.value(y), fmt.value(int(mo)), fmt.value(d), fmt.value(hh), fmt.value(mm), fmt.value(ss))
+		defer if j.mime != "image/png" { memory.free(data_out, heap) }
+		dt := time.plain_date_time_from_instant_utc(time.instant_now())
+		fname := fmt.temp("Pasted {:04d}-{:02d}-{:02d} {:02d}.{:02d}.{:02d}.png", dt.date.year, dt.date.month, dt.date.day, dt.time.hour, dt.time.minute, dt.time.second)
 		base_name := fsx.path_join(j.to, fname, allocator = context.temp_allocator)
 		j.out, j.ok = write_new(base_name, data_out, heap)
 	case .Save_Drawn:
 		data_out := png.encode(j.rgba, j.size.x, j.size.y, allocator = heap)
-		defer memory.allocator_free_slice(heap, data_out)
+		defer memory.free(data_out, heap)
 		j.out, j.ok = write_new(j.path, data_out, heap, "drawn")
 	}
 }
@@ -359,7 +357,7 @@ edit_work :: proc(data: rawptr) {
 file_stamp :: proc(target_path: string) -> [2]i64 {
 	fi, err := os.stat(target_path, context.temp_allocator)
 	if err != .None { return {} }
-	return {fi.size, time.time_to_unix_nano(fi.modification_time) / 1_000_000}
+	return {fi.size, i64(time.instant_to_unix_nanoseconds(fi.modification_time) / 1_000_000)}
 }
 
 // "<stem> (<word>).png" beside `target_path`, with a number when that name is taken; claimed (claim_name): nobody else has it
@@ -371,13 +369,13 @@ free_name :: proc(target_path, word: string, allocator: Allocator) -> string {
 	for n in 1 ..< 1000 {
 		name: string
 		switch {
-		case word == "" && n == 1: name = fmt.printf_alloc(context.temp_allocator, "%s.png", fmt.value(stem))
-		case word == "":           name = fmt.printf_alloc(context.temp_allocator, "%s (%d).png", fmt.value(stem), fmt.value(n))
-		case n == 1:               name = fmt.printf_alloc(context.temp_allocator, "%s (%s).png", fmt.value(stem), fmt.value(word))
-		case:                      name = fmt.printf_alloc(context.temp_allocator, "%s (%s %d).png", fmt.value(stem), fmt.value(word), fmt.value(n))
+		case word == "" && n == 1: name = fmt.temp("{}.png", stem)
+		case word == "":           name = fmt.temp("{} ({}).png", stem, n)
+		case n == 1:               name = fmt.temp("{} ({}).png", stem, word)
+		case:                      name = fmt.temp("{} ({} {}).png", stem, word, n)
 		}
 		full := fsx.path_join(dir, name, allocator = context.temp_allocator)
-		if claim_name(full) { return strings.clone_or_empty(allocator, full) }
+		if claim_name(full) { return strings.clone(full, allocator) or_else "" }
 	}
 	return ""
 }
@@ -405,7 +403,7 @@ edit_done :: proc(data: rawptr, _: u64) {
 	name := path.base_name(j.path)
 	switch j.kind {
 	case .Trash:
-		if !j.ok { say(app, i18n.tr("%s cannot go to the trash"), fmt.value(name)); return }
+		if !j.ok { say(app, i18n.tr("{} cannot go to the trash"), name); return }
 		at := entry_index(app, j.path)
 		shown := current_path(app) == j.path
 		loader_forget(app, j.path)
@@ -419,14 +417,14 @@ edit_done :: proc(data: rawptr, _: u64) {
 			app.index -= 1
 		}
 		undo_push(app, {kind = .Trash, path = j.path, in_trash = j.in_trash}, j.redoing)
-		ui.announce(&app.announcer, .Info, fmt.printf_alloc(context.temp_allocator, i18n.tr("%s is in the trash"), fmt.value(name)), i18n.tr("Ctrl+Z puts it back"), action = proc(user: rawptr) { undo_last((^App)(user)) }, user = app)
+		ui.announce(&app.announcer, .Info, fmt.temp(i18n.tr("{} is in the trash"), name), i18n.tr("Ctrl+Z puts it back"), action = proc(user: rawptr) { undo_last((^App)(user)) }, user = app)
 	case .Put_Back:
-		if !j.ok { say(app, i18n.tr("%s cannot be put back: a file has its name"), fmt.value(name)); return }
+		if !j.ok { say(app, i18n.tr("{} cannot be put back: a file has its name"), name); return }
 		folder_list(app, j.path)
-		say(app, i18n.tr("%s is back"), fmt.value(name))
+		say(app, i18n.tr("{} is back"), name)
 	case .Turn:
 		if !j.ok {
-			say(app, i18n.tr("%s cannot be written: it is turned in the view only"), fmt.value(name))
+			say(app, i18n.tr("{} cannot be written: it is turned in the view only"), name)
 			view_turn(app, j.path, j.quarters)
 		} else if j.turned == .Refused {
 			view_turn(app, j.path, j.quarters)
@@ -440,21 +438,21 @@ edit_done :: proc(data: rawptr, _: u64) {
 		}
 		if !j.undoing { undo_push(app, {kind = .Turn, path = j.path, quarters = j.quarters}, j.redoing) }
 	case .Copy:
-		if !j.ok { say(app, i18n.tr("%s cannot be copied"), fmt.value(name)); return }
+		if !j.ok { say(app, i18n.tr("{} cannot be copied"), name); return }
 		platform.clipboard_set(app.main.win, {image = platform.Clipboard_Image{rgba = j.rgba, size = j.size, png = j.png}})
 		ui.announce(&app.announcer, .Good, i18n.tr("The picture is copied"))
 	case .Rename:
-		if !j.ok { say(app, i18n.tr("%s cannot be renamed: the name is taken or the folder refuses"), fmt.value(name)); return }
+		if !j.ok { say(app, i18n.tr("{} cannot be renamed: the name is taken or the folder refuses"), name); return }
 		edit_renamed(app, j.path, j.to)
 		if !j.undoing { undo_push(app, {kind = .Rename, path = j.to, in_trash = j.path}, j.redoing) }
 		folder_list(app, j.to)
 	case .Paste:
 		if !j.ok { say(app, i18n.tr("The clipboard holds no picture")); return }
-		ui.announce(&app.announcer, .Good, fmt.printf_alloc(context.temp_allocator, i18n.tr("Pasted as %s"), fmt.value(path.base_name(j.out))))
+		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Pasted as {}"), path.base_name(j.out)))
 		folder_list(app, j.out)
 	case .Save_Drawn:
-		if !j.ok { say(app, i18n.tr("%s cannot be written"), fmt.value(path.base_name(j.out))); return }
-		ui.announce(&app.announcer, .Good, fmt.printf_alloc(context.temp_allocator, i18n.tr("Saved as %s"), fmt.value(path.base_name(j.out))))
+		if !j.ok { say(app, i18n.tr("{} cannot be written"), path.base_name(j.out)); return }
+		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Saved as {}"), path.base_name(j.out)))
 		folder_list(app, j.out)
 	}
 }
@@ -464,13 +462,13 @@ edit_done :: proc(data: rawptr, _: u64) {
 edit_renamed :: proc(app: ^App, from, to: string) {
 	heap := os.heap_allocator()
 	loader_rename(app, from, to)
-	if r, edited := collections.map_alloc_get(&app.edit.recipes, from); edited {
+	if r, edited := collections.get(&app.edit.recipes, from); edited {
 		recipe_restore(app, from, {})
 		recipe_restore(app, to, r)
 	}
-	if q, turned := collections.map_alloc_get(&app.turns, from); turned {
-		if owned_key, _ := collections.map_alloc_delete_key_kv(&app.turns, from); owned_key != "" {
-			memory.allocator_free_string(heap, owned_key)
+	if q, turned := collections.get(&app.turns, from); turned {
+		if owned_key, _, removed := collections.remove_kv(&app.turns, from); removed {
+			memory.free(owned_key, heap)
 		}
 		view_turn(app, to, q)
 	}
@@ -479,7 +477,7 @@ edit_renamed :: proc(app: ^App, from, to: string) {
 // Where a path is in the folder (-1: not there). The picture shown is looked at first: the edits are its.
 entry_index :: proc(app: ^App, target_path: string) -> int {
 	if app.index >= 0 && app.index < app.folder.entries.count && app.folder.entries.data[app.index].path == target_path { return app.index }
-	for e, i in collections.array_alloc_slice(&app.folder.entries) { if e.path == target_path { return i } }
+	for e, i in collections.to_slice(&app.folder.entries) { if e.path == target_path { return i } }
 	return -1
 }
 

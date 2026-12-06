@@ -39,14 +39,14 @@ save :: proc(s: ^session.Session, name: string) {
 	session.save_png(s, name)
 	from := session.out_path(s, name)
 	data, ok := fsx.read_all(from, context.temp_allocator)
-	if ok { _ = os.write_entire_file(fmt.printf_alloc(context.temp_allocator, "%s/%s", fmt.value(SHOTS), fmt.value(name)), data) }
+	if ok { _ = os.write_entire_file(fmt.temp("{}/{}", SHOTS, name), data) }
 }
 
 // The strip's thumbnails in view are made.
 @(private = "file")
 strip_ready :: proc(s: ^session.Session, app: ^App) -> bool {
 	if !shown_ready(s, app) { return false }
-	for e in collections.array_alloc_slice(&app.folder.entries) {
+	for e in collections.to_slice(&app.folder.entries) {
 		th := thumb_of(app, e, 0)
 		if th == nil || th.state != .Ready { return false }
 	}
@@ -56,10 +56,10 @@ strip_ready :: proc(s: ^session.Session, app: ^App) -> bool {
 @(test)
 shots :: proc(t: ^testing.T) {
 	#if SHOTS == "" { return }
-	dir := fmt.printf_alloc(context.temp_allocator, "%s/Holidays", fmt.value(testkit.temp_folder(t, "galerie-shots")))
-	testing.expect(t, os.make_directory_all_err(dir) == .None, "the samples' folder is made")
+	dir := fmt.temp("{}/Holidays", testkit.temp_folder(t, "galerie-shots"))
+	testing.expect(t, os.make_directory_all(dir) == .None, "the samples' folder is made")
 	testing.expect(t, fixture.write_samples(dir, 3), "the samples are written")
-	dusk := fmt.printf_alloc(context.temp_allocator, "%s/%s", fmt.value(dir), fmt.value(fixture.SAMPLE_NAMES[.Dusk]))
+	dusk := fmt.temp("{}/{}", dir, fixture.SAMPLE_NAMES[.Dusk])
 	{
 		s, app := shot_start(t, dusk)
 		session.wait_until(s, app, strip_ready, "the picture and the strip are drawn")
@@ -98,27 +98,27 @@ shots :: proc(t: ^testing.T) {
 	}
 	// the menus, the edit panel, the crop, the export, dark then light
 	for look in ([2]string{"dark", "light"}) {
-		s, app := shot_start(t, dusk, {"--pref", fmt.printf_alloc(context.temp_allocator, "appearance.mode=%s", fmt.value(look))})
+		s, app := shot_start(t, dusk, {"--pref", fmt.temp("appearance.mode={}", look)})
 		session.wait_until(s, app, strip_ready, "the picture and the strip are drawn")
 		k := app.main.state.scale
 		session.click(s, "mb_image")
 		session.wait_text(s, "Flip left to right")
 		session.move(s, session.center(session.get(s, "mb_image")) + {0, 30 * k})
-		save(s, fmt.printf_alloc(context.temp_allocator, "menu_bar_%s.png", fmt.value(look)))
+		save(s, fmt.temp("menu_bar_{}.png", look))
 		session.key(s, .Escape)
 		session.frames(s, 2)
 		session.move(s, picture_centre(app) * k)
 		session.frames(s, 2)
 		session.click_at(s, picture_centre(app) * k, .Right)
 		session.wait_text(s, "Save a copy as…")
-		save(s, fmt.printf_alloc(context.temp_allocator, "context_menu_%s.png", fmt.value(look)))
+		save(s, fmt.temp("context_menu_{}.png", look))
 		session.key(s, .Escape)
 		session.frames(s, 2)
 		recipe_set(app, current_path(app), {adjust = {exposure = 0.3, contrast = 0.12, saturation = 0.2}, sharpen = 0.4})
 		session.key(s, .A)
 		session.wait_text(s, "Exposure")
 		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return edit_ready(app) }, "the edited picture is drawn")
-		save(s, fmt.printf_alloc(context.temp_allocator, "adjust_%s.png", fmt.value(look)))
+		save(s, fmt.temp("adjust_{}.png", look))
 		session.key(s, .A)
 		session.key(s, .C)
 		session.frames(s, 2)
@@ -126,11 +126,11 @@ shots :: proc(t: ^testing.T) {
 		// (3:2 on a picture of 1.6: a share as wide as 0.9375 of its height's share)
 		app.edit.crop.rect = {0.12, 0.1, 0.6, 0.64}
 		session.frames(s, 2)
-		save(s, fmt.printf_alloc(context.temp_allocator, "crop_%s.png", fmt.value(look)))
+		save(s, fmt.temp("crop_{}.png", look))
 		session.key(s, .Escape)
 		session.key(s, .E, {.Ctrl, .Shift})
 		session.wait_text(s, "Keep the camera")
-		save(s, fmt.printf_alloc(context.temp_allocator, "export_%s.png", fmt.value(look)))
+		save(s, fmt.temp("export_{}.png", look))
 	}
 	{
 		s, _ := shot_start(t, "")

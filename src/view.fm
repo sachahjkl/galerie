@@ -100,7 +100,7 @@ build_body :: proc(app: ^App, em: f32, full: bool) {
 @(private = "file")
 glyph :: proc(g: string, width: f32, fg: Maybe(ui.Color) = nil, size: f32 = 0) {
 	ui.next({width = ui.px(width), height = ui.pct(1), font = ui.lucide_icons(), font_size = size > 0 ? size : ui.font_size(), text_align = .Center, fg = fg})
-	ui.build_box({.Draw_Text, .No_Text_Trunc}, fmt.printf_alloc(context.temp_allocator, "%s###g%d", fmt.value(g), fmt.value(ui.parent_box().child_count)))
+	ui.build_box({.Draw_Text, .No_Text_Trunc}, fmt.temp("{}###g{}", g, ui.parent_box().child_count))
 }
 
 // A tool for an action of the table: its glyph, its label and keys as its tip, its act name (the palette's Shift+Enter
@@ -133,7 +133,7 @@ build_title :: proc(app: ^App, em: f32) {
 		case app.folder.dir != "":    title = path.base_name(app.folder.dir)
 		}
 		ui.next({width = ui.fill(), height = ui.pct(1)})
-		ui.label(fmt.printf_alloc(context.temp_allocator, "%s###title", fmt.value(title)))
+		ui.label(fmt.temp("{}###title", title))
 		if app.settings_open {
 			ui.next({width = ui.px(em * TOOL_EM), height = ui.px(em * TOOL_EM), radius = em * 0.4})
 			if ui.button("back", icon = lucide.ARROW_LEFT, o = {tip = ui.key_tip(i18n.tr("Back to the pictures"), {.Escape, {}}), icon_font = ui.lucide_icons()}).clicked { app.settings_open = false }
@@ -186,27 +186,27 @@ build_status :: proc(app: ^App, em: f32) {
 					switch {
 					case app.settings_open:
 					case app.folder.listing && n == 0: msg = i18n.tr("Reading the folder…")
-					case n > 0 && app.index >= 0:      msg = fmt.printf_alloc(context.temp_allocator, i18n.tr("%d of %d"), fmt.value(app.index + 1), fmt.value(n))
+					case n > 0 && app.index >= 0:      msg = fmt.temp(i18n.tr("{} of {}"), app.index + 1, n)
 					}
-					if app.slideshow { msg = fmt.printf_alloc(context.temp_allocator, i18n.tr("%s · slideshow"), fmt.value(msg)) }
-					if recipe_edited(app, current_path(app)) { msg = fmt.printf_alloc(context.temp_allocator, i18n.tr("%s · edited, the file unchanged"), fmt.value(msg)) }
-					if app.edit.crop.on { msg = fmt.printf_alloc(context.temp_allocator, i18n.tr("%s · crop %s: Enter crops, Esc leaves"), fmt.value(msg), fmt.value(crop_words(app))) }
+					if app.slideshow { msg = fmt.temp(i18n.tr("{} · slideshow"), msg) }
+					if recipe_edited(app, current_path(app)) { msg = fmt.temp(i18n.tr("{} · edited, the file unchanged"), msg) }
+					if app.edit.crop.on { msg = fmt.temp(i18n.tr("{} · crop {}: Enter crops, Esc leaves"), msg, crop_words(app)) }
 					if w := export_words(app); w != "" { msg = w }
 				}
 				ui.next({width = ui.fill(), flags = {.Selectable}})
-				ui.label(fmt.printf_alloc(context.temp_allocator, "%s###status", fmt.value(msg)))
+				ui.label(fmt.temp("{}###status", msg))
 				// (the pixel under the pointer, when the details do not show it)
 				if app.shown.on && !info_shown(app) && app.mode == .Picture {
 					c := app.shown.color
 					ui.next({width = ui.px(em * 0.9), height = ui.px(em * 0.9), radius = em * 0.2, bg = ui.Color{f32(c.r) / 255, f32(c.g) / 255, f32(c.b) / 255, 1}})
 					_ = ui.build_box({.Draw_Background}, "###status_swatch")
 					ui.space(ui.SPACE_1)
-					ui.label(fmt.printf_alloc(context.temp_allocator, "#%02X%02X%02X · %d, %d###status_pixel", fmt.value(c.r), fmt.value(c.g), fmt.value(c.b), fmt.value(app.shown.at.x), fmt.value(app.shown.at.y)))
+					ui.label(fmt.temp("#{:02X}{:02X}{:02X} · {}, {}###status_pixel", c.r, c.g, c.b, app.shown.at.x, app.shown.at.y))
 					ui.space(ui.SPACE_3)
 				}
 				ui.kbd("Ctrl+K")
 				ui.space(ui.SPACE_1)
-				ui.label(fmt.printf_alloc(context.temp_allocator, "%s###palette_hint", fmt.value(i18n.tr("Commands"))))
+				ui.label(fmt.temp("{}###palette_hint", i18n.tr("Commands")))
 			}
 		}
 		ui.space(ui.SPACE_3)
@@ -217,7 +217,7 @@ build_status :: proc(app: ^App, em: f32) {
 empty_view :: proc(app: ^App) {
 	e := ui.Empty_State{icon = lucide.IMAGES, title = i18n.tr("Open a picture or a folder"), note = i18n.tr("Drop it here, or press Ctrl+O. The whole folder comes with it."), actions = {{text = i18n.tr("Open a picture"), icon = lucide.FOLDER_OPEN, intent = .Primary}, {text = i18n.tr("Open a folder"), icon = lucide.FOLDER}}}
 	if app.folder.dir != "" && !app.folder.listing {
-		e.title = fmt.printf_alloc(context.temp_allocator, i18n.tr("No pictures in %s"), fmt.value(path.base_name(app.folder.dir)))
+		e.title = fmt.temp(i18n.tr("No pictures in {}"), path.base_name(app.folder.dir))
 	}
 	ui.next({width = ui.fill(), height = ui.fill()})
 	switch ui.empty_state("###empty", e) {

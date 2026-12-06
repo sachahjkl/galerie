@@ -62,8 +62,8 @@ folder_list :: proc(app: ^App, target_path: string) {
 	f := &app.folder
 	f.ticket += 1
 	f.listing = true
-	l := memory.allocator_new(heap, Listing)
-	l^ = {app = app, ticket = f.ticket, path = strings.clone_or_empty(heap, target_path), sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
+	l, _ := memory.new(Listing, heap)
+	l^ = {app = app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
 	if !tasks.add(&app.lister, listing_work, l) { listing_free(l) }
 }
 
@@ -91,29 +91,29 @@ listing_work :: proc(data: rawptr) {
 	}
 	infos, err := fsx.read_folder(dir, context.temp_allocator)
 	if err != .None { return }
-	list := collections.array_alloc_make(heap, Entry, len(infos))
+	list := collections.array_make(Entry, len(infos), heap)
 	for fi in infos {
 		if fi.kind == .Directory || !picture.name_shows(fi.name) { continue }
 		fullpath := fsx.path_join(dir, fi.name, allocator = context.temp_allocator)
 		// (a hidden picture opened by its path is shown, its folder's other hidden ones not)
 		if !l.hidden && strings.has_prefix(fi.name, ".") && fullpath != opened { continue }
-		owned_full := strings.clone_or_empty(heap, fullpath)
-		collections.array_alloc_append(&list, Entry{
-			name = strings.clone_or_empty(heap, fi.name), path = owned_full, size = fi.size,
+		owned_full := strings.clone(fullpath, heap) or_else ""
+		collections.append(&list, Entry{
+			name = strings.clone(fi.name, heap) or_else "", path = owned_full, size = fi.size,
 			modified = fi.modified,
 			id = hash.fnv64a(transmute([]u8)owned_full),
 		})
 	}
-	entries := collections.array_alloc_slice(&list)
+	entries := collections.to_slice(&list)
 	entries_sort(entries, l.sort, l.reverse)
 	l.index = opened == "" ? 0 : -1
 	// (the listing's form wins: on Windows the same file may be named with another case or a short 8.3 folder,
 	// which desktop.same_path settles, reading the disk: here, never on the interface's thread)
 	for e, i in entries { if opened != "" && (e.path == opened || desktop.same_path(e.path, opened)) { l.index = i; break } }
-	l.dir = strings.clone_or_empty(heap, dir)
-	out := memory.allocator_make_slice(heap, Entry, len(entries))
+	l.dir = strings.clone(dir, heap) or_else ""
+	out, _ := memory.make_slice(Entry, len(entries), heap)
 	copy(out, entries)
-	collections.array_alloc_destroy(&list)
+	collections.destroy(&list)
 	l.entries = out
 	l.ok = true
 }
@@ -175,15 +175,15 @@ listing_done :: proc(data: rawptr, _: u64) {
 	f.listing = false
 	if !l.ok {
 		f.failed = true
-		say(app, i18n.tr("%s cannot be read"), fmt.value(l.path))
+		say(app, i18n.tr("{} cannot be read"), l.path)
 		host.host_settle(&app.main)
 		return
 	}
 	folder_clear(f)
 	f.failed = false
 	f.dir, l.dir = l.dir, ""
-	collections.array_alloc_append_slice(&f.entries, l.entries)
-	memory.allocator_free_slice(os.heap_allocator(), l.entries)
+	collections.append_slice(&f.entries, l.entries)
+	memory.free(l.entries, os.heap_allocator())
 	l.entries = nil
 	f.revision += 1
 	switch {
@@ -206,30 +206,30 @@ listing_done :: proc(data: rawptr, _: u64) {
 @(private = "file")
 listing_free :: proc(l: ^Listing) {
 	heap := os.heap_allocator()
-	memory.allocator_free_string(heap, l.path)
-	memory.allocator_free_string(heap, l.dir)
+	memory.free(l.path, heap)
+	memory.free(l.dir, heap)
 	for e in l.entries { entry_free(e) }
-	memory.allocator_free_slice(heap, l.entries)
-	memory.allocator_free(heap, l)
+	memory.free(l.entries, heap)
+	memory.free(l, heap)
 }
 
 entry_free :: proc(e: Entry) {
 	heap := os.heap_allocator()
-	memory.allocator_free_string(heap, e.name)
-	memory.allocator_free_string(heap, e.path)
+	memory.free(e.name, heap)
+	memory.free(e.path, heap)
 }
 
 folder_clear :: proc(f: ^Folder) {
 	heap := os.heap_allocator()
-	for e in collections.array_alloc_slice(&f.entries) { entry_free(e) }
+	for e in collections.to_slice(&f.entries) { entry_free(e) }
 	f.entries.count = 0
-	memory.allocator_free_string(heap, f.dir)
+	memory.free(f.dir, heap)
 	f.dir = ""
 }
 
 folder_destroy :: proc(f: ^Folder) {
 	folder_clear(f)
-	collections.array_alloc_destroy(&f.entries)
+	collections.destroy(&f.entries)
 }
 
 // The entry at `i` leaves the folder (it went to the trash); the order of the others stays.
