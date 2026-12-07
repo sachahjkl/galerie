@@ -14,7 +14,7 @@ prefs_page :: #import "trame:prefs_page"
 process :: #import "trame:process"
 setup :: #import "trame:setup"
 
-APP_VERSION :: "0.3.5"
+APP_VERSION :: "0.4.0"
 APP_NAME    :: "galerie"
 APP_TITLE   :: "Galerie"
 APP_FOLDER  :: "FromentSoftware" + platform.USER_DIR_SEPARATOR + APP_TITLE

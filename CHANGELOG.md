@@ -3,6 +3,13 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-07 06:15
+
+### Changed
+- **Shared About modal.** About Galerie now opens the toolkit's About modal with version, licence, links, diagnostics, and a What's new button opening the built-in changelog.
+- **Formula v0.8.0 and Trame v0.383.0**: Galerie now builds with Formula v0.8.0 and Trame v0.383.0.
+- **Formula and Trame runtime**: Galerie is now built in Formula on Trame (`ext/gui_toolkit`), keeping all viewing, editing, export, thumbnail, desktop integration, and headless test features.
+
 ## [0.3.5] - 2026-12-02 23:45
 
 ### Changed
@@ -77,6 +84,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.4.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.4.0
 [0.3.5]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.5
 [0.3.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.4
 [0.3.3]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.3
