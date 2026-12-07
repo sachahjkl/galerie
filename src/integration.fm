@@ -1,6 +1,6 @@
 #module galerie
 
-// galerie on the user's desktop (gui_toolkit's desktop and setup, through prefs_page.Install), and its single instance.
+// galerie on the user's desktop (trame's desktop and setup, through prefs_page.Install), and its single instance.
 // The install puts the copy in a folder of its own, its launcher in the application menu with its icons, and galerie on
 // the PATH; everything in the user's profile. The settings' Installation page shows the install and acts on it.
 //

@@ -1,6 +1,6 @@
 #module galerie
 
-// Updates: gui_toolkit's (prefs_page.updates_*, trame:update's Updater). It checks galerie's latest release a while after
+// Updates: trame's (prefs_page.updates_*, trame:update's Updater). It checks galerie's latest release a while after
 // the start and then every day, downloads the program it names, checks it against its signed manifest (src/update) and
 // puts it in place of this one; the new galerie runs at the next start (the settings' Restart now, or the next time).
 // Only the installed copy does it by itself (update.auto; `galerie --install` or the Setup installs it, on Linux and

@@ -2,7 +2,7 @@
 
 // The menus (src/md/features/menus.md): the menu bar in the title bar (File, Edit, View, Image) and the context menu
 // of a picture (a right click on the picture, a cell of the strip or a card of the grid). Every line is an action of
-// the table (actions.fm): its words, its keys, its icon, greyed when it cannot act, checked when it is a switch on.
+// the table: its words, its keys, its icon, greyed when it cannot act, checked when it is a switch on.
 
 #import "std:collections"
 fmt :: #import "std:format"

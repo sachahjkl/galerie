@@ -4,7 +4,7 @@ The settings (Ctrl+,) write `$XDG_CONFIG_HOME/FromentSoftware/Galerie/prefs` on 
 `%APPDATA%\FromentSoftware\Galerie\prefs` on Windows. `--pref name=value` sets one for a run only.
 
 The look, the text, the scrolling, the input, the delays, the rendering, the keys, the updates and the messages are
-gui_toolkit's standard settings (its docs/settings.md). galerie's own:
+trame's standard settings (its docs/settings.md). galerie's own:
 
 | Name | Default | What it does |
 |---|---|---|

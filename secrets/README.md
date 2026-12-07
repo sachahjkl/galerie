@@ -1,7 +1,7 @@
 # secrets
 
 SOPS files, encrypted for the maintainer's age key (`.sops.yaml`). Read one with `sops -d secrets/production.yaml`. The
-toolkit's [docs/licence.md](https://github.com/sachahjkl/gui_toolkit/blob/main/docs/licence.md) says the licence's whole
+toolkit's [docs/licence.md](https://github.com/sachahjkl/trame/blob/main/docs/licence.md) says the licence's whole
 flow.
 
 | File | Use |

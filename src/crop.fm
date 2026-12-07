@@ -143,7 +143,7 @@ crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	b.custom, b.custom_user = crop_draw, cd
 }
 
-// The bar of the ratios and the buttons, in a row of its own above the picture (viewer.fm), at its left.
+// The bar of the ratios and the buttons, in a row of its own above the picture, at its left.
 crop_bar :: proc(app: ^App) {
 	em := ui.font_size()
 	ui.next({width = ui.fill(), height = ui.px(ui.dense(em * 2.2) + em * 0.8), axis = .X, cross = .Center})

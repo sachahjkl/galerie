@@ -8,7 +8,7 @@ cd galerie
 nix develop        # the pinned Formula compiler, prebuilt trame_native, the git hooks
 ```
 
-Without Nix: Formula (`ext/gui_toolkit/flake.nix`), clang and lld, fontconfig (prebuilt `trame_native` downloads from
+Without Nix: Formula (`ext/trame/flake.nix`), clang and lld, fontconfig (prebuilt `trame_native` downloads from
 the toolkit's release; `cargo` only for `notices` or local native builds).
 
 ## galerietool
@@ -16,7 +16,7 @@ the toolkit's release; `cargo` only for `notices` or local native builds).
 Every step is a command of `tools/galerietool`. `./build.sh` and `build.bat` are its shortcuts for `build`.
 
 ```sh
-formula build --emit-obj --collection trame=ext/gui_toolkit/src --collection vendor=ext/gui_toolkit/vendor tools/galerietool -o build/galerietool.o
+formula build --emit-obj --collection trame=ext/trame/src --collection vendor=ext/trame/vendor tools/galerietool -o build/galerietool.o
 cc -no-pie build/galerietool.o -lm -ldl -lpthread -o build/galerietool
 rm -f build/galerietool.o
 ./build/galerietool help
@@ -34,11 +34,11 @@ rm -f build/galerietool.o
 | `site build\|check\|card` | the site; `check` also checks that each system's browser is offered its own download |
 | `i18n fr [-check]` | `i18n/fr.txt` from the code's texts |
 
-`TRAME=<folder>` builds against another checkout of Trame (`ext/gui_toolkit`).
+`TRAME=<folder>` builds against another checkout of Trame (`ext/trame`).
 
 The flake's package does not read the submodule: `nix run github:sachahjkl/galerie` fetches a tarball, which has no
-submodule. It takes the toolkit from the input `gui_toolkit` of `flake.nix`, pinned to a commit. A move of the
-submodule moves the pin too: set the input's url to `github:sachahjkl/gui_toolkit/<the submodule's commit>`, then
+submodule. It takes the toolkit from the input `trame` of `flake.nix`, pinned to a commit. A move of the
+submodule moves the pin too: set the input's url to `github:sachahjkl/trame/<the submodule's commit>`, then
 `nix flake lock`. `check` refuses a pin that is not the submodule's commit.
 
 ## A change

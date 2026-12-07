@@ -27,7 +27,7 @@ strip_band_build :: proc(app: ^App, em: f32) {
 	app.strip_band = {box = band, views = &app.views, well = ui.color("well")}
 }
 
-// Where the band ends this frame: drawn by the frame around the views (view.fm), under them.
+// Where the band ends this frame: drawn by the frame around the views, under them.
 Strip_Band :: struct {
 	box:   ^ui.Box,      // this build's band (nil: no strip)
 	views: ^ui.Views,

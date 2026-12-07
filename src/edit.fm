@@ -79,7 +79,7 @@ Edit_View :: struct {
 	join_control: string,          // not owned: a control's id, a constant ("": the gesture ended)
 	join_ms:     f64,
 	join_held:   bool,             // the pointer was held at the last build (edit_gesture_follow)
-	crop:        Crop_View,        // crop.fm
+	crop:        Crop_View,        // crop editing module
 }
 
 edit_start :: proc(app: ^App) {

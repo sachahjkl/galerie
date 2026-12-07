@@ -1,6 +1,6 @@
 #module galerie
 
-// Every act of the program, named once: its label, group, keys and icon (gui_toolkit's commands). The same table gives
+// Every act of the program, named once: its label, group, keys and icon (trame's commands). The same table gives
 // the keys, the tools' tips, the command palette (Ctrl+K) and the sheet of the keys (F1).
 
 #import "std:slice"
@@ -46,7 +46,7 @@ Action :: enum u8 {
 	Save_As,
 	Export,
 	Print,
-	// the edits that leave the file alone (develop.fm)
+	// the edits that leave the file alone
 	Flip_Across,
 	Flip_Down,
 	Crop,
@@ -71,7 +71,7 @@ Action :: enum u8 {
 	Sort_Reverse,
 	Settings,
 	Shortcuts,
-	// the program's own (program_actions.fm): the suite's commands, by its ids and keys
+	// the program's own: the suite's commands, by its ids and keys
 	New_Window,
 	Minimize,
 	Maximize,
@@ -341,7 +341,7 @@ action_run :: proc(app: ^App, a: Action) {
 	}
 }
 
-// A switch of the settings set as the settings page sets it (program_actions.fm's pref_set_string).
+// A switch of the settings set as the settings page sets it (program_actions pref_set_string).
 pref_toggle :: proc(app: ^App, name: string, on: bool) { pref_set_string(app, name, on ? "true" : "false") }
 
 @(private = "file")
@@ -392,7 +392,7 @@ Palette_State :: struct {
 	made_for: Palette_Key,
 	made:     bool,
 	settings: prefs_page.Palette_Settings,
-	sources:  Palette_Sources,   // `@` the folder's pictures (palette_sources.fm)
+	sources:  Palette_Sources,   // `@` the folder's pictures
 }
 
 // What action_enabled reads: when one moves, `disabled` is read again.

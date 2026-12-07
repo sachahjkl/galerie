@@ -2,7 +2,7 @@
 
 What a camera writes in a picture (EXIF) is read by the toolkit's `trame:exif`: a small reader of the TIFF structure, bounded
 at each read, in a JPEG's APP1 segment, a PNG's `eXIf` chunk and a WebP's `EXIF` chunk. It was galerie's own until a
-second program needed it; it moved to gui_toolkit with its tests, and galerie dropped its copy.
+second program needed it; it moved to trame with its tests, and galerie dropped its copy.
 
 ## What is read
 

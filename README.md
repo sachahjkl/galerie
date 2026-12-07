@@ -31,7 +31,7 @@ glance; the details say what the camera wrote, where, and the colour under the p
 | ![The light theme](docs/screenshots/light.png) | ![The settings](docs/screenshots/settings.png) |
 
 One small native program, written in [Formula](https://github.com/sachahjkl/formula) on
-[Trame](https://github.com/sachahjkl/gui_toolkit): nothing ships beside it. Windows and Linux. Its site:
+[Trame](https://github.com/sachahjkl/trame): nothing ships beside it. Windows and Linux. Its site:
 [galerie.froment.software](https://galerie.froment.software/).
 
 ## Features

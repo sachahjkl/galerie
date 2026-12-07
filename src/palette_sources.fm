@@ -1,7 +1,7 @@
 #module galerie
 
 // galerie's own source of the command palette: `@` the folder's pictures by their names (Ctrl+G). The commands and the
-// settings are the toolkit's sources (actions.fm). It answers from what the interface holds: no file is read. Its list
+// settings are the toolkit's sources. It answers from what the interface holds: no file is read. Its list
 // is made when the palette asks (its version moves with the folder), never in a frame.
 
 #import "std:collections"
