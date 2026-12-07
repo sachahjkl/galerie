@@ -66,6 +66,7 @@ view_build :: proc(h: ^host.Host, size: host.Vec2) {
 				ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
 				if ui.column() { build_body(app, em, full) }
 				menus_build(app, em)
+				about_modal_build(app)
 				// (the install's dialog and the settings' Installation page; headless, nothing is read or offered)
 				install_follow(app)
 			}

@@ -378,3 +378,17 @@ compact_rows_toggles_with_ctrl_shift_alt_r :: proc(t: ^testing.T) {
 	session.key(s, .R, {.Ctrl, .Shift, .Alt})
 	testing.expect(t, config.float_of(&app.prefs, "appearance.density") >= 1, "Ctrl+Shift+Alt+R restores default density")
 }
+
+@(test)
+about_modal_opens_from_action :: proc(t: ^testing.T) {
+	s, app := start(t, "")
+	session.frames(s, 2)
+	act_about(app)
+	session.frames(s, 2)
+	testing.expect(t, app.about_open, "about modal is open")
+	session.wait_text(s, APP_VERSION)
+	session.wait_text(s, "What's new")
+	session.key(s, .Escape)
+	session.frames(s, 2)
+	testing.expect(t, !app.about_open, "Escape closes about modal")
+}

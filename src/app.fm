@@ -66,6 +66,7 @@ App :: struct {
 	updates:       prefs_page.Updates,
 	changelog:     prefs_page.Changelog,
 	settings_open: bool,
+	about_open:    bool,
 	settings_page: prefs_page.Page,
 
 	// the window's tools

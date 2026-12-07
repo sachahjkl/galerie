@@ -9,10 +9,14 @@ fmt :: #import "std:format"
 #import "std:os"
 config :: #import "trame:config"
 i18n :: #import "trame:i18n"
+licence :: #import "trame:licence"
+lucide :: #import "trame:lucide"
 platform :: #import "trame:platform"
 prefs_page :: #import "trame:prefs_page"
+render :: #import "trame:render"
 ui :: #import "trame:ui"
 update :: #import "trame:update"
+galerie_licence :: #import "licence"
 
 SITE_URL       :: "https://galerie.froment.software/"
 REPOSITORY_URL :: "https://github.com/sachahjkl/galerie"
@@ -42,7 +46,36 @@ update_installed :: proc(app: ^App) -> bool { return app.updates.updater != nil 
 // About galerie
 
 act_about :: proc(app: ^App) {
-	say(app, i18n.tr("Galerie {}, on Trame {}. {}"), APP_VERSION, ui.VERSION, SITE_URL)
+	app.about_open = true
+}
+
+about_modal_build :: proc(app: ^App) {
+	if !app.about_open { return }
+	links := [1]ui.About_Link{
+		{label = i18n.tr("Repository"), url = REPOSITORY_URL, icon = lucide.GIT_BRANCH},
+	}
+	lic := "MIT"
+	if app.licence.status.registered {
+		lic = fmt.temp("{} ({})", app.licence.status.licence.name, licence.edition_title(galerie_licence.PRODUCT, app.licence.status.licence.edition))
+	}
+	diag := fmt.temp("Trame: {}\nRenderer: {}", ui.VERSION, render.backend_name())
+	ui.about_modal("###galerie_about", &app.about_open, {
+		name         = APP_TITLE,
+		version      = APP_VERSION,
+		licence      = lic,
+		copyright    = "© 2026 Froment Software",
+		on_whats_new = proc(user: rawptr) {
+			app := (^App)(user)
+			app.settings_open = true
+			prefs_page.show(&app.settings_page, &app.prefs, settings_options(app), prefs_page.CHANGELOG_PAGE)
+		},
+		website_url  = SITE_URL,
+		releases_url = REPOSITORY_URL + "/releases",
+		links        = links[:],
+		diagnostics  = diag,
+		on_link      = proc(url: string, user: rawptr) { launch((^App)(user), .Url, url) },
+		user         = app,
+	})
 }
 
 act_website :: proc(app: ^App) { launch(app, .Url, SITE_URL) }
