@@ -679,8 +679,8 @@ fr Filtres
 en Show
 fr Afficher
 
-en Galerie {}, on Trame {}. {}
-fr Galerie {}, sur Trame {}. {}
+en Repository
+fr Dépôt
 
 en The version is copied
 fr La version est copiée
