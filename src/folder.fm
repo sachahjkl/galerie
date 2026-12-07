@@ -13,6 +13,7 @@ fmt :: #import "std:format"
 #import "std:path"
 #import "std:slice"
 #import "std:strings"
+ascii :: #import "trame:ascii"
 base :: #import "trame:base"
 desktop :: #import "trame:desktop"
 fsx :: #import "trame:fsx"
@@ -122,47 +123,14 @@ listing_work :: proc(data: rawptr) {
 entries_sort :: proc(list: []Entry, sort: Sort, reverse: bool) {
 	switch sort {
 	case .Name:
-		slice.sort_by(list, proc(a, b: Entry) -> bool { return natural_compare(a.name, b.name) < 0 })
+		slice.sort_by(list, proc(a, b: Entry) -> bool { return ascii.compare_natural_latin(a.name, b.name) < 0 })
 	case .Date:
-		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.modified != b.modified ? a.modified < b.modified : natural_compare(a.name, b.name) < 0 })
+		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.modified != b.modified ? a.modified < b.modified : ascii.compare_natural_latin(a.name, b.name) < 0 })
 	case .Size:
-		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.size != b.size ? a.size < b.size : natural_compare(a.name, b.name) < 0 })
+		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.size != b.size ? a.size < b.size : ascii.compare_natural_latin(a.name, b.name) < 0 })
 	}
 	if reverse { slice.reverse(list) }
 }
-
-// Names as a person orders them: the letters without case, the digits as numbers (2 before 10).
-natural_compare :: proc(a, b: string) -> int {
-	i, j := 0, 0
-	for i < len(a) && j < len(b) {
-		ca, cb := a[i], b[j]
-		if is_digit(ca) && is_digit(cb) {
-			si, sj := i, j
-			for i < len(a) && a[i] == '0' { i += 1 }
-			for j < len(b) && b[j] == '0' { j += 1 }
-			ni, nj := i, j
-			for i < len(a) && is_digit(a[i]) { i += 1 }
-			for j < len(b) && is_digit(b[j]) { j += 1 }
-			// (more digits is larger; as many: the first that differs)
-			if i - ni != j - nj { return i - ni < j - nj ? -1 : 1 }
-			if a[ni:i] != b[nj:j] { return a[ni:i] < b[nj:j] ? -1 : 1 }
-			if i - si != j - sj { return i - si < j - sj ? -1 : 1 }   // (fewer leading zeros first)
-			continue
-		}
-		la, lb := lower(ca), lower(cb)
-		if la != lb { return la < lb ? -1 : 1 }
-		i += 1
-		j += 1
-	}
-	switch {
-	case i < len(a): return 1
-	case j < len(b): return -1
-	}
-	return a == b ? 0 : (a < b ? -1 : 1)
-}
-
-@(private = "file") is_digit :: proc(c: u8) -> bool { return c >= '0' && c <= '9' }
-@(private = "file") lower :: proc(c: u8) -> u8 { return c >= 'A' && c <= 'Z' ? c + 32 : c }
 
 // On the interface's thread: the newest listing replaces the folder; the picture shown keeps its place.
 @(private = "file")

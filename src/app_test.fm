@@ -302,14 +302,22 @@ the_debug_panel_reads_and_acts :: proc(t: ^testing.T) {
 	_ = ui.now_ms()
 }
 
-// The natural order: numbers as numbers, letters without case.
+// The natural order: numbers as numbers, letters without case or Latin accents.
 @(test)
 names_sort_as_a_person_reads_them :: proc(t: ^testing.T) {
-	testing.expect(t, natural_compare("2.png", "10.png") < 0)
-	testing.expect(t, natural_compare("img10", "IMG9") > 0)
-	testing.expect(t, natural_compare("a", "B") < 0)
-	testing.expect(t, natural_compare("x007", "x7") > 0)
-	testing.expect_value(t, natural_compare("same", "same"), 0)
+	entries := [8]Entry{
+		{name = "10.png"},
+		{name = "2.png"},
+		{name = "Étude.png"},
+		{name = "été.png"},
+		{name = "img10"},
+		{name = "IMG9"},
+		{name = "x007"},
+		{name = "x7"},
+	}
+	entries_sort(entries[:], .Name, false)
+	want := [8]string{"2.png", "10.png", "été.png", "Étude.png", "IMG9", "img10", "x7", "x007"}
+	for w, i in want { testing.expect_value(t, entries[i].name, w) }
 }
 
 // On a screen of twice the pixels, 1 still shows one pixel of the picture per pixel of the screen: the toolkit's boxes

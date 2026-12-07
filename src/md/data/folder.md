@@ -15,9 +15,9 @@ A picture opened brings its folder: the person goes through the pictures beside 
 
 ## The order
 
-- By name, as a person reads: letters without case, digits as numbers (`2` before `10`), fewer leading zeros first
-  on a tie. Equal keys of date or size fall back to the name, so the order is total and stable from one listing to the
-  next.
+- By name, as a person reads (`ascii.compare_natural_latin`): letters without case or Latin accents (`été` before
+  `Étude`), digits as numbers (`2` before `10`), fewer leading zeros first on a tie. Equal keys of date or size fall
+  back to the name, so the order is total and stable from one listing to the next.
 - Reversed by a switch, whatever the key.
 
 ## The picture shown
