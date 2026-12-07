@@ -13,7 +13,7 @@ fmt :: #import "std:format"
 #import "std:strings"
 develop :: #import "develop"
 picture :: #import "picture"
-ascii :: #import "trame:ascii"
+ascii :: #import "std:text/ascii"
 base :: #import "trame:base"
 exif :: #import "trame:exif"
 fsx :: #import "trame:fsx"
@@ -304,7 +304,7 @@ export_done :: proc(data: rawptr, _: u64) {
 save_as_ask :: proc(app: ^App) {
 	p := current_path(app)
 	if p == "" { return }
-	ext := ascii.lower(path.extension(p), context.temp_allocator)
+	ext := (ascii.lower(path.extension(p), context.temp_allocator) or_else "")
 	if ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp" && ext != ".bmp" { ext = ".png" }
 	name := fmt.temp("{} (edited){}", path.stem(path.base_name(p)), ext)
 	ui.file_dialog(&app.main.state, .Save, {owner = app.main.win, title = i18n.tr("Save a copy as"), suggested_name = name, start_dir = path.parent(p), filters = SAVE_FILTERS[:], overwrite_prompt = true, remember_id = "save"}, save_chosen, app)
@@ -327,7 +327,7 @@ save_chosen :: proc(r: platform.Dialog_Result, user: rawptr) {
 save_as :: proc(app: ^App, from, to: string) -> bool {
 	f := format_of_name(to)
 	target := to
-	if ascii.lower(path.extension(to), context.temp_allocator) != develop.FORMAT_EXTENSIONS[f] && f == .Png && path.extension(to) == "" {
+	if (ascii.lower(path.extension(to), context.temp_allocator) or_else "") != develop.FORMAT_EXTENSIONS[f] && f == .Png && path.extension(to) == "" {
 		target = fmt.temp("{}.png", to)
 	}
 	paths := [1]string{from}
@@ -335,7 +335,7 @@ save_as :: proc(app: ^App, from, to: string) -> bool {
 }
 
 format_of_name :: proc(name: string) -> develop.Format {
-	switch ascii.lower(path.extension(name), context.temp_allocator) {
+	switch (ascii.lower(path.extension(name), context.temp_allocator) or_else "") {
 	case ".jpg", ".jpeg", ".jpe", ".jfif": return .Jpeg
 	case ".webp": return .Webp
 	case ".bmp", ".dib": return .Bmp

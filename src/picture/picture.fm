@@ -8,7 +8,7 @@
 #import "std:os"
 #import "std:path"
 #import "std:strings"
-ascii :: #import "trame:ascii"
+ascii :: #import "std:text/ascii"
 base :: #import "trame:base"
 exif :: #import "trame:exif"
 font :: #import "trame:font"
@@ -65,7 +65,7 @@ EXTENSIONS := [10]string{".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".webp", ".gi
 
 // Whether a file of this name is a picture galerie shows.
 name_shows :: proc(name: string) -> bool {
-	ext := ascii.lower(path.extension(name), context.temp_allocator)
+	ext := (ascii.lower(path.extension(name), context.temp_allocator) or_else "")
 	for e in EXTENSIONS { if ext == e { return true } }
 	return false
 }
