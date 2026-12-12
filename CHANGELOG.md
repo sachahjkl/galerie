@@ -3,6 +3,17 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-12 23:13
+
+### Added
+- **Export from Adjust.** Open the arrow beside Save a copy to choose the format, size and destination.
+
+### Changed
+- **Folder export**: One message shows progress and the final result even if you close the export dialog.
+- **Inspect picture edges.** Drag an edge to the centre of the window, even when the picture fits. Press 0 to centre the picture again.
+- **Read-only Trame builds.** Nix reads Trame directly from the store. Windows archives include the Agility SDK licence.
+- **Natural accent-aware sorting and Trame v0.385.0.** Folder sorting by name now ignores Latin accents ("été" before "Étude"). Galerie updates to Trame v0.385.0.
+
 ## [0.4.0] - 2026-12-07 06:15
 
 ### Changed
@@ -84,6 +95,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.5.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.4.0
 [0.3.5]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.5
 [0.3.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.3.4
