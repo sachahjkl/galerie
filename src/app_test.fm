@@ -125,6 +125,31 @@ the_next_pictures_are_read_ahead :: proc(t: ^testing.T) {
 	testing.expect(t, shown_ready(s, app), "the next picture is shown at the frame of its key")
 }
 
+@(test)
+a_fitted_picture_turns_and_pans_under_the_pointer :: proc(t: ^testing.T) {
+	dir := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.frames(s, 2)
+	centre := picture_centre(app)
+	session.key(s, .R)
+	session.frames(s, 2)
+	size := app.shown.hi - app.shown.lo
+	testing.expect(t, size.y > size.x, "R turns the landscape picture once")
+	at := centre + size * [2]f32{0.1, -0.2}
+	session.move(s, at)
+	session.frames(s, 2)
+	before := app.shown.at
+	to := at + [2]f32{64, 32}
+	session.drag(s, at, to)
+	session.frames(s, 2)
+	testing.expect(t, app.shown.on && abs(picture_centre(app).x - centre.x - 64) < 1, "the fitted picture follows the drag")
+	testing.expect(t, abs(app.shown.at.x - before.x) <= 1 && abs(app.shown.at.y - before.y) <= 1, "the same source pixel follows the pointer")
+	session.key(s, .N0)
+	session.frames(s, 2)
+	testing.expect_value(t, picture_centre(app), centre)
+}
+
 // The wheel zooms around the pointer: the pixel under it stays under it.
 @(test)
 the_wheel_zooms_at_the_pointer :: proc(t: ^testing.T) {

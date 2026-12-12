@@ -2,22 +2,21 @@
 
 ## The gestures
 
-The toolkit's `ui.preview` gives them: the wheel zooms by a step around the pointer, a drag moves a picture larger than
-the window (never past its edges), a double click goes from fitted to one to one and back, its bar shows the zoom with
+The toolkit's `ui.image_view` zooms around the pointer. A drag can bring an edge to the centre, even when the picture
+fits. A double click switches between fit and one to one. The bar shows the zoom with
 −, +, 1:1 and Fit. galerie adds its keys (`no_keys`: the arrows go through the folder, not across the picture):
 
 - 0 fits; 1 shows one pixel of the picture per pixel of the screen; 2 fills the window (cut at its sides); + and −.
   The toolkit's boxes are in the screen's pixels: one to one is `1 / fit`, as its own 1:1 button, at any scale of the
   interface (`one_to_one_is_the_screens_pixels` checks it at 200 %).
-- Shift and the wheel go through the folder (`shift_wheel_free`).
+- Shift and the wheel pan horizontally (`shift_wheel_free`).
 
 A small picture is never blown up to fit: it shows at its pixels, centred.
 
 ## Drawing
 
-- The preview gives the rectangle where the whole picture lies, as the view shows it. The view's turn is a transform
-  about its centre: the texture is drawn upright into the rectangle the turn brings onto it. A turn costs nothing and
-  never touches the pixels.
+- Only the preview persists between frames. The slot owns the turn because a JPEG can move it into its metadata.
+  Trame turns the layer around its centre. A developed texture already includes the turn, so it gets zero turns.
 - From three screen pixels per pixel of the picture, its pixels are squares (`Pixelated`): a person zoomed that far
   looks at pixels. Below, smooth, with mipmaps when reduced.
 - A picture with transparency lies on grey squares (a 2 × 2 texture tiled, drawn sharp), on the backdrop the settings
@@ -25,7 +24,7 @@ A small picture is never blown up to fit: it shows at its pixels, centred.
 
 ## The pixel under the pointer
 
-Where the picture lay is worked out in the build from the preview's own steps (`preview_fit`, `preview_pan_clamp`),
+The crop and the pointer use the same margins as the image view (`preview_fit`, `preview_pan_clamp`),
 then the pointer's place is taken back through the view's turn to the texture, and said in the picture's own pixels (a
 reduced picture still says its real coordinates). One pixel read per frame.
 

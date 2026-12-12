@@ -14,7 +14,7 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
   names what it wants and takes what comes back (`ui.post`). The one thing it does with pixels is make a texture.
 - The loader keeps a window around the picture shown: the shown one, two ahead in the way the person goes, one behind.
   A step to the next picture finds it decoded and its texture made: it shows at the frame of the key.
-- A frame draws one texture through the toolkit's `ui.preview` (zoom, pan, the double click), and only the cells of
+- A frame draws one texture through the toolkit's `ui.image_view` (zoom, pan, quarter turns), and only the cells of
   the strip and the grid in view. Nothing in a frame grows with the folder or the picture.
 - The decoders are the toolkit's: `trame:image` (PNG, JPEG with the native decoder, WebP, BMP), `trame:gif` (every frame),
   `trame:svg`, and `trame:exif` for the metadata and a JPEG's orientation written (features/formats.md).

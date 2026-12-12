@@ -1,12 +1,8 @@
 #module galerie
 
-// The picture shown, as large as the window lets it be (src/md/features/viewer.md). The toolkit's ui.preview gives the
-// gestures (the wheel zooms at the pointer, a drag moves, a double click goes from fitted to one to one); galerie draws
-// the picture into the place it gives: turned as the view says, on squares where it is transparent, its pixels sharp
-// once they are large. A frame draws one texture: nothing in it depends on the picture's size or the folder's.
+// Trame places and turns the picture. Galerie paints the texture and its transparency grid in layer coordinates.
 
 fmt :: #import "std:format"
-#import "std:math"
 #import "std:path"
 draw :: #import "trame:draw"
 i18n :: #import "trame:i18n"
@@ -43,7 +39,6 @@ Shown :: struct {
 Picture_Draw :: struct {
 	texture:  render.Texture,
 	checker:  render.Texture,
-	quarters: int,
 	size:     [2]f32,   // the texture's pixels
 	opaque:   bool,
 	filters:  [5]draw.Filter,
@@ -85,9 +80,8 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 	p := &s.picture
 	q := ((s.turn % 4) + 4) % 4
 	content := [2]f32{f32(p.source.x), f32(p.source.y)}
-	if q % 2 == 1 { content = {content.y, content.x} }
 	d := ui.frame_new(Picture_Draw)
-	d^ = {texture = tex, checker = app.checker, quarters = q, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
+	d^ = {texture = tex, checker = app.checker, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
 	// (with edits: geometry, auto levels and spatial filters run on the develop worker; pointwise colours and the tone
 	// table run on the graphics card through draw.push_effects. The crop's frame is in shares of the picture before its
 	// crop and its canvas: a canvas shown would shift it)
@@ -99,6 +93,7 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 		if etex, econtent, esize, ok := edit_texture(app, s, cpu_r); ok {
 			d^ = {texture = etex, checker = app.checker, size = esize, opaque = false}
 			content = econtent
+			q = 0 // The develop worker already applied the turn.
 		}
 	}
 	if !develop.is_none(gpu_r) { d.filter_n = edit_gpu_filters(app, gpu_r, d.filters[:]) }
@@ -113,7 +108,13 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 @(private = "file")
 picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edited: bool, q: int, full: bool) {
 	ui.next({width = ui.fill(), height = ui.fill()})
-	res := ui.preview("###picture", &app.preview, content, picture_draw, d, {buttons = !full && !app.slideshow && !app.edit.crop.on, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
+	// The slot owns the turn. Only zoom and pan carry over to the next frame.
+	view := ui.Image_View{preview = app.preview, turns = q}
+	result := ui.image_view("###picture", &view, content, {paint = picture_draw, user = d},
+		o = {buttons = !full && !app.slideshow && !app.edit.crop.on, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
+	app.preview = view.preview
+	res := result.preview
+	where_it_lies(app, res, q % 2 == 1 ? [2]f32{content.y, content.x} : content)
 	// (Shift and the wheel pan across, as in every editor; the folder is the arrows' and the strip's)
 	if res.box != nil && ui.pointer_on(res.box) {
 		if w, _ := ui.wheel_free(); w.x != 0 || w.y != 0 {
@@ -122,7 +123,6 @@ picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edi
 			ui.wake_within(&app.main.state, 1)
 		}
 	}
-	where_it_lies(app, res, content)
 	if app.edit.crop.on {
 		crop_build(app, res)
 	} else {
@@ -141,7 +141,7 @@ where_it_lies :: proc(app: ^App, res: ui.Preview_Result, content: [2]f32) {
 	r := res.box.rect
 	view := r.max - r.min
 	shown := content * ui.preview_fit(content, view, false) * app.preview.zoom
-	pan := ui.preview_pan_clamp(app.preview.pan, shown, view)
+	pan := ui.preview_pan_clamp(app.preview.pan, shown, view, margins = true)
 	c := (r.min + r.max) * 0.5 + pan
 	app.shown.lo, app.shown.hi = c - shown * 0.5, c + shown * 0.5
 	app.shown.view = view
@@ -173,25 +173,10 @@ pointer_pixel :: proc(app: ^App, s: ^Slot, q: int) {
 	if o + 3 < len(px) { sh.color = {px[o], px[o + 1], px[o + 2], px[o + 3]} }
 }
 
-// (the draw: the preview gives where the whole picture lies, as the view shows it)
 @(private = "file")
-picture_draw :: proc(dc: ^draw.Context, dst: ui.Rect, user: rawptr) {
+picture_draw :: proc(dc: ^draw.Context, rect: ui.Rect, user: rawptr) {
 	d := (^Picture_Draw)(user)
 	if d.texture == 0 { return }
-	c := (dst.min + dst.max) * 0.5
-	half := (dst.max - dst.min) * 0.5
-	// (turned: the texture is drawn upright into the rectangle the turn brings onto dst, under a turn about its centre)
-	if d.quarters % 2 == 1 { half = {half.y, half.x} }
-	rect := ui.Rect{c - half, c + half}
-	if d.quarters != 0 {
-		a := f32(d.quarters) * f32(math.PI) / 2
-		cs, sn := math.cos(a), math.sin(a)
-		m := draw.Affine{a = cs, b = sn, c = -sn, d = cs}
-		m.e = c.x - (m.a * c.x + m.c * c.y)
-		m.f = c.y - (m.b * c.x + m.d * c.y)
-		draw.push_transform(dc, m)
-	}
-	defer if d.quarters != 0 { draw.pop_transform(dc) }
 	if !d.opaque && d.checker != 0 {
 		before := draw.set_image_filter(dc, .Nearest)
 		draw.image_tiled(dc, d.checker, rect, {rect.min, rect.min + 2 * CHECKER_PX * ui.scale()})
