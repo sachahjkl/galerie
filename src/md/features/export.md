@@ -14,6 +14,10 @@ Choosing Export must never change the next primary action. Both paths use the sa
   apart, and a bar. Stop is read between the steps of a picture (read, edit, encode, write): the picture being made is
   dropped, not written, and the dialog says "Stopping" at once. The interface's thread reads no file and encodes
   nothing.
+- A batch owns one announcement in the main window. Closing the dialog cannot end it. Only confirmed writes
+  advance the percentage. The last picture triggers the result alone. Stop cannot hide a failure or cancel
+  a finished batch. A retry gets a new identity because the allocator can reuse the previous run's address.
+  Single pictures keep the notification destination from preferences.
 - Memory: one picture at a time; its decoded pixels are the edit's own (`develop.apply_owned`, no copy of the whole),
   an opaque picture is not copied to lay it over white. A folder of a thousand pictures holds one of them, and its list
   of paths.

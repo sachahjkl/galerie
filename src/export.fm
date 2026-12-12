@@ -44,6 +44,7 @@ Export_Form :: struct {
 
 Export_View :: struct {
 	pool:     tasks.Pool,
+	generation: u64,
 	form:     Export_Form,
 	run:      ^Export_Run,               // the run going (nil: none); its final answer frees it
 	done:     int,                       // pictures gone through by the run going, or the last (written or failed)
@@ -64,6 +65,8 @@ Export_Item :: struct {
 // One run: its pictures, its options, the flag Cancel sets. Its final answer frees it.
 Export_Run :: struct {
 	app:      ^App,
+	generation: u64,
+	announcement: ui.Task_Announcement, // UI thread only
 	items:    []Export_Item,
 	options:  develop.Encode_Options,
 	longest:  int,
@@ -81,10 +84,9 @@ Export_Run :: struct {
 @(private = "file")
 Export_Progress :: struct {
 	app:    ^App,
-	run:    ^Export_Run,
+	generation: u64,
 	done:   int,
 	failed: int,
-	last:   string,   // owned
 }
 
 export_start :: proc(app: ^App) {
@@ -151,6 +153,8 @@ export_run :: proc(app: ^App, paths: []string, options: develop.Encode_Options, 
 	r.items, _ = memory.make_slice(Export_Item, len(paths), heap)
 	for p, i in paths { r.items[i] = item_of(app, p) }
 	r.written = collections.array_make(string, len(paths), heap)
+	ex.generation += 1
+	r.generation = ex.generation
 	ex.run, ex.done, ex.failed, ex.total, ex.stopping = r, 0, 0, len(paths), false
 	if !tasks.add(&ex.pool, export_work, r) {
 		ex.run = nil
@@ -184,9 +188,11 @@ export_work :: proc(data: rawptr) {
 		if r.cancel.load(.Acquire) && !ok { break }
 		if ok && out != "" { collections.append(&r.written, out) } else if !ok { r.failed += 1 }
 		r.done = i + 1
+		// The result owns the last count. Trame rounds a progress report of 100% down to 90%.
+		if !r.print && r.done == len(r.items) { break }
 		p, _ := memory.new(Export_Progress, heap)
-		p^ = {app = app, run = r, done = r.done, failed = r.failed, last = strings.clone(out, heap) or_else ""}
-		if !ui.post(&app.main.state, export_progress, p) { memory.free(p.last, heap); memory.free(p, heap) }
+		p^ = {app = app, generation = r.generation, done = r.done, failed = r.failed}
+		if !ui.post(&app.main.state, export_progress, p) { memory.free(p, heap) }
 	}
 }
 
@@ -252,12 +258,19 @@ export_name :: proc(src_path, folder, ext: string, allocator: Allocator) -> stri
 @(private = "file")
 export_progress :: proc(data: rawptr, _: u64) {
 	p := (^Export_Progress)(data)
-	heap := os.heap_allocator()
-	defer { memory.free(p.last, heap); memory.free(p, heap) }
-	ex := &p.app.export
-	if ex.run != p.run { return }
-	ex.done, ex.failed = p.done, p.failed
-	ui.wake_within(&p.app.main.state, 1)
+	defer memory.free(p, os.heap_allocator())
+	export_update(p.app, p.generation, p.done, p.failed)
+}
+
+export_update :: proc(app: ^App, generation: u64, done, failed: int) {
+	ex := &app.export
+	r := ex.run
+	if r == nil || r.generation != generation || done <= ex.done { return }
+	ex.done, ex.failed = done, failed
+	if !r.print && !ex.stopping && done < ex.total {
+		ui.announce_progress(&app.announcer, &r.announcement, (done - failed) * 100 / ex.total, i18n.tr("Export"))
+	}
+	ui.wake_within(&app.main.state, 1)
 }
 
 @(private = "file")
@@ -267,7 +280,8 @@ export_done :: proc(data: rawptr, _: u64) {
 	ex := &app.export
 	heap := os.heap_allocator()
 	defer run_free(r)
-	if ex.run == r { ex.run, ex.stopping = nil, false }
+	if ex.run != r { return }
+	ex.run, ex.stopping = nil, false
 	ex.done, ex.failed = r.done, r.failed
 	written := collections.to_slice(&r.written)
 	for w in written { collections.append(&ex.written, strings.clone(w, heap) or_else "") }
@@ -275,7 +289,7 @@ export_done :: proc(data: rawptr, _: u64) {
 		memory.free(ex.last, heap)
 		ex.last = strings.clone(written[len(written) - 1], heap) or_else ""
 	}
-	cancelled := r.cancel.load(.Acquire)
+	cancelled := r.cancel.load(.Acquire) && r.done < len(r.items)
 	switch {
 	case r.print && app.headless: ex.printed += 1
 	case r.print:
@@ -283,14 +297,25 @@ export_done :: proc(data: rawptr, _: u64) {
 		case .Unsupported: say(app, i18n.tr("Printing is not offered on this system"))
 		case .Failed:      say(app, i18n.tr("The picture could not be printed"))
 		}
-	case cancelled:
-		ui.announce(&app.announcer, .Info, fmt.temp(i18n.tr("Export stopped: {} of {} written"), len(written), len(r.items)))
-	case r.failed > 0:
-		ui.announce(&app.announcer, .Bad, fmt.temp(i18n.tr("{} of {} pictures could not be written"), r.failed, len(r.items)))
-	case len(written) == 1:
-		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Saved as {}"), path.base_name(written[0])))
-	case len(written) > 1:
-		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("{} pictures exported"), len(written)))
+	case:
+		kind: ui.Toast_Kind
+		title: string
+		switch {
+		case cancelled:
+			kind, title = .Info, fmt.temp(i18n.tr("Export stopped: {} of {} written"), len(written), len(r.items))
+			if r.failed > 0 { kind, title = .Bad, fmt.temp(i18n.tr("{}, {} failed"), title, r.failed) }
+		case r.failed > 0:
+			kind, title = .Bad, fmt.temp(i18n.tr("{} of {} pictures could not be written"), r.failed, len(r.items))
+		case len(r.items) == 1:
+			kind, title = .Good, fmt.temp(i18n.tr("Saved as {}"), path.base_name(written[0]))
+		case:
+			kind, title = .Good, fmt.temp(i18n.tr("{} pictures exported"), len(written))
+		}
+		if len(r.items) > 1 {
+			ui.announce_result(&app.announcer, &r.announcement, kind, title)
+		} else {
+			ui.announce(&app.announcer, kind, title)
+		}
 	}
 	// (a file written in the folder shown shows in it)
 	if len(written) > 0 && path.parent(written[0]) == app.folder.dir {

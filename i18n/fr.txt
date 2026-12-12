@@ -472,6 +472,9 @@ fr L'image n'a pas pu être imprimée
 en Export stopped: {} of {} written
 fr Export arrêté : {} sur {} écrites
 
+en {}, {} failed
+fr {}, {} en échec
+
 en {} of {} pictures could not be written
 fr {} images sur {} n'ont pas pu être écrites
 
@@ -534,9 +537,6 @@ fr {} sur {} écrites
 
 en Done: {} of {} written
 fr Terminé : {} sur {} écrites
-
-en {}, {} failed
-fr {}, {} en échec
 
 en {} cannot be read
 fr {} ne peut pas être lu

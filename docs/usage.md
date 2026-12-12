@@ -58,6 +58,10 @@ Show in folder, Open with, Properties, Set as wallpaper, and the system's own ac
 ## Edit
 
 In Adjust, select **Save a copy…** to choose a file name. For format and size options, open the arrow and select **Export…**.
+
+When you export several pictures, one message shows the percentage written in steps of 10%.
+You can close the dialog and follow the export in the main window. The result replaces the percentage.
+If you turn messages off, galerie still reports errors.
 With the button focused, press Alt+Down to open the menu.
 
 The edits leave the file alone: galerie keeps them while it runs and writes them only in a copy. Tone and colour

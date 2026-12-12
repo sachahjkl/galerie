@@ -7,7 +7,11 @@ fmt :: #import "std:format"
 #import "std:os"
 #import "std:path"
 #import "std:strings"
+#import "std:sync"
+time :: #import "std:temporal"
 #import "std:testing"
+tasks :: #import "trame:tasks"
+ui :: #import "trame:ui"
 exif :: #import "trame:exif"
 fsx :: #import "trame:fsx"
 image :: #import "trame:image"
@@ -225,8 +229,10 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 	session.key(s, .E, {.Ctrl, .Shift})
 	session.wait_text(s, "Keep the camera")
 	session.save_png(s, "export_dialog.png")
-	testing.expect(t, export_from_form(app), "the export starts")
+	app.announcer.mode = .Window
+	session.click(s, "export_go")
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "the export ends")
+	session.wait_text(s, "pictures exported")
 	testing.expect_value(t, app.export.failed, 0)
 	testing.expect_value(t, app.export.written.count, app.folder.entries.count)
 	for w in collections.to_slice(&app.export.written) {
@@ -242,6 +248,62 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expect(t, os.exists(sample_path(dir, .Harbour)), "the original stays")
+}
+
+@(test)
+export_stop_close_and_retry :: proc(t: ^testing.T) {
+	dir := samples(t)
+	out := testkit.temp_folder(t, "galerie-retry")
+	s, app := start(t, sample_path(dir, .Harbour))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	app.announcer.mode = .Window
+	ex := &app.export
+	ex.form.all = 1
+	ex.form.folder = strings.clone(out, os.heap_allocator()) or_else ""
+	session.key(s, .E, {.Ctrl, .Shift})
+	session.wait_text(s, "Keep the camera")
+	// Hold the single worker until the real Stop button has set the cancellation flag.
+	gate: sync.Sema
+	testing.expect(t, tasks.add(&ex.pool, proc(data: rawptr) { sync.sema_wait((^sync.Sema)(data)) }, &gate))
+	{
+		defer sync.sema_post(&gate)
+		session.click(s, "export_go")
+		session.wait_text(s, "0 of")
+		session.click(s, "export_stop")
+		session.key(s, .Escape)
+		testing.expect(t, !ui.view_is_open(&app.views, EXPORT_VIEW))
+	}
+	session.wait_text(s, "Export stopped: 0 of")
+	old := ex.generation
+	paths := [2]string{sample_path(dir, .Harbour), sample_path(dir, .Dusk)}
+	before := app.main.state.toast_serial
+	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
+	export_update(app, old, 1, 1)
+	testing.expect_value(t, ex.done, 0)
+	testing.expect(t, tasks.wait_rest(&ex.pool, 10 * time.Second))
+	export_cancel(app) // Stop after the writes cannot turn success into cancellation.
+	session.wait_text(s, "2 pictures exported")
+	testing.expect_value(t, app.main.state.toast_serial, before + 1)
+	testing.expect_value(t, ex.written.count, 2)
+
+	before = app.main.state.toast_serial
+	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
+	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "retry ends")
+	testing.expect_value(t, app.main.state.toast_serial, before + 2) // 50%, then the result, never 90%.
+	for toast in app.main.state.toasts {
+		if toast.alive && toast.serial > before { testing.expect(t, toast.kind == .Good) }
+	}
+	paths[0] = fsx.path_join(dir, "missing.png", allocator = context.temp_allocator)
+	mixed := [4]string{paths[1], paths[0], paths[0], paths[1]}
+	before = app.main.state.toast_serial
+	testing.expect(t, export_run(app, mixed[:], {format = .Png}, folder = out))
+	session.wait_text(s, "2 of 4 pictures could not be written")
+	// Both failures leave the written percentage at 25%. Only the result replaces that message.
+	testing.expect_value(t, app.main.state.toast_serial, before + 2)
+	app.announcer.mode = .Off
+	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
+	session.wait_text(s, "1 of 2 pictures could not be written")
+	testing.expect_value(t, ex.failed, 1)
 }
 
 // An export into a folder that has the names already writes beside them, never over them; the camera's details left
