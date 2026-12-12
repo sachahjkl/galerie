@@ -57,6 +57,9 @@ Show in folder, Open with, Properties, Set as wallpaper, and the system's own ac
 
 ## Edit
 
+In Adjust, select **Save a copy…** to choose a file name. For format and size options, open the arrow and select **Export…**.
+With the button focused, press Alt+Down to open the menu.
+
 The edits leave the file alone: galerie keeps them while it runs and writes them only in a copy. Tone and colour
 adjustments preview directly on the graphics card; geometry and spatial filters run off the interface thread (a reduced
 picture first, then the whole) and Ctrl+Z undoes each change. The status bar says "edited, the file unchanged".

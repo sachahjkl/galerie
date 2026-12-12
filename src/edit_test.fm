@@ -191,6 +191,26 @@ crop_handles_track_1_to_1_on_hidpi :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(aspect - 1.0) < 0.02, "1:1 ratio kept against border: aspect={}", aspect)
 }
 
+@(test)
+adjust_export_keeps_save_primary :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Harbour))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.resize(s, {960, 1200})
+	session.key(s, .A)
+	session.frames(s, 3)
+	session.click(s, "split_arrow")
+	session.wait_text(s, "Export…")
+	session.key(s, .Escape)
+	session.key(s, .Down, {.Alt})
+	session.wait_text(s, "Export…")
+	session.key(s, .Return)
+	session.wait_text(s, "Keep the camera")
+	session.key(s, .Escape)
+	session.frames(s, 2)
+	session.click(s, "split_primary")
+	session.wait_text(s, "Save a copy as")
+}
+
 // The folder exported to JPEG, no larger than 100 pixels, the camera's details kept and upright; the originals stay.
 @(test)
 the_folder_is_exported :: proc(t: ^testing.T) {

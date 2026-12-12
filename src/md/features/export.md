@@ -2,6 +2,9 @@
 
 A picture with its edits written as a new file; the original stays unless the person writes over it in the dialog.
 
+The Adjust panel keeps Save a copy as its primary action. The arrow opens Export for format, size and folder options.
+Choosing Export must never change the next primary action. Both paths use the same commands as the Picture menu.
+
 - **Save as** (Ctrl+Shift+S): the system's or the toolkit's save dialog; the format comes from the name's extension
   (PNG, JPEG, WebP, BMP). The picture's metadata is kept.
 - **Export** (Ctrl+Shift+E): a dialog for one picture or every picture of the folder: the format (PNG, JPEG and its

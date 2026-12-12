@@ -101,8 +101,17 @@ adjust_body :: proc(app: ^App, em: f32) {
 	if r != before { recipe_set(app, p, r, control) }
 	ui.space(ui.SPACE_3)
 	// (one under the other, as wide as the panel: their words never wrap in a narrow panel)
-	ui.next({width = ui.fill()})
-	if ui.button("adjust_save", i18n.tr("Save a copy…"), icon = lucide.SAVE, o = {intent = .Primary, icon_font = ui.lucide_icons()}).clicked { action_run(app, .Save_As) }
+	save := ACTIONS[.Save_As]
+	save.label = i18n.later("Save a copy…")
+	choices := [1]ui.Split_Choice{{command = ACTIONS[.Export], state = {disabled = !action_enabled(app, .Export)}}}
+	event := ui.split_button("adjust_save", save, ACTIONS[.Export].label, choices[:], {
+		width = ui.fill(), intent = .Primary, primary_disabled = !action_enabled(app, .Save_As),
+	})
+	switch event.part {
+	case .Primary: action_run(app, .Save_As)
+	case .Menu: action_run(app, .Export)
+	case .None:
+	}
 	ui.space(ui.SPACE_1)
 	ui.next({width = ui.fill()})
 	if ui.button("adjust_revert", i18n.tr("Revert"), icon = lucide.ROTATE_CCW, o = {disabled = develop.is_none(before), icon_font = ui.lucide_icons()}).clicked { recipe_set(app, p, {}) }
