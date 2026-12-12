@@ -24,7 +24,9 @@ INFO_VIEW :: "info"
 PANEL_EM :: 19
 
 info_register :: proc(app: ^App) {
-	ui.view_register(&app.views, INFO_VIEW, info_view, {title = i18n.later("Details"), icon = lucide.INFO, home = .Panel, home_place = {edge = .Right}, extent_em = PANEL_EM, min_width_em = 13})
+	ui.view_register(&app.views, INFO_VIEW, info_view, {title = i18n.later("Details"), icon = lucide.INFO, home = .Panel,
+		panel = {place = {edge = .Right}, extent_em = PANEL_EM, fold_below_em = 13},
+		dialog = {min_width_em = 13}})
 	// (open at the first start; then as the person left it)
 	_ = ui.view_restore(&app.views, INFO_VIEW, app, first_start_open = true)
 }

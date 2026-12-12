@@ -91,7 +91,9 @@ export_start :: proc(app: ^App) {
 	app.export.written = collections.array_make(string, 0, os.heap_allocator())
 	tasks.start(&app.export.pool, {threads = 1})
 	app.export.form = {quality = 90, keep = true, longest = 2048}
-	ui.view_register(&app.views, EXPORT_VIEW, export_view, {title = i18n.later("Export"), icon = lucide.SHARE, width_em = 34})
+	ui.view_register(&app.views, EXPORT_VIEW, export_view, {title = i18n.later("Export"), icon = lucide.SHARE,
+		panel = {size_em = {34, 0}},
+		dialog = {width_em = 34}})
 }
 
 export_stop :: proc(app: ^App) {
