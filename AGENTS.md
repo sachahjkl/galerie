@@ -12,7 +12,7 @@ Read first: [README.md](README.md), [src/md/README.md](src/md/README.md) (the in
 
 Every step is a command of `tools/galerietool` (`help` lists them). Build it once:
 
-    formula build --emit-obj --collection trame=ext/trame/src --collection vendor=ext/trame/vendor tools/galerietool -o build/galerietool.o && cc -no-pie build/galerietool.o -lm -ldl -lpthread -o build/galerietool && rm -f build/galerietool.o
+    formula build --emit obj --collection trame=ext/trame/src --collection vendor=ext/trame/vendor tools/galerietool -o build/galerietool.o && cc -no-pie build/galerietool.o -lm -ldl -lpthread -o build/galerietool && rm -f build/galerietool.o
 
 - `build [release]` builds `build/galerie` (`build.sh` and `build.bat` are shortcuts).
 - `test [names]`: the tests of `src`, `src/picture` and `src/develop`, headless. `check`: the changelog and the

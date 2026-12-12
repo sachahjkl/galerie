@@ -7,7 +7,8 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
 
 ## Overview
 
-- Formula on Trame (`ext/trame`, collection `trame`), for Windows and Linux.
+- Formula on Trame for Windows and Linux. The flake reads the same revision as `ext/trame` directly from the Nix store.
+  All generated files belong in the application's `build/` directory so several builds can share a read-only toolkit.
 - What is slow never runs on the interface's thread: the folder is listed on a task, the pictures are read and
   decoded on the loader's threads, the thumbnails on their own, the files changed on the edits' thread. The interface
   names what it wants and takes what comes back (`ui.post`). The one thing it does with pixels is make a texture.

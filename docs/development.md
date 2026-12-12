@@ -16,7 +16,7 @@ the toolkit's release; `cargo` only for `notices` or local native builds).
 Every step is a command of `tools/galerietool`. `./build.sh` and `build.bat` are its shortcuts for `build`.
 
 ```sh
-formula build --emit-obj --collection trame=ext/trame/src --collection vendor=ext/trame/vendor tools/galerietool -o build/galerietool.o
+formula build --emit obj --collection trame=ext/trame/src --collection vendor=ext/trame/vendor tools/galerietool -o build/galerietool.o
 cc -no-pie build/galerietool.o -lm -ldl -lpthread -o build/galerietool
 rm -f build/galerietool.o
 ./build/galerietool help
@@ -34,7 +34,8 @@ rm -f build/galerietool.o
 | `site build\|check\|card` | the site; `check` also checks that each system's browser is offered its own download |
 | `i18n fr [-check]` | `i18n/fr.txt` from the code's texts |
 
-`TRAME=<folder>` builds against another checkout of Trame (`ext/trame`).
+Set `TRAME=<folder>` to use another Trame checkout. The Nix package reads Trame directly from the store.
+The tool writes native libraries and the Windows runtime to the application's `build/` directory.
 
 The flake's package does not read the submodule: `nix run github:sachahjkl/galerie` fetches a tarball, which has no
 submodule. It takes the toolkit from the input `trame` of `flake.nix`, pinned to a commit. A move of the
