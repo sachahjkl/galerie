@@ -43,6 +43,9 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
 - The view's turn is drawn, never applied to the pixels: a turn costs nothing and undoes at once.
 - The tests paint their pictures (`src/fixture`): no picture file in the repository, and never one of the person's.
 
+On a tag push, publication requires the master CI run for the same commit.
+The Linux package also runs tests in Debian, where the shipped binary links against the target glibc.
+
 ## File Index
 
 - [data/folder.md](data/folder.md): the folder's listing, its order, the natural order of names, the picture shown
