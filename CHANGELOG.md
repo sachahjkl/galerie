@@ -3,6 +3,11 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-13 19:21
+
+### Fixed
+- **Installer icon.** The installation dialog now shows the program icon instead of an initial.
+
 ## [0.5.1] - 2026-12-13 11:24
 
 ### Changed
@@ -100,6 +105,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.5.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.2
 [0.5.1]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.1
 [0.5.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.4.0
