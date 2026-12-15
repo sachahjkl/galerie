@@ -28,65 +28,65 @@ EXPORT_VIEW :: "export"
 
 // Sentinel slice saying "keep the source file's EXIF block" (package-scoped so it never dangles across threads).
 @(private = "file")
-KEEP_METADATA := [1]u8{0}
+KEEP_METADATA := [1]u8 {0}
 
 // The dialog's choices, kept between two exports while galerie runs.
 Export_Form :: struct {
-	all:      int,      // 0: the picture shown; 1: every picture of the folder
-	format:   int,      // develop.Format
-	quality:  f32,      // 1 .. 100
-	lossless: bool,     // WebP
-	sized:    bool,     // a longest side
-	longest:  int,      // pixels
-	keep:     bool,     // the camera's metadata kept
-	folder:   string,   // owned: where the files go ("": beside each picture)
+	all:      int, // 0: the picture shown; 1: every picture of the folder
+	format:   int, // develop.Format
+	quality:  f32, // 1 .. 100
+	lossless: bool, // WebP
+	sized:    bool, // a longest side
+	longest:  int, // pixels
+	keep:     bool, // the camera's metadata kept
+	folder:   string, // owned: where the files go ("": beside each picture)
 }
 
 Export_View :: struct {
-	pool:     tasks.Pool,
+	pool:       tasks.Pool,
 	generation: u64,
-	form:     Export_Form,
-	run:      ^Export_Run,               // the run going (nil: none); its final answer frees it
-	done:     int,                       // pictures gone through by the run going, or the last (written or failed)
-	failed:   int,                       // of them, those that could not be written
-	stopping: bool,                      // Stop was pressed: the picture being made is the last
-	total:    int,
-	last:     string,                    // owned: the last file written
-	written:  collections.Array(string), // owned: every file written (the tests read it)
-	printed:  int,                       // (tests) prints asked headless
+	form:       Export_Form,
+	run:        ^Export_Run, // the run going (nil: none); its final answer frees it
+	done:       int, // pictures gone through by the run going, or the last (written or failed)
+	failed:     int, // of them, those that could not be written
+	stopping:   bool, // Stop was pressed: the picture being made is the last
+	total:      int,
+	last:       string, // owned: the last file written
+	written:    collections.Array(string), // owned: every file written (the tests read it)
+	printed:    int, // (tests) prints asked headless
 }
 
 @(private = "file")
 Export_Item :: struct {
-	path:   string,           // owned
-	recipe: develop.Recipe,   // its edits, the view's turn added
+	path:   string, // owned
+	recipe: develop.Recipe, // its edits, the view's turn added
 }
 
 // One run: its pictures, its options, the flag Cancel sets. Its final answer frees it.
 Export_Run :: struct {
-	app:      ^App,
+	app:        ^App,
 	generation: u64,
 	announcement: ui.Task_Announcement, // UI thread only
-	items:    []Export_Item,
-	options:  develop.Encode_Options,
-	longest:  int,
-	folder:   string,   // owned ("": beside each picture)
-	exact:    string,   // owned: Save as's file ("": names made from each picture's)
-	cancel:   Atomic(bool),
-	print:    bool,     // the one picture printed, not written
+	items:        []Export_Item,
+	options:      develop.Encode_Options,
+	longest:      int,
+	folder:       string, // owned ("": beside each picture)
+	exact:        string, // owned: Save as's file ("": names made from each picture's)
+	cancel:       Atomic(bool),
+	print:        bool, // the one picture printed, not written
 	// the answer
-	done:     int,
-	failed:   int,
-	written:  collections.Array(string),   // owned
-	status:   platform.Print_Status,
+	done:    int,
+	failed:  int,
+	written: collections.Array(string), // owned
+	status:  platform.Print_Status,
 }
 
 @(private = "file")
 Export_Progress :: struct {
-	app:    ^App,
+	app:        ^App,
 	generation: u64,
-	done:   int,
-	failed: int,
+	done:       int,
+	failed:     int,
 }
 
 export_start :: proc(app: ^App) {
@@ -94,8 +94,8 @@ export_start :: proc(app: ^App) {
 	tasks.start(&app.export.pool, {threads = 1})
 	app.export.form = {quality = 90, keep = true, longest = 2048}
 	ui.view_register(&app.views, EXPORT_VIEW, export_view, {title = i18n.later("Export"), icon = lucide.SHARE,
-		panel = {size_em = {34, 0}},
-		dialog = {width_em = 34}})
+			panel = {size_em = {34, 0}},
+			dialog = {width_em = 34}})
 }
 
 export_stop :: proc(app: ^App) {
@@ -105,7 +105,9 @@ export_stop :: proc(app: ^App) {
 	heap := os.heap_allocator()
 	memory.free(ex.form.folder, heap)
 	memory.free(ex.last, heap)
+
 	for w in collections.to_slice(&ex.written) { memory.free(w, heap) }
+
 	collections.destroy(&ex.written)
 	ex^ = {}
 }
@@ -113,11 +115,15 @@ export_stop :: proc(app: ^App) {
 @(private = "file")
 run_free :: proc(r: ^Export_Run) {
 	heap := os.heap_allocator()
+
 	for it in r.items { memory.free(it.path, heap) }
+
 	memory.free(r.items, heap)
 	memory.free(r.folder, heap)
 	memory.free(r.exact, heap)
+
 	for w in collections.to_slice(&r.written) { memory.free(w, heap) }
+
 	collections.destroy(&r.written)
 	memory.free(r, heap)
 }
@@ -137,7 +143,7 @@ export_running :: proc(app: ^App) -> bool { return app.export.run != nil }
 // is read with the file).
 @(private = "file")
 item_of :: proc(app: ^App, target_path: string) -> Export_Item {
-	r := recipe_of(app, target_path)
+	r        := recipe_of(app, target_path)
 	t_val, _ := collections.get(&app.turns, target_path)
 	r.quarters += t_val
 	return {path = strings.clone(target_path, os.heap_allocator()) or_else "", recipe = r}
@@ -147,14 +153,16 @@ item_of :: proc(app: ^App, target_path: string) -> Export_Item {
 export_run :: proc(app: ^App, paths: []string, options: develop.Encode_Options, longest: int = 0, folder: string = "", exact: string = "", print: bool = false) -> bool {
 	ex := &app.export
 	if ex.run != nil || len(paths) == 0 { return false }
-	heap := os.heap_allocator()
-	r, _ := memory.new(Export_Run, heap)
-	r^ = {app = app, options = options, longest = longest, folder = strings.clone(folder, heap) or_else "", exact = strings.clone(exact, heap) or_else "", print = print}
+	heap      := os.heap_allocator()
+	r, _      := memory.new(Export_Run, heap)
+	r^         = {app = app, options = options, longest = longest, folder = strings.clone(folder, heap) or_else "", exact = strings.clone(exact, heap) or_else "", print = print}
 	r.items, _ = memory.make_slice(Export_Item, len(paths), heap)
+
 	for p, i in paths { r.items[i] = item_of(app, p) }
-	r.written = collections.array_make(string, len(paths), heap)
+
+	r.written      = collections.array_make(string, len(paths), heap)
 	ex.generation += 1
-	r.generation = ex.generation
+	r.generation   = ex.generation
 	ex.run, ex.done, ex.failed, ex.total, ex.stopping = r, 0, 0, len(paths), false
 	if !tasks.add(&ex.pool, export_work, r) {
 		ex.run = nil
@@ -175,11 +183,12 @@ export_cancel :: proc(app: ^App) {
 
 @(private = "file")
 export_work :: proc(data: rawptr) {
-	r := (^Export_Run)(data)
-	app := r.app
+	r    := (^Export_Run)(data)
+	app  := r.app
 	heap := os.heap_allocator()
 	defer if !ui.post(&app.main.state, export_done, r) { run_free(r) }
 	base.blocking("galerie.export")
+
 	for it, i in r.items {
 		if r.cancel.load(.Acquire) { break }
 		memory.free_all(context.temp_allocator)
@@ -191,7 +200,7 @@ export_work :: proc(data: rawptr) {
 		// The result owns the last count. Trame rounds a progress report of 100% down to 90%.
 		if !r.print && r.done == len(r.items) { break }
 		p, _ := memory.new(Export_Progress, heap)
-		p^ = {app = app, generation = r.generation, done = r.done, failed = r.failed}
+		p^    = {app = app, generation = r.generation, done = r.done, failed = r.failed}
 		if !ui.post(&app.main.state, export_progress, p) { memory.free(p, heap) }
 	}
 }
@@ -207,7 +216,7 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 	p, failure := picture.decode(bytes, {still = true}, heap)
 	if failure != .None { return }
 	// (the decoded pixels are the edit's: no copy of the whole picture)
-	src := image.Image{pixels = p.frames[0].pixels, width = p.size.x, height = p.size.y}
+	src := image.Image {pixels = p.frames[0].pixels, width = p.size.x, height = p.size.y}
 	p.frames[0].pixels = nil
 	picture.destroy(&p, heap)
 	if stopped(r) { image.destroy(&src, heap); return }
@@ -215,7 +224,7 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 	defer image.destroy(&img, heap)
 	if stopped(r) { return }
 	if r.longest > 0 && max(img.width, img.height) > r.longest {
-		k := f32(r.longest) / f32(max(img.width, img.height))
+		k     := f32(r.longest) / f32(max(img.width, img.height))
 		small := image.resize(img, max(1, int(f32(img.width) * k + 0.5)), max(1, int(f32(img.height) * k + 0.5)), .Lanczos3, heap)
 		image.destroy(&img, heap)
 		img = small
@@ -225,13 +234,13 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 		r.status = platform.print_image(r.app.main.win, path.base_name(it.path), img.pixels, {img.width, img.height})
 		return "", r.status == .Printed || r.status == .Cancelled
 	}
-	o := r.options
-	o.metadata = o.metadata != nil ? exif.tiff_of(bytes) : nil
-	data := develop.encode(img, o, heap)
+	o         := r.options
+	o.metadata = o.metadata != nil ?exif.tiff_of(bytes): nil
+	data      := develop.encode(img, o, heap)
 	if data == nil || stopped(r) { memory.free(data, heap); return }
 	defer memory.free(data, heap)
 	// (Save as: the name the save dialog asked to write over; an export: a name claimed, nobody's)
-	target := r.exact != "" ? (strings.clone(r.exact, heap) or_else "") : export_name(it.path, r.folder, develop.FORMAT_EXTENSIONS[o.format], heap)
+	target := r.exact != "" ? (strings.clone(r.exact, heap) or_else ""): export_name(it.path, r.folder, develop.FORMAT_EXTENSIONS[o.format], heap)
 	if target == "" { return }
 	if !fsx.write_atomic(target, data, fsx.DOCUMENT) {
 		// (a full disk: the temporary file is gone already, the name claimed goes too)
@@ -245,13 +254,15 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 // "<folder>/<stem><ext>", a number added when the name is taken, claimed (claim_name): an export never writes over a
 // file, its own of a moment before or another program's. "": every name taken.
 export_name :: proc(src_path, folder, ext: string, allocator: Allocator) -> string {
-	dir := folder != "" ? folder : path.parent(src_path)
+	dir  := folder != "" ?folder: path.parent(src_path)
 	stem := path.stem(path.base_name(src_path))
-	for n in 1 ..< 10000 {
-		name := n == 1 ? fmt.temp("{}{}", stem, ext) : fmt.temp("{} ({}){}", stem, n, ext)
+
+	for n in 1..<10000 {
+		name := n == 1 ?fmt.temp("{}{}", stem, ext): fmt.temp("{} ({}){}", stem, n, ext)
 		full := fsx.path_join(dir, name, allocator = context.temp_allocator)
 		if claim_name(full) { return strings.clone(full, allocator) or_else "" }
 	}
+
 	return ""
 }
 
@@ -264,7 +275,7 @@ export_progress :: proc(data: rawptr, _: u64) {
 
 export_update :: proc(app: ^App, generation: u64, done, failed: int) {
 	ex := &app.export
-	r := ex.run
+	r  := ex.run
 	if r == nil || r.generation != generation || done <= ex.done { return }
 	ex.done, ex.failed = done, failed
 	if !r.print && !ex.stopping && done < ex.total {
@@ -275,16 +286,18 @@ export_update :: proc(app: ^App, generation: u64, done, failed: int) {
 
 @(private = "file")
 export_done :: proc(data: rawptr, _: u64) {
-	r := (^Export_Run)(data)
-	app := r.app
-	ex := &app.export
+	r    := (^Export_Run)(data)
+	app  := r.app
+	ex   := &app.export
 	heap := os.heap_allocator()
 	defer run_free(r)
 	if ex.run != r { return }
 	ex.run, ex.stopping = nil, false
-	ex.done, ex.failed = r.done, r.failed
+	ex.done, ex.failed  = r.done, r.failed
 	written := collections.to_slice(&r.written)
+
 	for w in written { collections.append(&ex.written, strings.clone(w, heap) or_else "") }
+
 	if len(written) > 0 {
 		memory.free(ex.last, heap)
 		ex.last = strings.clone(written[len(written) - 1], heap) or_else ""
@@ -295,7 +308,7 @@ export_done :: proc(data: rawptr, _: u64) {
 	case r.print:
 		#partial switch r.status {
 		case .Unsupported: say(app, i18n.tr("Printing is not offered on this system"))
-		case .Failed:      say(app, i18n.tr("The picture could not be printed"))
+		case .Failed: say(app, i18n.tr("The picture could not be printed"))
 		}
 	case:
 		kind: ui.Toast_Kind
@@ -337,11 +350,11 @@ save_as_ask :: proc(app: ^App) {
 	ui.file_dialog(&app.main.state, .Save, {owner = app.main.win, title = i18n.tr("Save a copy as"), suggested_name = name, start_dir = path.parent(p), filters = SAVE_FILTERS[:], overwrite_prompt = true, remember_id = "save"}, save_chosen, app)
 }
 
-SAVE_PNG  := [1]string{"*.png"}
-SAVE_JPEG := [2]string{"*.jpg", "*.jpeg"}
-SAVE_WEBP := [1]string{"*.webp"}
-SAVE_BMP  := [1]string{"*.bmp"}
-SAVE_FILTERS := [4]platform.File_Filter{{name = "PNG", patterns = SAVE_PNG[:]}, {name = "JPEG", patterns = SAVE_JPEG[:]}, {name = "WebP", patterns = SAVE_WEBP[:]}, {name = "BMP", patterns = SAVE_BMP[:]}}
+SAVE_PNG     := [1]string {"*.png"}
+SAVE_JPEG    := [2]string {"*.jpg", "*.jpeg"}
+SAVE_WEBP    := [1]string {"*.webp"}
+SAVE_BMP     := [1]string {"*.bmp"}
+SAVE_FILTERS := [4]platform.File_Filter {{name = "PNG", patterns = SAVE_PNG[:]}, {name = "JPEG", patterns = SAVE_JPEG[:]}, {name = "WebP", patterns = SAVE_WEBP[:]}, {name = "BMP", patterns = SAVE_BMP[:]}}
 
 @(private = "file")
 save_chosen :: proc(r: platform.Dialog_Result, user: rawptr) {
@@ -352,12 +365,12 @@ save_chosen :: proc(r: platform.Dialog_Result, user: rawptr) {
 
 // The picture at `from` with its edits written at `to`, in the format of its extension, its metadata kept.
 save_as :: proc(app: ^App, from, to: string) -> bool {
-	f := format_of_name(to)
+	f      := format_of_name(to)
 	target := to
 	if (ascii.lower(path.extension(to), context.temp_allocator) or_else "") != develop.FORMAT_EXTENSIONS[f] && f == .Png && path.extension(to) == "" {
 		target = fmt.temp("{}.png", to)
 	}
-	paths := [1]string{from}
+	paths := [1]string {from}
 	return export_run(app, paths[:], {format = f, quality = 92, metadata = KEEP_METADATA[:]}, exact = target)
 }
 
@@ -374,8 +387,8 @@ format_of_name :: proc(name: string) -> develop.Format {
 print_current :: proc(app: ^App) {
 	p := current_path(app)
 	if p == "" { return }
-	paths := [1]string{p}
-	_ = export_run(app, paths[:], {}, print = true)
+	paths := [1]string {p}
+	_      = export_run(app, paths[:], {}, print = true)
 }
 
 export_open :: proc(app: ^App) {
@@ -389,22 +402,22 @@ export_follow :: proc(app: ^App) {
 
 // The export's run of the dialog's choices.
 export_from_form :: proc(app: ^App) -> bool {
-	f := &app.export.form
+	f     := &app.export.form
 	paths := collections.array_make(string, app.folder.entries.count, context.temp_allocator)
 	if f.all == 1 {
 		for e in collections.to_slice(&app.folder.entries) { collections.append(&paths, e.path) }
 	} else if p := current_path(app); p != "" {
 		collections.append(&paths, p)
 	}
-	o := develop.Encode_Options{format = develop.Format(clamp(f.format, 0, len(develop.Format) - 1)), quality = int(f.quality), lossless = f.lossless}
+	o := develop.Encode_Options {format = develop.Format(clamp(f.format, 0, len(develop.Format) - 1)), quality = int(f.quality), lossless = f.lossless}
 	// (a non-nil block says "keep": each picture's own is read with its file)
 	if f.keep { o.metadata = KEEP_METADATA[:] }
-	return export_run(app, collections.to_slice(&paths), o, longest = f.sized ? max(f.longest, 1) : 0, folder = f.folder)
+	return export_run(app, collections.to_slice(&paths), o, longest = f.sized ?max(f.longest, 1): 0, folder = f.folder)
 }
 
 @(private = "file")
 export_view :: proc(v: ^ui.View, app: ^App) {
-	ex := &app.export
+	ex      := &app.export
 	running := ex.run != nil
 	if ui.dialog_body("export_body") {
 		if ui.disabled(running) { export_form(app) }
@@ -412,10 +425,10 @@ export_view :: proc(v: ^ui.View, app: ^App) {
 	}
 	if ui.dialog_buttons("export_buttons") {
 		if running {
-			if ui.button("export_stop", i18n.tr("Stop"), o = {disabled = ex.stopping}).clicked { export_cancel(app) }
+			if ui.button("export_stop", i18n.tr("Stop"), o = { disabled = ex.stopping }).clicked { export_cancel(app) }
 		} else {
 			if ui.button("export_close", i18n.tr("Close")).clicked { ui.view_end(v, ui.VIEW_CANCELLED) }
-			if ui.button("export_go", i18n.tr("Export"), o = {intent = .Primary}).clicked { _ = export_from_form(app) }
+			if ui.button("export_go", i18n.tr("Export"), o = { intent = .Primary }).clicked { _ = export_from_form(app) }
 		}
 	}
 }
@@ -425,13 +438,13 @@ export_form :: proc(app: ^App) {
 	f := &app.export.form
 	{
 		if ui.form_row(i18n.tr("Pictures")) {
-			words := [2]string{i18n.tr("The picture shown"), fmt.temp(i18n.tr("The folder ({})"), app.folder.entries.count)}
+			words := [2]string {i18n.tr("The picture shown"), fmt.temp(i18n.tr("The folder ({})"), app.folder.entries.count)}
 			// (as wide as the row: the controls of the form start on one column)
 			ui.next({width = ui.fill()})
 			_ = ui.segmented("###export_all", words[:], &f.all)
 		}
 		if ui.form_row(i18n.tr("Format")) {
-			words := [4]string{"PNG", "JPEG", "WebP", "BMP"}
+			words := [4]string {"PNG", "JPEG", "WebP", "BMP"}
 			ui.next({width = ui.fill()})
 			_ = ui.segmented("###export_format", words[:], &f.format)
 		}
@@ -449,7 +462,7 @@ export_form :: proc(app: ^App) {
 		}
 		_ = ui.checkbox("export_keep", i18n.tr("Keep the camera's details (EXIF)"), &f.keep)
 		if ui.form_row(i18n.tr("Folder")) {
-			dest := f.folder != "" ? f.folder : i18n.tr("Beside each picture")
+			dest := f.folder != "" ?f.folder: i18n.tr("Beside each picture")
 			ui.next({width = ui.fill()})
 			ui.label(fmt.temp("{}###export_where", dest))
 			if ui.button("export_choose", i18n.tr("Choose…")).clicked {
@@ -465,21 +478,21 @@ export_form :: proc(app: ^App) {
 
 @(private = "file")
 export_count :: proc(app: ^App) {
-	ex := &app.export
+	ex      := &app.export
 	running := ex.run != nil
 	{
 		if running || ex.total > 0 {
 			ui.space(ui.SPACE_2)
 			ui.next({width = ui.fill(), height = ui.px(ui.font_size() * 0.5)})
-			ui.progress("###export_progress", ex.total > 0 ? f32(ex.done) / f32(ex.total) : 0)
+			ui.progress("###export_progress", ex.total > 0 ?f32(ex.done) / f32(ex.total): 0)
 			if ui.tags("weak") {
 				// (written counts what is on the disk: a picture that failed is said apart, never counted as written)
 				written := ex.done - ex.failed
 				words: string
 				switch {
 				case running && ex.stopping: words = fmt.temp(i18n.tr("Stopping: {} of {} written"), written, ex.total)
-				case running:                words = fmt.temp(i18n.tr("{} of {} written"), written, ex.total)
-				case:                        words = fmt.temp(i18n.tr("Done: {} of {} written"), written, ex.total)
+				case running: words = fmt.temp(i18n.tr("{} of {} written"), written, ex.total)
+				case: words = fmt.temp(i18n.tr("Done: {} of {} written"), written, ex.total)
 				}
 				if ex.failed > 0 { words = fmt.temp(i18n.tr("{}, {} failed"), words, ex.failed) }
 				ui.label(fmt.temp("{}###export_count", words))

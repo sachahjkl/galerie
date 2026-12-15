@@ -15,9 +15,9 @@ process :: #import "trame:process"
 setup :: #import "trame:setup"
 
 APP_VERSION :: "0.5.2"
-APP_NAME    :: "galerie"
-APP_TITLE   :: "Galerie"
-APP_FOLDER  :: "FromentSoftware" + platform.USER_DIR_SEPARATOR + APP_TITLE
+APP_NAME :: "galerie"
+APP_TITLE :: "Galerie"
+APP_FOLDER :: "FromentSoftware" + platform.USER_DIR_SEPARATOR + APP_TITLE
 
 main :: proc() {
 	cli.exit(run(os.args[1:]))
@@ -41,10 +41,11 @@ run :: proc(given: []string) -> cli.Exit {
 	// (--install, --uninstall and --status: no window; --setup: the window, the install's dialog open)
 	cmd, rest := setup.command_of(given)
 	if setup.command_alone(cmd) { return setup.command_run(cmd, setup_options(), process.console_write) }
-	args := collections.to_slice(&rest)
+	args        := collections.to_slice(&rest)
 	setup_asked := cmd == .Setup
-	path := ""
-	prefs := collections.array_make(string, 0, context.temp_allocator)
+	path        := ""
+	prefs       := collections.array_make(string, 0, context.temp_allocator)
+
 	for i := 0; i < len(args); i += 1 {
 		a := args[i]
 		switch {
@@ -71,19 +72,19 @@ run :: proc(given: []string) -> cli.Exit {
 		// (absolute: the workers read it whatever the working folder becomes, and a second start hands it to the
 		// first, which runs in another folder)
 		abs, err := os.absolute_path(a, context.allocator)
-		path = err == .None ? abs : a
+		path      = err == .None ?abs: a
 	}
 
 	// One window per person: a second start hands its picture to the first, which opens it, and ends. Its launcher's
 	// activation token goes with it: the first's window comes up with it on Wayland.
-	message := app_message_make(platform.activation_token_from_env(context.temp_allocator), path, setup_asked)
-	outcome, owner := instance.acquire({name = app_instance_name()}, transmute([]u8)message)
+	message        := app_message_make(platform.activation_token_from_env(context.temp_allocator), path, setup_asked)
+	outcome, owner := instance.acquire({name = app_instance_name()}, transmute([]u8) message)
 	if outcome == .Forwarded { return .Done }
 
-	p := host.program_start({name = APP_NAME, folder = APP_FOLDER, version = APP_VERSION})
-	ctx := context
+	p         := host.program_start({name = APP_NAME, folder = APP_FOLDER, version = APP_VERSION})
+	ctx       := context
 	ctx.logger = p.logger
-	context = ctx
+	context    = ctx
 	defer host.program_end(&p)
 
 	app := app_open({path = path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash})
@@ -98,10 +99,12 @@ run :: proc(given: []string) -> cli.Exit {
 	// (the install read on a task; offered at the start on Windows only: Linux has Nix or `galerie --install`)
 	prefs_page.install_offer(&app.install, &app.main.state, offer = SETUP_AT_START && !setup_asked)
 	if setup_asked { prefs_page.install_open(&app.install) }
+
 	for !app.quit && !platform.is_closed(app.main.win) {
 		host.hosts_wait({&app.main})
 		app_step(app)
 	}
+
 	// (the instance let go before the end: a restart, an update or the installed copy starts after it, and owns it)
 	instance.serve_stop(server)
 	app_close(app)

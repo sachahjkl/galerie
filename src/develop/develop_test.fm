@@ -59,27 +59,27 @@ split_gpu_keeps_order :: proc(t: ^testing.T) {
 // The shape first (turn, flip, crop, size, canvas), then the colours; the size said before is the size made.
 @(test)
 a_recipe_makes_the_size_it_says :: proc(t: ^testing.T) {
-	src := sample()
-	r := Recipe{quarters = 1, flip = {true, false}, crop = {0, 0.5, 1, 0.5}}
-	out := apply(src, r, 1, context.temp_allocator)
+	src  := sample()
+	r    := Recipe {quarters = 1, flip = {true, false}, crop = {0, 0.5, 1, 0.5}}
+	out  := apply(src, r, 1, context.temp_allocator)
 	want := result_size(r, src.width, src.height)
-	testing.expect_value(t, [2]int{out.width, out.height}, want)
-	testing.expect_value(t, want, [2]int{4, 4})
-	r.size = {2, 2}
+	testing.expect_value(t, [2]int {out.width, out.height}, want)
+	testing.expect_value(t, want, [2]int {4, 4})
+	r.size   = {2, 2}
 	r.canvas = {6, 4}
-	r.fill = {0, 0, 0, 255}
-	out = apply(src, r, 1, context.temp_allocator)
-	testing.expect_value(t, [2]int{out.width, out.height}, [2]int{6, 4})
-	testing.expect_value(t, at(out, 0, 0), image.Color{0, 0, 0, 255})   // (the canvas's fill at its left)
+	r.fill   = {0, 0, 0, 255}
+	out      = apply(src, r, 1, context.temp_allocator)
+	testing.expect_value(t, [2]int {out.width, out.height}, [2]int {6, 4})
+	testing.expect_value(t, at(out, 0, 0), image.Color {0, 0, 0, 255}) // (the canvas's fill at its left)
 	// (a reduced preview at half: everything in proportion)
 	half := apply(image.resize(src, 4, 2, .Box, context.temp_allocator), r, 0.5, context.temp_allocator)
-	testing.expect_value(t, [2]int{half.width, half.height}, [2]int{3, 2})
+	testing.expect_value(t, [2]int {half.width, half.height}, [2]int {3, 2})
 }
 
 @(test)
 grey_and_invert :: proc(t: ^testing.T) {
 	out := apply(sample(), {toggles = {.Grayscale, .Invert}}, 1, context.temp_allocator)
-	c := at(out, 0, 0)
+	c   := at(out, 0, 0)
 	testing.expect(t, c.r == c.g && c.g == c.b, "grey")
 	testing.expect(t, c.r > 128, "the dark red inverted is light")
 	testing.expect(t, is_none({}), "an empty recipe is none")
@@ -90,8 +90,9 @@ grey_and_invert :: proc(t: ^testing.T) {
 // its orientation upright.
 @(test)
 every_format_is_written_with_its_metadata :: proc(t: ^testing.T) {
-	src := apply(sample(), {}, 1, context.temp_allocator)
+	src  := apply(sample(), {}, 1, context.temp_allocator)
 	tiff := tiff_with_orientation(6)
+
 	for f in Format {
 		data := encode(src, {format = f, quality = 90, metadata = tiff}, context.temp_allocator)
 		if f == .Webp && !image.webp_available() { testing.expect(t, data == nil); continue }
@@ -103,6 +104,7 @@ every_format_is_written_with_its_metadata :: proc(t: ^testing.T) {
 		testing.expectf(t, info.orientation == 1, "{}: its metadata is kept, upright ({})", int(f), info.orientation)
 		testing.expectf(t, info.model == "Galerie Test", "{}: the camera's model kept ({:q})", int(f), info.model)
 	}
+
 	plain := encode(src, {format = .Png}, context.temp_allocator)
 	testing.expect_value(t, exif.read(plain, context.temp_allocator).model, "")
 	_ = png.encode
@@ -112,28 +114,33 @@ every_format_is_written_with_its_metadata :: proc(t: ^testing.T) {
 @(test)
 a_turn_under_a_recipe_turns_its_result :: proc(t: ^testing.T) {
 	src := image.create(8, 4, {0, 0, 0, 255}, context.temp_allocator)
+
 	// (every pixel its own colour: a part taken elsewhere shows)
-	for y in 0 ..< 4 { for x in 0 ..< 8 { image.fill_rect(src, {x, y, 1, 1}, {u8(x * 30), u8(y * 60), 7, 255}) } }
-	recipes := [4]Recipe{
+	for y in 0..<4 { for x in 0..<8 { image.fill_rect(src, { x, y, 1, 1 }, { u8(x * 30), u8(y * 60), 7, 255 }) } }
+
+	recipes := [4]Recipe {
 		{crop = {0.25, 0, 0.5, 0.75}},
 		{flip = {true, false}, crop = {0, 0.25, 0.5, 0.5}},
 		{flip = {true, true}, crop = {0.5, 0.5, 0.5, 0.5}},
 		{canvas = {10, 6}, anchor = {-1, 1}, fill = {255, 255, 255, 255}},
 	}
+
 	for r, ri in recipes {
-		for q in 1 ..= 3 {
+		for q in 1..=3 {
 			before := apply(src, r, 1, context.temp_allocator)
-			want := image.rotate(before, q, context.temp_allocator)
-			under := r
+			want   := image.rotate(before, q, context.temp_allocator)
+			under  := r
 			under.quarters = q
 			got := apply(src, turned(under, q), 1, context.temp_allocator)
 			testing.expectf(t, got.width == want.width && got.height == want.height && string(got.pixels) == string(want.pixels), "recipe {} turned {}: the same picture turned", ri, q)
 		}
+
 		testing.expect_value(t, turned(r, 4), r)
 		testing.expect_value(t, turned(turned(r, 1), -1), r)
 	}
+
 	// (a size turns with the picture: the resampling's passes would differ by a level, so its size alone is compared)
-	testing.expect_value(t, result_size(turned(Recipe{size = {6, 2}, quarters = 1}, 1), 8, 4), [2]int{2, 6})
+	testing.expect_value(t, result_size(turned(Recipe {size = {6, 2}, quarters = 1}, 1), 8, 4), [2]int {2, 6})
 }
 
 // The metadata kept says the pixels written: upright, their size; the camera's thumbnail (the picture before its
@@ -141,13 +148,16 @@ a_turn_under_a_recipe_turns_its_result :: proc(t: ^testing.T) {
 @(test)
 the_metadata_kept_is_the_written_pictures :: proc(t: ^testing.T) {
 	tiff := tiff_with_thumbnail()
-	out := upright(tiff, {300, 200}, context.temp_allocator)
+	out  := upright(tiff, {300, 200}, context.temp_allocator)
 	info := exif.read(jpeg_of(out), context.temp_allocator)
 	testing.expect_value(t, info.orientation, 1)
-	testing.expect_value(t, info.pixels, [2]int{300, 200})
+	testing.expect_value(t, info.pixels, [2]int {300, 200})
 	testing.expect(t, info.gps, "kept: the place stays")
-	for i in 0 ..< len(out) - 3 { testing.expect(t, string(out[i:][:4]) != "THMB", "the thumbnail's bytes are gone"); if string(out[i:][:4]) == "THMB" { break } }
+
+	for i in 0..<len(out) - 3 { testing.expect(t, string(out[i:][:4]) != "THMB", "the thumbnail's bytes are gone"); if string(out[i:][:4]) == "THMB" { break } }
+
 	src := apply(sample(), {}, 1, context.temp_allocator)
+
 	for f in Format {
 		data := encode(src, {format = f, quality = 90}, context.temp_allocator)
 		if data == nil { continue }
@@ -159,12 +169,12 @@ the_metadata_kept_is_the_written_pictures :: proc(t: ^testing.T) {
 // A JPEG of nothing but its APP1 Exif segment: what exif.read takes.
 @(private = "file")
 jpeg_of :: proc(tiff: []u8) -> []u8 {
-	b := collections.array_make(u8, len(tiff) + 16, context.temp_allocator)
+	b    := collections.array_make(u8, len(tiff) + 16, context.temp_allocator)
 	body := 2 + 6 + len(tiff)
-	collections.append_slice(&b, []u8{0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
-	collections.append_slice(&b, transmute([]u8)string("Exif\x00\x00"))
+	collections.append_slice(&b, []u8 {0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
+	collections.append_slice(&b, transmute([]u8) string("Exif\x00\x00"))
 	collections.append_slice(&b, tiff)
-	collections.append_slice(&b, []u8{0xFF, 0xD9})
+	collections.append_slice(&b, []u8 {0xFF, 0xD9})
 	return collections.to_slice(&b)
 }
 
@@ -189,9 +199,9 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	b := collections.array_make(u8, 256, context.temp_allocator)
 	// IFD0 at 8: 3 entries (8 + 2 + 36 + 4 = 50)
 	exif_at, gps_at, ifd1_at := 50, 50 + 2 + 2 * 12 + 4, 0
-	ifd1_at = gps_at + 2 + 3 * 12 + 4 + 3 * 8
+	ifd1_at   = gps_at + 2 + 3 * 12 + 4 + 3 * 8
 	thumb_at := ifd1_at + 2 + 2 * 12 + 4
-	collections.append_slice(&b, []u8{'I', 'I'})
+	collections.append_slice(&b, []u8 {'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 3)
@@ -206,7 +216,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	put_u32le(&b, 0)
 	// the GPS directory: north, its latitude and its longitude (the same three rationals after it)
 	put_u16le(&b, 3)
-	put_u16le(&b, 0x0001); put_u16le(&b, 2); put_u32le(&b, 2); collections.append_slice(&b, []u8{'N', 0, 0, 0})
+	put_u16le(&b, 0x0001); put_u16le(&b, 2); put_u32le(&b, 2); collections.append_slice(&b, []u8 {'N', 0, 0, 0})
 	put_u16le(&b, 0x0002); put_u16le(&b, 5); put_u32le(&b, 3); put_u32le(&b, gps_at + 2 + 3 * 12 + 4)
 	put_u16le(&b, 0x0004); put_u16le(&b, 5); put_u32le(&b, 3); put_u32le(&b, gps_at + 2 + 3 * 12 + 4)
 	put_u32le(&b, 0)
@@ -216,7 +226,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	put_u16le(&b, 0x0201); put_u16le(&b, 4); put_u32le(&b, 1); put_u32le(&b, thumb_at)
 	put_u16le(&b, 0x0202); put_u16le(&b, 4); put_u32le(&b, 1); put_u32le(&b, 4)
 	put_u32le(&b, 0)
-	collections.append_slice(&b, []u8{'T', 'H', 'M', 'B'})
+	collections.append_slice(&b, []u8 {'T', 'H', 'M', 'B'})
 	return collections.to_slice(&b)
 }
 
@@ -224,8 +234,8 @@ tiff_with_thumbnail :: proc() -> []u8 {
 @(private = "file")
 tiff_with_orientation :: proc(o: int) -> []u8 {
 	model := "Galerie Test\x00"
-	b := collections.array_make(u8, 64, context.temp_allocator)
-	collections.append_slice(&b, []u8{'I', 'I'})
+	b     := collections.array_make(u8, 64, context.temp_allocator)
+	collections.append_slice(&b, []u8 {'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 2)
@@ -233,6 +243,6 @@ tiff_with_orientation :: proc(o: int) -> []u8 {
 	put_u16le(&b, 0x0110); put_u16le(&b, 2); put_u32le(&b, len(model)); put_u32le(&b, 8 + 2 + 2 * 12 + 4)
 	put_u16le(&b, 0x0112); put_u16le(&b, 3); put_u32le(&b, 1); put_u16le(&b, o); put_u16le(&b, 0)
 	put_u32le(&b, 0)
-	collections.append_slice(&b, transmute([]u8)model)
+	collections.append_slice(&b, transmute([]u8) model)
 	return collections.to_slice(&b)
 }

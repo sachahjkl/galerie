@@ -28,17 +28,17 @@ Entry :: struct {
 	name:     string,
 	path:     string,
 	size:     i64,
-	modified: i64,   // milliseconds since 1970 (the thumbnails' key: a changed file gets a new one)
-	id:       u64,   // the path's hash: the grid's and the strip's identities
+	modified: i64, // milliseconds since 1970 (the thumbnails' key: a changed file gets a new one)
+	id:       u64, // the path's hash: the grid's and the strip's identities
 }
 
 Folder :: struct {
-	dir:      string,                    // owned; "": none
+	dir:      string, // owned; "": none
 	entries:  collections.Array(Entry),
-	revision: u64,                       // moves with every new listing and every entry removed
-	ticket:   u64,                       // the listing asked last: an older answer is dropped
-	listing:  bool,                      // a listing is on its way
-	failed:   bool,                      // the folder could not be read
+	revision: u64, // moves with every new listing and every entry removed
+	ticket:   u64, // the listing asked last: an older answer is dropped
+	listing:  bool, // a listing is on its way
+	failed:   bool, // the folder could not be read
 }
 
 // One listing, carried to the task and back. Its memory is the heap's: it crosses threads.
@@ -46,25 +46,25 @@ Folder :: struct {
 Listing :: struct {
 	app:     ^App,
 	ticket:  u64,
-	path:    string,   // what was opened: a picture or a folder (owned)
+	path:    string, // what was opened: a picture or a folder (owned)
 	sort:    Sort,
 	reverse: bool,
-	hidden:  bool,     // the names that start with a dot are listed too
+	hidden:  bool, // the names that start with a dot are listed too
 	// the answer
-	dir:     string,   // owned
-	entries: []Entry,  // owned, each string too
-	index:   int,      // where the picture opened is (0 for a folder; -1: not in it)
+	dir:     string, // owned
+	entries: []Entry, // owned, each string too
+	index:   int, // where the picture opened is (0 for a folder; -1: not in it)
 	ok:      bool,
 }
 
 // Lists the folder of `target_path` (a picture: its folder, and where it is in it; a folder: its pictures from the first).
 folder_list :: proc(app: ^App, target_path: string) {
-	heap := os.heap_allocator()
-	f := &app.folder
+	heap     := os.heap_allocator()
+	f        := &app.folder
 	f.ticket += 1
 	f.listing = true
-	l, _ := memory.new(Listing, heap)
-	l^ = {app = app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
+	l, _     := memory.new(Listing, heap)
+	l^        = {app = app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
 	if !tasks.add(&app.lister, listing_work, l) { listing_free(l) }
 }
 
@@ -83,40 +83,44 @@ listing_work :: proc(data: rawptr) {
 	defer if !ui.post(&l.app.main.state, listing_done, l) { listing_free(l) }
 	heap := os.heap_allocator()
 	base.blocking("galerie.listing")
-	dir := l.path
-	opened := ""
+	dir     := l.path
+	opened  := ""
 	kind, _ := fsx.stat_follow(l.path)
 	if kind != .Directory {
-		dir = path.parent(l.path)
+		dir    = path.parent(l.path)
 		opened = l.path
 	}
 	infos, err := fsx.read_folder(dir, context.temp_allocator)
 	if err != .None { return }
 	list := collections.array_make(Entry, len(infos), heap)
+
 	for fi in infos {
 		if fi.kind == .Directory || !picture.name_shows(fi.name) { continue }
 		fullpath := fsx.path_join(dir, fi.name, allocator = context.temp_allocator)
 		// (a hidden picture opened by its path is shown, its folder's other hidden ones not)
 		if !l.hidden && strings.has_prefix(fi.name, ".") && fullpath != opened { continue }
 		owned_full := strings.clone(fullpath, heap) or_else ""
-		collections.append(&list, Entry{
-			name = strings.clone(fi.name, heap) or_else "", path = owned_full, size = fi.size,
-			modified = fi.modified,
-			id = hash.fnv64a(transmute([]u8)owned_full),
-		})
+		collections.append(&list, Entry {
+				name = strings.clone(fi.name, heap) or_else "", path = owned_full, size = fi.size,
+				modified = fi.modified,
+				id       = hash.fnv64a(transmute([]u8) owned_full),
+			})
 	}
+
 	entries := collections.to_slice(&list)
 	entries_sort(entries, l.sort, l.reverse)
-	l.index = opened == "" ? 0 : -1
+	l.index = opened == "" ?0: -1
+
 	// (the listing's form wins: on Windows the same file may be named with another case or a short 8.3 folder,
 	// which desktop.same_path settles, reading the disk: here, never on the interface's thread)
 	for e, i in entries { if opened != "" && (e.path == opened || desktop.same_path(e.path, opened)) { l.index = i; break } }
-	l.dir = strings.clone(dir, heap) or_else ""
+
+	l.dir   = strings.clone(dir, heap) or_else ""
 	out, _ := memory.make_slice(Entry, len(entries), heap)
 	copy(out, entries)
 	collections.destroy(&list)
 	l.entries = out
-	l.ok = true
+	l.ok      = true
 }
 
 // In `sort`'s order, the reverse when asked; equal keys by name.
@@ -125,9 +129,9 @@ entries_sort :: proc(list: []Entry, sort: Sort, reverse: bool) {
 	case .Name:
 		slice.sort_by(list, proc(a, b: Entry) -> bool { return ascii.compare_natural_latin(a.name, b.name) < 0 })
 	case .Date:
-		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.modified != b.modified ? a.modified < b.modified : ascii.compare_natural_latin(a.name, b.name) < 0 })
+		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.modified != b.modified ?a.modified < b.modified: ascii.compare_natural_latin(a.name, b.name) < 0 })
 	case .Size:
-		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.size != b.size ? a.size < b.size : ascii.compare_natural_latin(a.name, b.name) < 0 })
+		slice.sort_by(list, proc(a, b: Entry) -> bool { return a.size != b.size ?a.size < b.size: ascii.compare_natural_latin(a.name, b.name) < 0 })
 	}
 	if reverse { slice.reverse(list) }
 }
@@ -135,7 +139,7 @@ entries_sort :: proc(list: []Entry, sort: Sort, reverse: bool) {
 // On the interface's thread: the newest listing replaces the folder; the picture shown keeps its place.
 @(private = "file")
 listing_done :: proc(data: rawptr, _: u64) {
-	l := (^Listing)(data)
+	l   := (^Listing)(data)
 	app := l.app
 	defer listing_free(l)
 	f := &app.folder
@@ -148,11 +152,11 @@ listing_done :: proc(data: rawptr, _: u64) {
 		return
 	}
 	folder_clear(f)
-	f.failed = false
+	f.failed     = false
 	f.dir, l.dir = l.dir, ""
 	collections.append_slice(&f.entries, l.entries)
 	memory.free(l.entries, os.heap_allocator())
-	l.entries = nil
+	l.entries   = nil
 	f.revision += 1
 	switch {
 	case l.index >= 0:
@@ -176,7 +180,9 @@ listing_free :: proc(l: ^Listing) {
 	heap := os.heap_allocator()
 	memory.free(l.path, heap)
 	memory.free(l.dir, heap)
+
 	for e in l.entries { entry_free(e) }
+
 	memory.free(l.entries, heap)
 	memory.free(l, heap)
 }
@@ -189,7 +195,9 @@ entry_free :: proc(e: Entry) {
 
 folder_clear :: proc(f: ^Folder) {
 	heap := os.heap_allocator()
+
 	for e in collections.to_slice(&f.entries) { entry_free(e) }
+
 	f.entries.count = 0
 	memory.free(f.dir, heap)
 	f.dir = ""
@@ -204,9 +212,11 @@ folder_destroy :: proc(f: ^Folder) {
 folder_remove :: proc(f: ^Folder, i: int) {
 	if i < 0 || i >= f.entries.count { return }
 	entry_free(f.entries.data[i])
+
 	for k := i; k + 1 < f.entries.count; k += 1 {
 		f.entries.data[k] = f.entries.data[k + 1]
 	}
+
 	f.entries.count -= 1
-	f.revision += 1
+	f.revision      += 1
 }

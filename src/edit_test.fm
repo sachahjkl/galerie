@@ -28,10 +28,10 @@ edit_shown :: proc(s: ^session.Session, app: ^App) -> bool {
 // The menu bar's Image menu flips the picture; Ctrl+Z puts it back, Ctrl+Y does it again; the file is untouched.
 @(test)
 the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
-	dir := samples(t)
-	p := sample_path(dir, .Dusk)
+	dir       := samples(t)
+	p         := sample_path(dir, .Dusk)
 	before, _ := fsx.read_all(p, context.temp_allocator)
-	s, app := start(t, p)
+	s, app    := start(t, p)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.click(s, "mb_image")
 	session.wait_text(s, "Flip left to right")
@@ -51,13 +51,13 @@ the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
 // the pixels develop.apply writes; a spatial filter (blur) runs on the worker.
 @(test)
 an_edit_is_previewed_on_gpu_and_worker :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.frames(s, 2)
-	c := (app.shown.lo + app.shown.hi) * 0.5
+	c        := (app.shown.lo + app.shown.hi) * 0.5
 	sample_y := int(c.y * 0.6 + app.shown.lo.y * 0.4)
-	base_px := session.pixel(session.capture(s), int(c.x), sample_y)
+	base_px  := session.pixel(session.capture(s), int(c.x), sample_y)
 
 	// Tone LUT (exposure +1 EV) previews on the GPU with zero develop worker answers.
 	recipe_set(app, current_path(app), {adjust = {exposure = 1}})
@@ -89,12 +89,14 @@ an_edit_is_previewed_on_gpu_and_worker :: proc(t: ^testing.T) {
 // A slider dragged is one undo; another control is another.
 @(test)
 a_gesture_is_one_undo :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	p := current_path(app)
 	n := app.undo.count
-	for v in ([3]f32{0.2, 0.4, 0.6}) { recipe_set(app, p, {adjust = {exposure = v}}, "exposure") }
+
+	for v in ([3]f32 { 0.2, 0.4, 0.6 }) { recipe_set(app, p, { adjust = { exposure = v } }, "exposure") }
+
 	testing.expect_value(t, app.undo.count, n + 1)
 	recipe_set(app, p, {adjust = {exposure = 0.6, contrast = 0.3}}, "contrast")
 	testing.expect_value(t, app.undo.count, n + 2)
@@ -106,10 +108,12 @@ a_gesture_is_one_undo :: proc(t: ^testing.T) {
 	n = app.undo.count
 	app.main.state.active_key[.Left] = 1
 	edit_gesture_follow(app)
-	for v in ([3]f32{0.1, 0.2, 0.3}) {
+
+	for v in ([3]f32 { 0.1, 0.2, 0.3 }) {
 		recipe_set(app, p, {adjust = {saturation = v}}, "saturation")
 		app.edit.join_ms -= 10 * UNDO_JOIN_MS
 	}
+
 	testing.expect_value(t, app.undo.count, n + 1)
 	app.main.state.active_key[.Left] = 0
 	edit_gesture_follow(app)
@@ -122,7 +126,7 @@ a_gesture_is_one_undo :: proc(t: ^testing.T) {
 // C, a frame dragged from its corner, Enter: the picture is that part; its size at one to one is the crop's.
 @(test)
 a_crop_is_drawn_and_applied :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .C)
@@ -130,7 +134,7 @@ a_crop_is_drawn_and_applied :: proc(t: ^testing.T) {
 	session.frames(s, 2)
 	session.save_png(s, "crop.png")
 	lo, hi := app.shown.lo, app.shown.hi
-	k := app.main.state.scale
+	k      := app.main.state.scale
 	session.drag(s, hi * k - 1, (lo + (hi - lo) * 0.5) * k)
 	session.frames(s, 2)
 	r := app.edit.crop.rect
@@ -140,7 +144,7 @@ a_crop_is_drawn_and_applied :: proc(t: ^testing.T) {
 	rec := recipe_of(app, current_path(app))
 	testing.expect(t, rec.crop.z > 0, "the recipe has the crop")
 	session.wait_until(s, app, edit_shown, "the cropped picture is drawn")
-	sl := slot_of(app, current_path(app))
+	sl   := slot_of(app, current_path(app))
 	want := develop.result_size(rec, sl.picture.source.x, sl.picture.source.y)
 	testing.expect(t, want.x < sl.picture.source.x / 2 + 2, "the crop's size is half")
 }
@@ -149,7 +153,7 @@ a_crop_is_drawn_and_applied :: proc(t: ^testing.T) {
 // a fixed aspect ratio holds even when dragged past an image border.
 @(test)
 crop_handles_track_1_to_1_on_hidpi :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.set_dpi(s, 1.875)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
@@ -158,11 +162,11 @@ crop_handles_track_1_to_1_on_hidpi :: proc(t: ^testing.T) {
 	session.frames(s, 3)
 
 	lo, hi := app.shown.lo, app.shown.hi
-	size := hi - lo
+	size   := hi - lo
 	testing.expect(t, size.x > 0 && size.y > 0, "the picture is laid out")
 
 	// Right-edge handle: drag left by 25% of the picture width -> width becomes ~0.75 (1:1 tracking, not scaled).
-	right_mid := [2]f32{hi.x - 1, (lo.y + hi.y) * 0.5}
+	right_mid := [2]f32 {hi.x - 1, (lo.y + hi.y) * 0.5}
 	session.drag(s, right_mid, {right_mid.x - size.x * 0.25, right_mid.y})
 	session.frames(s, 2)
 	r := app.edit.crop.rect
@@ -183,14 +187,14 @@ crop_handles_track_1_to_1_on_hidpi :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(r.y - 0.20) < 0.05 && abs(r.w - 0.60) < 0.05, "top-right corner dragged 20% down: ({},{},{},{})", r.x, r.y, r.z, r.w)
 
 	// Fixed 1:1 ratio dragged past the right/bottom border must preserve the 1:1 pixel ratio.
-	app.edit.crop.ratio = 2   // 1:1
-	app.edit.crop.rect = {0.2, 0.2, 0.3, 0.3 * (size.x / size.y)}
+	app.edit.crop.ratio = 2 // 1:1
+	app.edit.crop.rect  = {0.2, 0.2, 0.3, 0.3 * (size.x / size.y)}
 	session.frames(s, 2)
-	r = app.edit.crop.rect
+	r  = app.edit.crop.rect
 	br = lo + {r.x + r.z, r.y + r.w} * size
 	session.drag(s, br, hi + {200, 200})
 	session.frames(s, 2)
-	r = app.edit.crop.rect
+	r       = app.edit.crop.rect
 	aspect := (r.z * size.x) / max(r.w * size.y, 1e-6)
 	testing.expectf(t, abs(aspect - 1.0) < 0.02, "1:1 ratio kept against border: aspect={}", aspect)
 }
@@ -218,14 +222,14 @@ adjust_export_keeps_save_primary :: proc(t: ^testing.T) {
 // The folder exported to JPEG, no larger than 100 pixels, the camera's details kept and upright; the originals stay.
 @(test)
 the_folder_is_exported :: proc(t: ^testing.T) {
-	dir := samples(t)
-	out := testkit.temp_folder(t, "galerie-export")
+	dir    := samples(t)
+	out    := testkit.temp_folder(t, "galerie-export")
 	s, app := start(t, sample_path(dir, .Harbour))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	recipe_set(app, current_path(app), {toggles = {.Invert}})
 	f := &app.export.form
 	f.all, f.format, f.quality, f.sized, f.longest, f.keep = 1, int(develop.Format.Jpeg), 80, true, 100, true
-	f.folder = strings.clone(out, os.heap_allocator()) or_else ""   // (the App's: freed by it)
+	f.folder = strings.clone(out, os.heap_allocator()) or_else "" // (the App's: freed by it)
 	session.key(s, .E, {.Ctrl, .Shift})
 	session.wait_text(s, "Keep the camera")
 	session.save_png(s, "export_dialog.png")
@@ -235,6 +239,7 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 	session.wait_text(s, "pictures exported")
 	testing.expect_value(t, app.export.failed, 0)
 	testing.expect_value(t, app.export.written.count, app.folder.entries.count)
+
 	for w in collections.to_slice(&app.export.written) {
 		testing.expect_value(t, path.parent(w), path.parent(fsx.path_join(out, "x", allocator = context.temp_allocator)))
 		data, read_ok := fsx.read_all(w, context.temp_allocator)
@@ -247,17 +252,18 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 			testing.expect(t, img.width > img.height, "turned as its file said: wider than tall")
 		}
 	}
+
 	testing.expect(t, os.exists(sample_path(dir, .Harbour)), "the original stays")
 }
 
 @(test)
 export_stop_close_and_retry :: proc(t: ^testing.T) {
-	dir := samples(t)
-	out := testkit.temp_folder(t, "galerie-retry")
+	dir    := samples(t)
+	out    := testkit.temp_folder(t, "galerie-retry")
 	s, app := start(t, sample_path(dir, .Harbour))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	app.announcer.mode = .Window
-	ex := &app.export
+	ex         := &app.export
 	ex.form.all = 1
 	ex.form.folder = strings.clone(out, os.heap_allocator()) or_else ""
 	session.key(s, .E, {.Ctrl, .Shift})
@@ -274,8 +280,8 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 		testing.expect(t, !ui.view_is_open(&app.views, EXPORT_VIEW))
 	}
 	session.wait_text(s, "Export stopped: 0 of")
-	old := ex.generation
-	paths := [2]string{sample_path(dir, .Harbour), sample_path(dir, .Dusk)}
+	old    := ex.generation
+	paths  := [2]string {sample_path(dir, .Harbour), sample_path(dir, .Dusk)}
 	before := app.main.state.toast_serial
 	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
 	export_update(app, old, 1, 1)
@@ -290,12 +296,14 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "retry ends")
 	testing.expect_value(t, app.main.state.toast_serial, before + 2) // 50%, then the result, never 90%.
+
 	for toast in app.main.state.toasts {
 		if toast.alive && toast.serial > before { testing.expect(t, toast.kind == .Good) }
 	}
+
 	paths[0] = fsx.path_join(dir, "missing.png", allocator = context.temp_allocator)
-	mixed := [4]string{paths[1], paths[0], paths[0], paths[1]}
-	before = app.main.state.toast_serial
+	mixed   := [4]string {paths[1], paths[0], paths[0], paths[1]}
+	before   = app.main.state.toast_serial
 	testing.expect(t, export_run(app, mixed[:], {format = .Png}, folder = out))
 	session.wait_text(s, "2 of 4 pictures could not be written")
 	// Both failures leave the written percentage at 25%. Only the result replaces that message.
@@ -310,26 +318,29 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 // out are left out, its place too.
 @(test)
 an_export_never_writes_over_a_file :: proc(t: ^testing.T) {
-	dir := samples(t)
-	out := testkit.temp_folder(t, "galerie-export-again")
-	taken := fsx.path_join(out, "02 Harbour.jpg", allocator = context.temp_allocator)
-	_ = os.write_entire_file(taken, transmute([]u8)string("someone's file"))
+	dir    := samples(t)
+	out    := testkit.temp_folder(t, "galerie-export-again")
+	taken  := fsx.path_join(out, "02 Harbour.jpg", allocator = context.temp_allocator)
+	_       = os.write_entire_file(taken, transmute([]u8) string("someone's file"))
 	s, app := start(t, sample_path(dir, .Harbour))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	f := &app.export.form
 	f.all, f.format, f.keep = 0, int(develop.Format.Jpeg), false
 	f.folder = strings.clone(out, os.heap_allocator()) or_else ""
-	for _ in 0 ..< 2 {
+
+	for _ in 0..<2 {
 		testing.expect(t, export_from_form(app), "the export starts")
 		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "the export ends")
 	}
+
 	kept, _ := fsx.read_all(taken, context.temp_allocator)
 	testing.expect_value(t, string(kept), "someone's file")
 	testing.expect_value(t, app.export.written.count, 2)
+
 	for w, i in collections.to_slice(&app.export.written) {
-		testing.expect_value(t, path.base_name(w), i == 0 ? "02 Harbour (2).jpg" : "02 Harbour (3).jpg")
+		testing.expect_value(t, path.base_name(w), i == 0 ?"02 Harbour (2).jpg": "02 Harbour (3).jpg")
 		data, _ := fsx.read_all(w, context.temp_allocator)
-		info := exif.read(data, context.temp_allocator)
+		info    := exif.read(data, context.temp_allocator)
 		testing.expectf(t, !info.gps && info.model == "", "{}: no place, no camera ({} {:q})", w, info.gps, info.model)
 	}
 }
@@ -337,25 +348,25 @@ an_export_never_writes_over_a_file :: proc(t: ^testing.T) {
 // A turn after a crop and a flip turns the edited picture: the crop keeps the same part, the flip the same side.
 @(test)
 a_turn_turns_the_edits :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	p := current_path(app)
 	recipe_set(app, p, {crop = {0, 0, 0.5, 0.25}, flip = {true, false}})
 	session.key(s, .R)
 	r := recipe_of(app, p)
-	testing.expect_value(t, r.crop, [4]f32{0.75, 0, 0.25, 0.5})
-	testing.expect_value(t, r.flip, [2]bool{false, true})
+	testing.expect_value(t, r.crop, [4]f32 {0.75, 0, 0.25, 0.5})
+	testing.expect_value(t, r.flip, [2]bool {false, true})
 	session.key(s, .Z, {.Ctrl})
 	r = recipe_of(app, p)
-	testing.expect_value(t, r.crop, [4]f32{0, 0, 0.5, 0.25})
-	testing.expect_value(t, r.flip, [2]bool{true, false})
+	testing.expect_value(t, r.crop, [4]f32 {0, 0, 0.5, 0.25})
+	testing.expect_value(t, r.flip, [2]bool {true, false})
 }
 
 // Save as writes the edited picture in the format of its name; Ctrl+P prints it (headless: counted).
 @(test)
 save_as_and_print :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	recipe_set(app, current_path(app), {size = {120, 75}})
@@ -373,8 +384,8 @@ save_as_and_print :: proc(t: ^testing.T) {
 // F2 renames the picture; Ctrl+Z gives it its name back.
 @(test)
 a_picture_is_renamed_and_back :: proc(t: ^testing.T) {
-	dir := samples(t)
-	p := sample_path(dir, .Dusk)
+	dir    := samples(t)
+	p      := sample_path(dir, .Dusk)
 	s, app := start(t, p)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .F2)
@@ -393,8 +404,8 @@ a_picture_is_renamed_and_back :: proc(t: ^testing.T) {
 // A right click on the picture opens its menu with the edits, the copies and Set as wallpaper.
 @(test)
 the_picture_has_its_menu :: proc(t: ^testing.T) {
-	dir := samples(t)
-	p := sample_path(dir, .Dusk)
+	dir    := samples(t)
+	p      := sample_path(dir, .Dusk)
 	s, app := start(t, p)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	k := app.main.state.scale
@@ -415,13 +426,13 @@ the_picture_has_its_menu :: proc(t: ^testing.T) {
 // A picture whose name starts with a dot is listed only when asked (Ctrl+H).
 @(test)
 hidden_pictures_are_listed_when_asked :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir     := samples(t)
 	data, _ := fsx.read_all(sample_path(dir, .Dusk), context.temp_allocator)
-	_ = os.write_entire_file(fmt.temp("{}/.hidden.png", dir), data)
-	s, app := start(t, sample_path(dir, .Dusk))
+	_        = os.write_entire_file(fmt.temp("{}/.hidden.png", dir), data)
+	s, app  := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	n := app.folder.entries.count
 	session.key(s, .H, {.Ctrl})
 	Count :: struct { app: ^App, n: int }
-	session.wait_until(s, Count{app, n + 1}, proc(s: ^session.Session, c: Count) -> bool { return !c.app.folder.listing && c.app.folder.entries.count == c.n }, "the hidden picture listed")
+	session.wait_until(s, Count { app, n + 1 }, proc(s: ^session.Session, c: Count) -> bool { return !c.app.folder.listing && c.app.folder.entries.count == c.n }, "the hidden picture listed")
 }

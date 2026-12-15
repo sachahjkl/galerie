@@ -12,7 +12,7 @@ ui :: #import "trame:ui"
 
 Palette_Sources :: struct {
 	pictures:     ui.Palette_Source,
-	pictures_for: u64,   // the folder's revision the source last answered for
+	pictures_for: u64, // the folder's revision the source last answered for
 }
 
 // Once, with the palette (palette_init).
@@ -35,11 +35,13 @@ palette_open_on :: proc(app: ^App, prefix: ui.Palette_Prefix) {
 pictures_read :: proc(p: ^ui.Command_Palette, src: ^ui.Palette_Source, q: ui.Palette_Question) {
 	app := (^App)(src.user)
 	a: ui.Palette_Answer
-	al := ui.palette_answer_allocator(&a)
+	al    := ui.palette_answer_allocator(&a)
 	items := collections.array_make(ui.Palette_Item, app.folder.entries.count, al)
+
 	for e, i in collections.to_slice(&app.folder.entries) {
 		collections.append(&items, ui.palette_item_clone({id = fmt.temp("{}", i), title = e.name, icon = lucide.IMAGE}, al))
 	}
+
 	a.items = collections.to_slice(&items)
 	ui.palette_answer(q, &a)
 }
@@ -54,18 +56,20 @@ pictures_mark :: proc(src: ^ui.Palette_Source, id: string) -> bool {
 @(private = "file")
 pictures_poll :: proc(p: ^ui.Command_Palette, src: ^ui.Palette_Source) {
 	app := (^App)(src.user)
-	ps := &app.palette_state.sources
+	ps  := &app.palette_state.sources
 	if app.folder.revision != ps.pictures_for {
 		ps.pictures_for = app.folder.revision
-		src.version += 1
+		src.version    += 1
 	}
 }
 
 @(private = "file")
 pictures_act :: proc(p: ^ui.Command_Palette, src: ^ui.Palette_Source, c: ui.Palette_Choice) {
 	app := (^App)(src.user)
-	n := 0
+	n   := 0
+
 	for ch in c.id { n = n * 10 + int(ch - '0') }
+
 	if n >= 0 && n < app.folder.entries.count {
 		app.mode = .Picture
 		go_to(app, n)

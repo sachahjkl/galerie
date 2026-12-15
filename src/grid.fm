@@ -12,18 +12,18 @@ lucide :: #import "trame:lucide"
 ui :: #import "trame:ui"
 
 // The cards' sides the zoom goes through, in ems; the first one at the start.
-CARD_SIDES := [6]f32{9, 6, 7.5, 12, 15, 19}
-CARD_GAP_EM  :: 0.5
+CARD_SIDES := [6]f32 {9, 6, 7.5, 12, 15, 19}
+CARD_GAP_EM :: 0.5
 CARD_NAME_EM :: 1.5
 
 Grid_View :: struct {
-	vl:          ui.Virtual_List,
-	ids:         collections.Array(u64),   // the rows' identities: the first card's id and the row's length
+	vl:  ui.Virtual_List,
+	ids: collections.Array(u64), // the rows' identities: the first card's id and the row's length
 	ids_version: u64,
-	made_for:    [2]u64,                   // the folder's revision and the cards per row the ids were made for
-	cols:        int,                      // cards per row, as the last build laid them out
-	side:        int,                      // CARD_SIDES' index
-	focus:       bool,                     // the next build gives the grid the keyboard
+	made_for:    [2]u64, // the folder's revision and the cards per row the ids were made for
+	cols:        int, // cards per row, as the last build laid them out
+	side:        int, // CARD_SIDES' index
+	focus:       bool, // the next build gives the grid the keyboard
 }
 
 grid_destroy :: proc(g: ^Grid_View) {
@@ -40,15 +40,15 @@ grid_build :: proc(app: ^App, em: f32) {
 		_ = ui.empty_state("###no_pictures", {icon = lucide.IMAGES, title = i18n.tr("No pictures in this folder")})
 		return
 	}
-	side := math.round(em * CARD_SIDES[clamp(g.side, 0, len(CARD_SIDES) - 1)])
-	gap := math.round(em * CARD_GAP_EM)
-	card_h := side + math.round(em * CARD_NAME_EM)
+	side      := math.round(em * CARD_SIDES[clamp(g.side, 0, len(CARD_SIDES) - 1)])
+	gap       := math.round(em * CARD_GAP_EM)
+	card_h    := side + math.round(em * CARD_NAME_EM)
 	width: f32 = side * 4
 	if b := ui.prev_box("###grid"); b != nil && b.size.x > 0 { width = b.size.x }
-	cols := max(1, int((width - gap - em) / (side + gap)))
+	cols  := max(1, int((width - gap - em) / (side + gap)))
 	g.cols = cols
 	grid_ids(g, f, cols)
-	g.vl.sel = app.index >= 0 ? app.index / cols : -1
+	g.vl.sel = app.index >= 0 ?app.index / cols: -1
 	g.vl.list.no_typeahead = true
 	ui.next({width = ui.fill(), height = ui.fill()})
 	rows, ok := ui.vlist("###grid", &g.vl, collections.to_slice(&g.ids), ids_version = g.ids_version)
@@ -57,12 +57,14 @@ grid_build :: proc(app: ^App, em: f32) {
 		ui.set_focus(g.vl.key)
 		g.focus = false
 	}
-	for r in rows.first ..< rows.last {
+
+	for r in rows.first..<rows.last {
 		ui.next({height = ui.px(card_h + gap), cross = .Center})
 		row := ui.list_row(&g.vl, r, "", selectable = false)
 		if ui.parent(row.box) {
 			ui.space(CARD_GAP_EM)
-			for c in 0 ..< cols {
+
+			for c in 0..<cols {
 				at := r * cols + c
 				if at >= n { break }
 				card(app, at, side, card_h, em)
@@ -77,19 +79,21 @@ grid_build :: proc(app: ^App, em: f32) {
 grid_ids :: proc(g: ^Grid_View, f: ^Folder, cols: int) {
 	if g.made_for[0] == f.revision && g.made_for[1] == u64(cols) && g.ids.count > 0 { return }
 	g.made_for = {f.revision, u64(cols)}
-	n := f.entries.count
-	rows := (n + cols - 1) / cols
+	n         := f.entries.count
+	rows      := (n + cols - 1) / cols
 	g.ids.count = 0
 	_ = collections.reserve(&g.ids, rows)
-	for r in 0 ..< rows { collections.append(&g.ids, f.entries.data[r * cols].id ~ u64(cols)) }
+
+	for r in 0..<rows { collections.append(&g.ids, f.entries.data[r * cols].id ~ u64(cols)) }
+
 	g.ids_version += 1
 }
 
 @(private = "file")
 card :: proc(app: ^App, at: int, side, height, em: f32) {
-	e := app.folder.entries.data[at]
+	e     := app.folder.entries.data[at]
 	shown := at == app.index
-	ui.next({width = ui.px(side), height = ui.px(height), axis = .Y, radius = em * 0.4, bg = shown ? ui.color("track") : ui.Color{}})
+	ui.next({width = ui.px(side), height = ui.px(height), axis = .Y, radius = em * 0.4, bg = shown ?ui.color("track"): ui.Color {}})
 	b := ui.build_box({.Clickable, .Draw_Hot_Effects, .Draw_Background}, fmt.temp("###card{}", e.id))
 	ui.a11y_default(b, {role = .Button, name = e.name})
 	sig := ui.signal(b)
@@ -137,14 +141,14 @@ grid_keys :: proc(app: ^App) {
 	n := app.folder.entries.count
 	if n == 0 { return }
 	cols := max(1, g.cols)
-	at := max(app.index, 0)
+	at   := max(app.index, 0)
 	switch {
 	case ui.key_press(.Right): go_to(app, min(at + 1, n - 1))
-	case ui.key_press(.Left):  go_to(app, max(at - 1, 0))
-	case ui.key_press(.Down):  go_to(app, min(at + cols, n - 1))
-	case ui.key_press(.Up):    go_to(app, max(at - cols, 0))
-	case ui.key_press(.Home):  go_to(app, 0)
-	case ui.key_press(.End):   go_to(app, n - 1)
+	case ui.key_press(.Left): go_to(app, max(at - 1, 0))
+	case ui.key_press(.Down): go_to(app, min(at + cols, n - 1))
+	case ui.key_press(.Up): go_to(app, max(at - cols, 0))
+	case ui.key_press(.Home): go_to(app, 0)
+	case ui.key_press(.End): go_to(app, n - 1)
 	case ui.key_press(.Return): app.mode = .Picture
 	case ui.key_press(.Equal) || ui.key_press(.Equal, {.Shift}) || ui.key_press(.Num_Add): grid_zoom(app, 1)
 	case ui.key_press(.Minus) || ui.key_press(.Num_Subtract): grid_zoom(app, -1)
@@ -154,8 +158,10 @@ grid_keys :: proc(app: ^App) {
 // The cards one size larger or smaller.
 grid_zoom :: proc(app: ^App, by: int) {
 	// (the sizes in their order of size: the first of CARD_SIDES is the start, not the smallest)
-	order := [6]int{1, 2, 0, 3, 4, 5}
-	k := 0
+	order := [6]int {1, 2, 0, 3, 4, 5}
+	k     := 0
+
 	for o, i in order { if o == app.grid.side { k = i } }
+
 	app.grid.side = order[clamp(k + by, 0, len(order) - 1)]
 }

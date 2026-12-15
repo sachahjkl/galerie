@@ -26,20 +26,20 @@ OPENING_SHOWN_MS :: 150
 
 // Where the picture lay in the last frame, and what the pointer is on.
 Shown :: struct {
-	path:     string,      // the picture (the slot's path, not owned)
-	lo, hi:   [2]f32,      // its place on the screen, in the screen's pixels, as the view shows it (turned)
-	view:     [2]f32,      // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
-	on:       bool,        // the pointer is on it
-	at:       [2]int,      // the pixel under the pointer, in the picture's own pixels (as its file says it is turned)
-	color:    [4]u8,
-	since:    f64,         // ui clock, ms: when the picture shown was asked (for "Opening…")
+	path:   string, // the picture (the slot's path, not owned)
+	lo, hi: [2]f32, // its place on the screen, in the screen's pixels, as the view shows it (turned)
+	view:   [2]f32, // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
+	on:     bool, // the pointer is on it
+	at:     [2]int, // the pixel under the pointer, in the picture's own pixels (as its file says it is turned)
+	color:  [4]u8,
+	since:  f64, // ui clock, ms: when the picture shown was asked (for "Opening…")
 }
 
 @(private = "file")
 Picture_Draw :: struct {
 	texture:  render.Texture,
 	checker:  render.Texture,
-	size:     [2]f32,   // the texture's pixels
+	size:     [2]f32, // the texture's pixels
 	opaque:   bool,
 	filters:  [5]draw.Filter,
 	filter_n: int,
@@ -48,7 +48,7 @@ Picture_Draw :: struct {
 viewer_build :: proc(app: ^App, em: f32, full: bool) {
 	p := current_path(app)
 	s := slot_of(app, p)
-	if app.shown.path != p { app.shown = {path = p, since = ui.now_ms()} }
+	if app.shown.path != p { app.shown = { path = p, since = ui.now_ms() } }
 	ui.next({width = ui.fill(), height = ui.fill(), bg = backdrop_color(app), axis = .Y})
 	stage := ui.build_box({.Draw_Background, .Clip}, "###stage")
 	if ui.parent(stage) { stage_build(app, s, p, full) }
@@ -62,11 +62,11 @@ stage_build :: proc(app: ^App, s: ^Slot, p: string, full: bool) {
 		if p != "" && wait < OPENING_SHOWN_MS { ui.wake_within(&app.main.state, int(OPENING_SHOWN_MS - wait) + 1) }
 		ui.next({width = ui.fill(), height = ui.fill(), text_align = .Center})
 		if ui.tags("weak") {
-			words := p != "" && wait >= OPENING_SHOWN_MS ? fmt.temp(i18n.tr("Opening {}…"), path.base_name(p)) : ""
+			words := p != "" && wait >= OPENING_SHOWN_MS ?fmt.temp(i18n.tr("Opening {}…"), path.base_name(p)): ""
 			ui.label(fmt.temp("{}###opening", words))
 		}
 	case s.state == .Failed:
-		e := ui.Empty_State{icon = lucide.IMAGE_OFF, title = fmt.temp(i18n.tr("{} cannot be shown"), path.base_name(p)), note = failure_words(s.failure)}
+		e := ui.Empty_State {icon = lucide.IMAGE_OFF, title = fmt.temp(i18n.tr("{} cannot be shown"), path.base_name(p)), note = failure_words(s.failure)}
 		ui.next({width = ui.fill(), height = ui.fill()})
 		_ = ui.empty_state("###failed", e)
 	case:
@@ -76,24 +76,24 @@ stage_build :: proc(app: ^App, s: ^Slot, p: string, full: bool) {
 
 @(private = "file")
 picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
-	tex := slot_texture(app, s)
-	p := &s.picture
-	q := ((s.turn % 4) + 4) % 4
-	content := [2]f32{f32(p.source.x), f32(p.source.y)}
-	d := ui.frame_new(Picture_Draw)
-	d^ = {texture = tex, checker = app.checker, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
+	tex     := slot_texture(app, s)
+	p       := &s.picture
+	q       := ((s.turn % 4) + 4) % 4
+	content := [2]f32 {f32(p.source.x), f32(p.source.y)}
+	d       := ui.frame_new(Picture_Draw)
+	d^       = {texture = tex, checker = app.checker, size = {f32(p.size.x), f32(p.size.y)}, opaque = p.opaque}
 	// (with edits: geometry, auto levels and spatial filters run on the develop worker; pointwise colours and the tone
 	// table run on the graphics card through draw.push_effects. The crop's frame is in shares of the picture before its
 	// crop and its canvas: a canvas shown would shift it)
 	r := recipe_of(app, s.path)
 	if app.edit.crop.on { r.crop, r.canvas = {}, {} }
-	edited := !develop.is_none(r)
+	edited       := !develop.is_none(r)
 	cpu_r, gpu_r := develop.split_gpu(r)
 	if !develop.is_none(cpu_r) {
 		if etex, econtent, esize, ok := edit_texture(app, s, cpu_r); ok {
-			d^ = {texture = etex, checker = app.checker, size = esize, opaque = false}
+			d^      = {texture = etex, checker = app.checker, size = esize, opaque = false}
 			content = econtent
-			q = 0 // The develop worker already applied the turn.
+			q       = 0 // The develop worker already applied the turn.
 		}
 	}
 	if !develop.is_none(gpu_r) { d.filter_n = edit_gpu_filters(app, gpu_r, d.filters[:]) }
@@ -109,16 +109,16 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edited: bool, q: int, full: bool) {
 	ui.next({width = ui.fill(), height = ui.fill()})
 	// The slot owns the turn. Only zoom and pan carry over to the next frame.
-	view := ui.Image_View{preview = app.preview, turns = q}
+	view := ui.Image_View {preview = app.preview, turns = q}
 	result := ui.image_view("###picture", &view, content, {paint = picture_draw, user = d},
 		o = {buttons = !full && !app.slideshow && !app.edit.crop.on, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
 	app.preview = view.preview
-	res := result.preview
-	where_it_lies(app, res, q % 2 == 1 ? [2]f32{content.y, content.x} : content)
+	res        := result.preview
+	where_it_lies(app, res, q % 2 == 1 ? [2]f32 {content.y, content.x}: content)
 	// (Shift and the wheel pan across, as in every editor; the folder is the arrows' and the strip's)
 	if res.box != nil && ui.pointer_on(res.box) {
 		if w, _ := ui.wheel_free(); w.x != 0 || w.y != 0 {
-			along := w.y != 0 ? w.y : w.x
+			along := w.y != 0 ?w.y: w.x
 			app.preview.pan.x -= along * PAN_WHEEL_PX * ui.scale()
 			ui.wake_within(&app.main.state, 1)
 		}
@@ -138,21 +138,21 @@ picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edi
 @(private = "file")
 where_it_lies :: proc(app: ^App, res: ui.Preview_Result, content: [2]f32) {
 	if res.box == nil { return }
-	r := res.box.rect
-	view := r.max - r.min
+	r     := res.box.rect
+	view  := r.max - r.min
 	shown := content * ui.preview_fit(content, view, false) * app.preview.zoom
-	pan := ui.preview_pan_clamp(app.preview.pan, shown, view, margins = true)
-	c := (r.min + r.max) * 0.5 + pan
+	pan   := ui.preview_pan_clamp(app.preview.pan, shown, view, margins = true)
+	c     := (r.min + r.max) * 0.5 + pan
 	app.shown.lo, app.shown.hi = c - shown * 0.5, c + shown * 0.5
 	app.shown.view = view
-	app.shown.on = ui.pointer_on(res.box)
+	app.shown.on   = ui.pointer_on(res.box)
 }
 
 // The pixel under the pointer, in the picture's own pixels, and its colour (the frame shown).
 @(private = "file")
 pointer_pixel :: proc(app: ^App, s: ^Slot, q: int) {
-	sh := &app.shown
-	m := ui.mouse_pos()
+	sh   := &app.shown
+	m    := ui.mouse_pos()
 	size := sh.hi - sh.lo
 	if !sh.on || size.x <= 0 || size.y <= 0 { sh.on = false; return }
 	u := (m - sh.lo) / size
@@ -165,12 +165,12 @@ pointer_pixel :: proc(app: ^App, s: ^Slot, q: int) {
 	case 2: t = {1 - u.x, 1 - u.y}
 	case 3: t = {1 - u.y, u.x}
 	}
-	p := &s.picture
+	p    := &s.picture
 	sh.at = {min(int(t.x * f32(p.source.x)), p.source.x - 1), min(int(t.y * f32(p.source.y)), p.source.y - 1)}
 	x, y := min(int(t.x * f32(p.size.x)), p.size.x - 1), min(int(t.y * f32(p.size.y)), p.size.y - 1)
-	o := (y * p.size.x + x) * 4
-	px := p.frames[s.frame].pixels
-	if o + 3 < len(px) { sh.color = {px[o], px[o + 1], px[o + 2], px[o + 3]} }
+	o    := (y * p.size.x + x) * 4
+	px   := p.frames[s.frame].pixels
+	if o + 3 < len(px) { sh.color = { px[o], px[o + 1], px[o + 2], px[o + 3] } }
 }
 
 @(private = "file")
@@ -185,8 +185,8 @@ picture_draw :: proc(dc: ^draw.Context, rect: ui.Rect, user: rawptr) {
 	// (large pixels: squares, as an editor shows them; smaller: smooth, its mips when it is reduced)
 	// (GPU colour filters wrap only the picture texture, never the transparency checkerboard behind it)
 	k := (rect.max.x - rect.min.x) / max(d.size.x, f32(1))
-	if d.filter_n > 0 { draw.push_effects(dc, rect, {alpha = 1, filters = d.filters[:d.filter_n]}) }
-	before := draw.set_image_filter(dc, k >= PIXELATED_FROM ? .Pixelated : .Smooth)
+	if d.filter_n > 0 { draw.push_effects(dc, rect, { alpha = 1, filters = d.filters[:d.filter_n] }) }
+	before := draw.set_image_filter(dc, k >= PIXELATED_FROM ? .Pixelated: .Smooth)
 	draw.image(dc, d.texture, rect)
 	_ = draw.set_image_filter(dc, before)
 	if d.filter_n > 0 { draw.pop_layer(dc) }
@@ -196,18 +196,18 @@ picture_draw :: proc(dc: ^draw.Context, rect: ui.Rect, user: rawptr) {
 backdrop_color :: proc(app: ^App) -> Maybe(ui.Color) {
 	switch app.settings.backdrop {
 	case .Theme: return ui.color("background")
-	case .Black: return ui.Color{0, 0, 0, 1}
-	case .Grey:  return ui.Color{0.18, 0.18, 0.18, 1}
-	case .White: return ui.Color{1, 1, 1, 1}
+	case .Black: return ui.Color {0, 0, 0, 1}
+	case .Grey: return ui.Color {0.18, 0.18, 0.18, 1}
+	case .White: return ui.Color {1, 1, 1, 1}
 	}
 	return nil
 }
 
 failure_words :: proc(f: Load_Failure) -> string {
 	switch f {
-	case .None:    return ""
-	case .File:    return i18n.tr("The file cannot be read.")
-	case .Format:  return i18n.tr("It is not a picture Galerie reads.")
+	case .None: return ""
+	case .File: return i18n.tr("The file cannot be read.")
+	case .Format: return i18n.tr("It is not a picture Galerie reads.")
 	case .Damaged: return i18n.tr("It is damaged, or its kind of picture is one Galerie does not read yet.")
 	}
 	return ""
@@ -229,7 +229,7 @@ zoom_actual :: proc(app: ^App) {
 zoom_fill :: proc(app: ^App) {
 	content, view, ok := zoom_sizes(app)
 	if !ok { return }
-	fit := ui.preview_fit(content, view, false)
+	fit  := ui.preview_fit(content, view, false)
 	fill := max(view.x / content.x, view.y / content.y)
 	ui.preview_zoom_to(&app.preview, fill / fit, 0, 1e9, {})
 }
@@ -242,9 +242,9 @@ zoom_by :: proc(app: ^App, factor: f32) {
 zoom_sizes :: proc(app: ^App) -> (content, view: [2]f32, ok: bool) {
 	s := slot_of(app, current_path(app))
 	if s == nil || s.state != .Ready { return }
-	p := s.picture
+	p      := s.picture
 	content = {f32(p.source.x), f32(p.source.y)}
-	if ((s.turn % 4) + 4) % 2 == 1 { content = {content.y, content.x} }
+	if ((s.turn % 4) + 4) % 2 == 1 { content = { content.y, content.x } }
 	view = app.shown.view
 	return content, view, view.x > 0 && view.y > 0 && content.x > 0 && content.y > 0
 }
@@ -257,7 +257,7 @@ slideshow_toggle :: proc(app: ^App) {
 	app.slideshow = !app.slideshow
 	win := app.main.win
 	if app.slideshow {
-		app.mode = .Picture
+		app.mode        = .Picture
 		app.full_before = platform.is_fullscreen(win)
 		if !app.full_before && !app.headless { platform.set_fullscreen(win, true) }
 		app.slide_due = ui.now_ms() + app.settings.slide_ms

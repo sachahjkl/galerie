@@ -5,7 +5,7 @@
 
 update :: #import "trame:update"
 
-PRODUCT :: update.Product{
+PRODUCT :: update.Product {
 	name         = "galerie",
 	sign_context = "galerie-update-v1\n",
 	public_key   = "aj1uvWx_Rs5vNEatWh8w0jzABdSMFTP50ZU9aJNccu4",

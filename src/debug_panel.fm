@@ -38,6 +38,7 @@ debug_panel :: proc(app: ^App) {
 		}
 		if debug.act("Drop the pictures") {
 			for p in current_paths(app) { loader_forget(app, p) }
+
 			loader_follow(app)
 		}
 	}
@@ -58,8 +59,10 @@ debug_panel :: proc(app: ^App) {
 @(private = "file")
 current_paths :: proc(app: ^App) -> []string {
 	list := collections.array_make(string, app.loader.slots.count, context.temp_allocator)
+
 	for entry in app.loader.slots.entries {
 		if entry.state == .Occupied { collections.append(&list, entry.key) }
 	}
+
 	return collections.to_slice(&list)
 }

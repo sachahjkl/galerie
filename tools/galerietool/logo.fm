@@ -9,40 +9,40 @@
 paint :: #import "trame:paint"
 toolbox :: #import "trame:toolbox"
 
-LOGO_DIR       :: "assets"
-LOGO_MASTER    :: 1024
-LOGO_SIZES     := [5]int{16, 32, 64, 128, 256}
-LOGO_ICO       :: "assets/galerie.ico"
+LOGO_DIR :: "assets"
+LOGO_MASTER :: 1024
+LOGO_SIZES := [5]int {16, 32, 64, 128, 256}
+LOGO_ICO :: "assets/galerie.ico"
 // The drawing's own units: a square of LOGO_UNITS, scaled to the canvas.
-LOGO_UNITS     :: 512.0
+LOGO_UNITS :: 512.0
 // The least width a size is drawn at before the toolbox shrinks it.
 LOGO_DRAW_SIZE :: 512
 
 // The frame: its margin from the square's edge, its width, its corners.
-FRAME_MARGIN   :: 22.0
-FRAME_WIDTH    :: 54.0
-FRAME_RADIUS   :: 64.0
+FRAME_MARGIN :: 22.0
+FRAME_WIDTH :: 54.0
+FRAME_RADIUS :: 64.0
 PICTURE_RADIUS :: 18.0
 
 // The colours: the frame's gold from its lit corner to its shaded one, the bevel's light, the sky, the sun, the hills.
 GOLD_LIGHT :: 0xF6D27A
-GOLD_MID   :: 0xD9A441
-GOLD_DARK  :: 0x8A5A1C
-BEVEL      :: 0xFFF1C4
-SKY_TOP    :: 0x23366E
-SKY_LOW    :: 0xF2A38B
-SUN        :: 0xFFE3A1
-HILL_FAR   :: 0x5D79B8
-HILL_NEAR  :: 0x1B2340
+GOLD_MID :: 0xD9A441
+GOLD_DARK :: 0x8A5A1C
+BEVEL :: 0xFFF1C4
+SKY_TOP :: 0x23366E
+SKY_LOW :: 0xF2A38B
+SUN :: 0xFFE3A1
+HILL_FAR :: 0x5D79B8
+HILL_NEAR :: 0x1B2340
 
 // 2: everything (64 px and up); 1: no bevel (32 to 48); 0: no bevel and one range of hills (16 to 24).
-detail_for :: proc(size: int) -> int { return size <= 24 ? 0 : size <= 48 ? 1 : 2 }
+detail_for :: proc(size: int) -> int { return size <= 24 ?0: size <= 48 ?1: 2 }
 
 // The picture `pixels` wide, with the detail it keeps once shrunk to `size`.
 logo_draw :: proc(pixels, size: int, _: rawptr) -> paint.Canvas {
 	detail := detail_for(size)
-	c := paint.canvas_make(pixels, pixels)
-	k := f32(pixels) / LOGO_UNITS
+	c      := paint.canvas_make(pixels, pixels)
+	k      := f32(pixels) / LOGO_UNITS
 	c.transform = paint.scale(paint.IDENTITY, k, k)
 
 	// the frame: gold, lit from the top left
@@ -50,8 +50,8 @@ logo_draw :: proc(pixels, size: int, _: rawptr) -> paint.Canvas {
 	defer paint.path_destroy(&outer)
 	side: f32 = LOGO_UNITS - 2 * FRAME_MARGIN
 	paint.round_rect(&outer, FRAME_MARGIN, FRAME_MARGIN, side, side, FRAME_RADIUS)
-	gold := paint.linear({FRAME_MARGIN, FRAME_MARGIN}, {LOGO_UNITS - FRAME_MARGIN, LOGO_UNITS - FRAME_MARGIN}, {}, {})
-	stops := [3]paint.Stop{{0, paint.hex(GOLD_LIGHT)}, {0.55, paint.hex(GOLD_MID)}, {1, paint.hex(GOLD_DARK)}}
+	gold  := paint.linear({FRAME_MARGIN, FRAME_MARGIN}, {LOGO_UNITS - FRAME_MARGIN, LOGO_UNITS - FRAME_MARGIN}, {}, {})
+	stops := [3]paint.Stop {{0, paint.hex(GOLD_LIGHT)}, {0.55, paint.hex(GOLD_MID)}, {1, paint.hex(GOLD_DARK)}}
 	paint.set_stops(&gold, stops[:])
 	paint.fill(&c, outer, gold)
 
@@ -66,7 +66,7 @@ logo_draw :: proc(pixels, size: int, _: rawptr) -> paint.Canvas {
 
 	// the picture: the sky, the sun, the hills, clipped to the opening
 	at: f32 = FRAME_MARGIN + FRAME_WIDTH
-	w: f32 = LOGO_UNITS - 2 * at
+	w: f32  = LOGO_UNITS - 2 * at
 	opening: paint.Path
 	defer paint.path_destroy(&opening)
 	paint.round_rect(&opening, at, at, w, w, PICTURE_RADIUS)
@@ -74,7 +74,7 @@ logo_draw :: proc(pixels, size: int, _: rawptr) -> paint.Canvas {
 	paint.set_clip(&c, opening)
 	sun: paint.Path
 	defer paint.path_destroy(&sun)
-	r: f32 = detail == 0 ? 62 : 52
+	r: f32 = detail == 0 ?62: 52
 	paint.ellipse(&sun, at + w * 0.66 - r, at + w * 0.50 - r, 2 * r, 2 * r)
 	paint.fill(&c, sun, paint.radial({at + w * 0.66, at + w * 0.50}, r, paint.hex(0xFFFFFF), paint.hex(SUN)))
 	if detail >= 1 {
@@ -104,7 +104,7 @@ logo_draw :: proc(pixels, size: int, _: rawptr) -> paint.Canvas {
 // The files of the logo (the `logo` command): assets/logo*.png, galerie.ico and .project/image.png.
 logo :: proc() -> toolbox.Logo {
 	return {
-		draw = logo_draw,
+		draw      = logo_draw,
 		draw_size = LOGO_DRAW_SIZE,
 		dir = LOGO_DIR, master = LOGO_MASTER, sizes = LOGO_SIZES[:], ico = LOGO_ICO, project_image = true,
 	}

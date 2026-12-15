@@ -21,7 +21,7 @@ picture :: #import "picture"
 // Decodes at a time: the picture shown and its neighbours, side by side.
 LOAD_THREADS :: 3
 // The pictures read ahead in the way the person goes, and behind.
-LOAD_AHEAD  :: 2
+LOAD_AHEAD :: 2
 LOAD_BEHIND :: 1
 // The pixels kept, all slots together: past it, the least recently wanted outside the window go.
 LOAD_BUDGET :: 1536 << 20
@@ -32,16 +32,16 @@ Load_Failure :: enum u8 { None, File, Format, Damaged }
 
 // One picture of the window around the one shown.
 Slot :: struct {
-	path:      string,             // owned (the heap's)
+	path:      string, // owned (the heap's)
 	state:     Slot_State,
 	failure:   Load_Failure,
-	picture:   picture.Picture,    // Ready: its pixels (the heap's)
-	texture:   render.Texture,     // made at the first frame that shows it, or ahead (loader_upload_ahead)
-	frame:     int,                // the animation's frame in the texture
-	frame_due: f64,                // ui clock, ms: when the next frame shows
-	used:      u64,                // the follow that last wanted it
-	turn:      int,                // quarters the view adds (a turn the file does not hold)
-	ticket:    ^Load_Ticket,       // Asked: its job's
+	picture:   picture.Picture, // Ready: its pixels (the heap's)
+	texture:   render.Texture, // made at the first frame that shows it, or ahead (loader_upload_ahead)
+	frame:     int, // the animation's frame in the texture
+	frame_due: f64, // ui clock, ms: when the next frame shows
+	used:      u64, // the follow that last wanted it
+	turn:      int, // quarters the view adds (a turn the file does not hold)
+	ticket:    ^Load_Ticket, // Asked: its job's
 	file_size: i64,
 	read_ms:   f64,
 	decode_ms: f64,
@@ -52,7 +52,7 @@ Slot :: struct {
 // refused, freed it under a slot that still wrote its flag.)
 Load_Ticket :: struct {
 	cancelled: Atomic(bool),
-	refs:      Atomic(int),    // the slot's and the job's
+	refs:      Atomic(int), // the slot's and the job's
 }
 
 @(private = "file")
@@ -64,20 +64,20 @@ Loader :: struct {
 	pool:      tasks.Pool,
 	slots:     collections.Map(string, ^Slot),
 	follows:   u64,
-	max_side:  int,     // the renderer's largest texture
-	ui_thread: int,     // the interface's thread: a decode there is counted (the tests' day-one check)
-	decodes:   int,     // decodes done (the tests, the debug panel)
-	on_ui:     int,     // decodes that ran on the interface's thread: never
-	direction: int,     // the way the person goes: +1 or -1
+	max_side:  int, // the renderer's largest texture
+	ui_thread: int, // the interface's thread: a decode there is counted (the tests' day-one check)
+	decodes:   int, // decodes done (the tests, the debug panel)
+	on_ui:     int, // decodes that ran on the interface's thread: never
+	direction: int, // the way the person goes: +1 or -1
 }
 
 @(private = "file")
 Load_Job :: struct {
-	app:       ^App,
-	ticket:    ^Load_Ticket,
-	path:      string,   // owned (the heap's)
-	max_side:  int,
-	headless:  bool,
+	app:      ^App,
+	ticket:   ^Load_Ticket,
+	path:     string, // owned (the heap's)
+	max_side: int,
+	headless: bool,
 	// the answer
 	picture:   picture.Picture,
 	failure:   Load_Failure,
@@ -93,10 +93,10 @@ Load_Job :: struct {
 @(private = "file", thread_local) load_fonts: host.Worker_Fonts
 
 loader_start :: proc(l: ^Loader, max_side: int) {
-	l.max_side = max_side
+	l.max_side  = max_side
 	l.direction = 1
 	l.ui_thread = os.current_thread_id()
-	l.slots = collections.map_make(string, ^Slot, allocator = os.heap_allocator())
+	l.slots     = collections.map_make(string, ^Slot, allocator = os.heap_allocator())
 	// (the newest first: the picture the person landed on comes before those they went past)
 	tasks.start(&l.pool, {threads = LOAD_THREADS, newest_first = true})
 }
@@ -105,9 +105,11 @@ loader_start :: proc(l: ^Loader, max_side: int) {
 loader_stop :: proc(app: ^App) {
 	l := &app.loader
 	tasks.stop(&l.pool, proc(data: rawptr) { load_job_free((^Load_Job)(data)) })
+
 	for entry in l.slots.entries {
 		if entry.state == .Occupied { slot_free(app, entry.value) }
 	}
+
 	collections.destroy(&l.slots)
 }
 
@@ -115,16 +117,16 @@ loader_stop :: proc(app: ^App) {
 slot_of :: proc(app: ^App, target_path: string) -> ^Slot {
 	if target_path == "" { return nil }
 	s, ok := collections.get(&app.loader.slots, target_path)
-	return ok ? s : nil
+	return ok ?s: nil
 }
 
 // The window around the picture shown: asked when missing, the shown one first; what left it goes when the budget
 // says. Called when the picture shown changes, never per frame.
 loader_follow :: proc(app: ^App) {
-	l := &app.loader
+	l         := &app.loader
 	l.follows += 1
-	f := &app.folder
-	want := collections.array_make(string, 1 + LOAD_AHEAD + LOAD_BEHIND, context.temp_allocator)
+	f         := &app.folder
+	want      := collections.array_make(string, 1 + LOAD_AHEAD + LOAD_BEHIND, context.temp_allocator)
 	if p := current_path(app); p != "" { collections.append(&want, p) }
 	n := f.entries.count
 	if n > 0 && app.index >= 0 {
@@ -132,40 +134,44 @@ loader_follow :: proc(app: ^App) {
 			n := app.folder.entries.count
 			i := at + by
 			if app.settings.wrap { return ((i % n) + n) % n }
-			return i >= 0 && i < n ? i : -1
+			return i >= 0 && i < n ?i: -1
 		}
-		for k in 1 ..= LOAD_AHEAD {
+
+		for k in 1..=LOAD_AHEAD {
 			if i := step(app, app.index, k * l.direction); i >= 0 { collections.append(&want, f.entries.data[i].path) }
 		}
-		for k in 1 ..= LOAD_BEHIND {
+
+		for k in 1..=LOAD_BEHIND {
 			if i := step(app, app.index, -k * l.direction); i >= 0 { collections.append(&want, f.entries.data[i].path) }
 		}
 	}
 	// (the asks go in reverse: the pool takes the newest first, so the picture shown, asked last, decodes first)
 	want_slice := collections.to_slice(&want)
+
 	for idx := len(want_slice) - 1; idx >= 0; idx -= 1 {
-		p := want_slice[idx]
+		p     := want_slice[idx]
 		s, ok := collections.get(&l.slots, p)
 		if !ok || s == nil { s = slot_ask(app, p) }
 		s.used = l.follows
 	}
+
 	loader_trim(app, want_slice)
 }
 
 @(private = "file")
 slot_ask :: proc(app: ^App, target_path: string) -> ^Slot {
-	heap := os.heap_allocator()
-	l := &app.loader
-	s, _ := memory.new(Slot, heap)
-	s.path = strings.clone(target_path, heap) or_else ""
-	s.state = .Asked
+	heap     := os.heap_allocator()
+	l        := &app.loader
+	s, _     := memory.new(Slot, heap)
+	s.path    = strings.clone(target_path, heap) or_else ""
+	s.state   = .Asked
 	t_val, _ := collections.get(&app.turns, target_path)
-	s.turn = t_val
+	s.turn    = t_val
 	s.ticket, _ = memory.new(Load_Ticket, heap)
 	s.ticket.refs.store(2, .Relaxed)
 	collections.set(&l.slots, s.path, s)
 	job, _ := memory.new(Load_Job, heap)
-	job^ = {app = app, ticket = s.ticket, path = strings.clone(target_path, heap) or_else "", max_side = l.max_side, headless = app.headless}
+	job^    = {app = app, ticket = s.ticket, path = strings.clone(target_path, heap) or_else "", max_side = l.max_side, headless = app.headless}
 	if !tasks.add(&l.pool, load_work, job) { load_job_free(job) }
 	return s
 }
@@ -177,10 +183,12 @@ loader_trim :: proc(app: ^App, want: []string) {
 	l := &app.loader
 	wanted :: proc(want: []string, p: string) -> bool {
 		for w in want { if w == p { return true } }
+
 		return false
 	}
 	held := 0
 	gone := collections.array_make(^Slot, 0, context.temp_allocator)
+
 	for entry in l.slots.entries {
 		if entry.state != .Occupied { continue }
 		s := entry.value
@@ -194,22 +202,28 @@ loader_trim :: proc(app: ^App, want: []string) {
 			s.texture = 0
 		}
 	}
+
 	for held > LOAD_BUDGET {
 		oldest: ^Slot
 		gone_slice := collections.to_slice(&gone)
+
 		for entry in l.slots.entries {
 			if entry.state != .Occupied { continue }
 			s := entry.value
 			if wanted(want, s.path) || s.state == .Asked { continue }
 			already := false
+
 			for g in gone_slice { if g == s { already = true } }
+
 			if already { continue }
 			if oldest == nil || s.used < oldest.used { oldest = s }
 		}
+
 		if oldest == nil { break }
 		collections.append(&gone, oldest)
 		held -= slot_bytes(oldest)
 	}
+
 	for s in collections.to_slice(&gone) {
 		collections.remove(&l.slots, s.path)
 		slot_free(app, s)
@@ -218,7 +232,9 @@ loader_trim :: proc(app: ^App, want: []string) {
 
 slot_bytes :: proc(s: ^Slot) -> int {
 	n := 0
+
 	for f in s.picture.frames { n += len(f.pixels) }
+
 	return n
 }
 
@@ -238,7 +254,7 @@ slot_free :: proc(app: ^App, s: ^Slot) {
 
 // The slot of `from` is the slot of `to` now: the same file, named in the listing's form.
 loader_rename :: proc(app: ^App, from, to: string) {
-	l := &app.loader
+	l     := &app.loader
 	s, ok := collections.get(&l.slots, from)
 	if !ok || s == nil || from == to { return }
 	if other, has_other := collections.get(&l.slots, to); has_other && other != nil { return }
@@ -260,11 +276,11 @@ loader_forget :: proc(app: ^App, target_path: string) {
 
 @(private = "file")
 load_work :: proc(data: rawptr) {
-	job := (^Load_Job)(data)
+	job  := (^Load_Job)(data)
 	heap := os.heap_allocator()
 	defer if !ui.post(&job.app.main.state, load_done, job) { load_job_free(job) }
 	if job.ticket.cancelled.load(.Acquire) { return }
-	job.ran = true
+	job.ran    = true
 	job.thread = os.current_thread_id()
 	base.blocking("galerie.load")
 	start := time.monotonic_now()
@@ -272,17 +288,17 @@ load_work :: proc(data: rawptr) {
 	if !ok_read { job.failure = .File; return }
 	defer memory.free(bytes, heap)
 	job.file_size = i64(len(bytes))
-	job.read_ms = time.duration_milliseconds(time.monotonic_since(start))
+	job.read_ms   = time.duration_milliseconds(time.monotonic_since(start))
 	// (a read from a slow disk is long: a picture flown past meanwhile is not decoded)
 	if job.ticket.cancelled.load(.Acquire) { return }
-	start = time.monotonic_now()
-	fonts := host.worker_fonts(&load_fonts, job.headless)
-	p, failure := picture.decode(bytes, {max_side = job.max_side, fonts = &fonts.state, face = fonts.face}, heap)
+	start         = time.monotonic_now()
+	fonts        := host.worker_fonts(&load_fonts, job.headless)
+	p, failure   := picture.decode(bytes, {max_side = job.max_side, fonts = &fonts.state, face = fonts.face}, heap)
 	job.decode_ms = time.duration_milliseconds(time.monotonic_since(start))
 	switch failure {
-	case .None:           job.picture = p
+	case .None: job.picture = p
 	case .Unknown_Format: job.failure = .Format
-	case .Damaged:        job.failure = .Damaged
+	case .Damaged: job.failure = .Damaged
 	}
 }
 
@@ -302,9 +318,11 @@ load_done :: proc(data: rawptr, _: u64) {
 	if s == nil || s.ticket != job.ticket {
 		// (its slot renamed meanwhile, loader_rename: found by its ticket among the few slots)
 		s = nil
+
 		for entry in l.slots.entries {
 			if entry.state == .Occupied && entry.value.ticket == job.ticket { s = entry.value; break }
 		}
+
 		if s == nil { return }
 	}
 	ticket_release(s.ticket)
@@ -315,7 +333,7 @@ load_done :: proc(data: rawptr, _: u64) {
 	} else {
 		s.state = .Ready
 		s.picture, job.picture = job.picture, {}
-		s.frame, s.frame_due = 0, ui.now_ms() + f64(s.picture.frames[0].delay_ms)
+		s.frame, s.frame_due   = 0, ui.now_ms() + f64(s.picture.frames[0].delay_ms)
 	}
 	if s.path == current_path(app) { picture_arrived(app, s) }
 	host.host_settle(&app.main)
@@ -334,8 +352,8 @@ load_job_free :: proc(job: ^Load_Job) {
 slot_texture :: proc(app: ^App, s: ^Slot) -> render.Texture {
 	if s.state != .Ready { return 0 }
 	if s.texture == 0 {
-		r := &app.shared.r
-		w, h := s.picture.size.x, s.picture.size.y
+		r        := &app.shared.r
+		w, h     := s.picture.size.x, s.picture.size.y
 		s.texture = render.create_texture_rgba(r, w, h)
 		if s.texture == 0 { return 0 }
 		render.update_texture_rgba(r, s.texture, 0, 0, w, h, s.picture.frames[s.frame].pixels)
@@ -347,6 +365,7 @@ slot_texture :: proc(app: ^App, s: ^Slot) -> render.Texture {
 loader_upload_ahead :: proc(app: ^App) {
 	cur := slot_of(app, current_path(app))
 	if cur == nil || cur.texture == 0 { return }
+
 	for entry in app.loader.slots.entries {
 		if entry.state != .Occupied { continue }
 		s := entry.value
@@ -367,7 +386,7 @@ slot_animate :: proc(app: ^App, s: ^Slot, playing: bool) -> (wait_ms: f64) {
 	}
 	if now >= s.frame_due {
 		// (a frame late by more than its delay, after a pause, goes on from now: no frames shown in a burst)
-		s.frame = (s.frame + 1) % len(s.picture.frames)
+		s.frame     = (s.frame + 1) % len(s.picture.frames)
 		s.frame_due = max(s.frame_due, now - f64(s.picture.frames[s.frame].delay_ms)) + f64(s.picture.frames[s.frame].delay_ms)
 		render.update_texture_rgba(&app.shared.r, s.texture, 0, 0, s.picture.size.x, s.picture.size.y, s.picture.frames[s.frame].pixels)
 	}

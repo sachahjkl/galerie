@@ -10,7 +10,7 @@ fmt :: #import "std:format"
 i18n :: #import "trame:i18n"
 ui :: #import "trame:ui"
 
-PICTURE_MENU   :: "galerie_picture_menu"
+PICTURE_MENU :: "galerie_picture_menu"
 OPEN_WITH_MENU :: "galerie_open_with_menu"
 
 // The menus' least width, in ems.
@@ -133,7 +133,7 @@ picture_menu_open :: proc(app: ^App) {
 	open_with_ask(app, p)
 	if !app.headless {
 		excluded := ui.SHELL_MENU_DEFAULT_EXCLUDE
-		_ = ui.shell_menu_query(&app.shell_menu, &app.main.state, {paths = {p}, exclude_verbs = excluded[:]})
+		_         = ui.shell_menu_query(&app.shell_menu, &app.main.state, {paths = {p}, exclude_verbs = excluded[:]})
 	}
 	ui.menu_open(PICTURE_MENU, ui.mouse_pos())
 }
@@ -177,9 +177,9 @@ menus_build :: proc(app: ^App, em: f32) {
 // A line of a menu: an action, its keys and its icon from the table, greyed when it cannot act, checked when on.
 @(private = "file")
 item :: proc(app: ^App, a: Action) {
-	c := ACTIONS[a]
+	c   := ACTIONS[a]
 	sig := ui.menu_item(i18n.tr(c.label), ui.command_shortcut(c), checked = c.toggle && action_on(app, a), disabled = !action_enabled(app, a), icon = c.icon)
-	ui.act_command(sig.box, c.id)   // (a menu filtered by its letters builds no row: act_command takes nil)
+	ui.act_command(sig.box, c.id) // (a menu filtered by its letters builds no row: act_command takes nil)
 	if sig.clicked { action_run(app, a) }
 }
 

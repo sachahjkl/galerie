@@ -25,17 +25,17 @@ lucide_subset_abs :: proc() -> string {
 galerie_build_commands :: proc() -> [3]toolbox.Command {
 	return {
 		{
-			name = "build",
+			name  = "build",
 			usage = fmt.to_string("[release|debug]: what galerie needs built first, then {} (release: optimised, what ships; debug: fastest build)", PROGRAM, allocator = context.allocator),
 			run = build_cmd, checked = true, positionals = -1,
 		},
 		{
-			name = "test",
+			name  = "test",
 			usage = "[names]: the headless unit tests of src, src/picture and src/develop",
-			run = test_cmd,
+			run   = test_cmd,
 		},
 		{
-			name = "check",
+			name  = "check",
 			usage = ": the changelog and roadmap, scopes, catalogues, flake pin, formula check for Linux and Windows and this tool, tests, release build",
 			run = check_cmd, checked = true,
 		},
@@ -44,7 +44,7 @@ galerie_build_commands :: proc() -> [3]toolbox.Command {
 
 @(private = "file")
 build_cmd :: proc(args: []string) -> cli.Exit {
-	word := len(args) > 0 ? args[0] : ""
+	word := len(args) > 0 ?args[0]: ""
 	if word != "" && word != "release" && word != "debug" {
 		_ = os.write_standard_error(fmt.temp("build: {:q} is not release or debug\n", word))
 		return .Usage
@@ -63,9 +63,9 @@ check_cmd :: proc(_: []string) -> cli.Exit {
 }
 
 galerie_build :: proc(release: bool = false, debug: bool = false) -> bool {
-	p := project()
-	mode := release ? toolbox.Build_Mode.Release : toolbox.Build_Mode.Debug
-	_ = debug
+	p    := project()
+	mode := release ?toolbox.Build_Mode.Release: toolbox.Build_Mode.Debug
+	_     = debug
 	if !toolbox.build_native(p, mode == .Release) { return false }
 	lucide := lucide_subset_abs()
 	if .Lucide_Subset in p.features && lucide == "" {
@@ -92,20 +92,20 @@ galerie_build :: proc(release: bool = false, debug: bool = false) -> bool {
 			return false
 		}
 	}
-	opts := toolbox.Formula_Build_Options{
-		pkg              = "src",
-		out              = PROGRAM,
-		root             = toolbox.toolkit_dir(p),
-		collections      = toolbox.project_collections(p),
-		defines          = collections.to_slice(&defs),
-		release          = mode == .Release,
-		link_native      = true,
+	opts := toolbox.Formula_Build_Options {
+		pkg         = "src",
+		out         = PROGRAM,
+		root        = toolbox.toolkit_dir(p),
+		collections = toolbox.project_collections(p),
+		defines     = collections.to_slice(&defs),
+		release     = mode == .Release,
+		link_native = true,
 		link_fontconfig  = target.OS == .Linux,
 		windows_gui      = mode != .Debug && target.OS == .Windows,
 		windows_system32 = target.OS == .Windows,
 		windows_identity = win_id,
 	}
-	if !toolbox.formula_build_exe(opts, {echo = true}) { return false }
+	if !toolbox.formula_build_exe(opts, { echo = true }) { return false }
 	mode_file := fmt.temp("{}{}", PROGRAM, toolbox.MODE_SUFFIX)
 	if !toolbox.write_if_changed(mode_file, toolbox.build_mode_name(mode)) {
 		_ = os.write_standard_error(fmt.temp("build: {} cannot be written\n", mode_file))
@@ -127,53 +127,57 @@ test_env :: proc() -> []string {
 		if !found { return nil }
 	}
 	return toolbox.env_with({"VK_ICD_FILENAMES"},
-		strings.concatenate([]string{"VK_DRIVER_FILES=", lvp}, context.temp_allocator) or_else "",
+		strings.concatenate([]string {"VK_DRIVER_FILES=", lvp}, context.temp_allocator) or_else "",
 		"VK_LOADER_LAYERS_DISABLE=~implicit~")
 }
 
 @(private = "file")
 want_pkg :: proc(only: []string, name, path: string) -> bool {
 	if len(only) == 0 { return true }
+
 	for a in only {
 		if a == name || a == path { return true }
 	}
+
 	return false
 }
 
 galerie_test :: proc(only: []string = nil) -> bool {
 	p := project()
 	if !toolbox.build_native(p) { return false }
-	env := test_env()
-	cols := toolbox.project_collections(p)
-	gt := toolbox.toolkit_dir(p)
+	env    := test_env()
+	cols   := toolbox.project_collections(p)
+	gt     := toolbox.toolkit_dir(p)
 	lucide := lucide_subset_abs()
 
 	Test_Target :: struct { name, pkg, exe: string, blocking_check: bool }
-	targets := [3]Test_Target{
+	targets := [3]Test_Target {
 		{"src", "src", "test_src", true},
 		{"picture", "src/picture", "test_src_picture", false},
 		{"develop", "src/develop", "test_src_develop", false},
 	}
+
 	for t in targets {
 		if !want_pkg(only, t.name, t.pkg) { continue }
-		exe := fmt.temp("{}/{}{}", toolbox.BUILD_DIR, t.exe, toolbox.EXE_SUFFIX)
+		exe  := fmt.temp("{}/{}{}", toolbox.BUILD_DIR, t.exe, toolbox.EXE_SUFFIX)
 		defs := collections.array_make(string, 12, context.temp_allocator)
 		collections.append_slice(&defs, toolbox.project_defines(p, target.OS, linked = false, lucide = lucide))
 		collections.append(&defs, "DEBUG=true")
 		if t.blocking_check { collections.append(&defs, "TOOLKIT_BLOCKING_CHECK=true") }
-		opts := toolbox.Formula_Build_Options{
-			pkg             = t.pkg,
-			out             = exe,
-			root            = gt,
-			collections     = cols,
-			defines         = collections.to_slice(&defs),
-			test            = true,
-			link_native     = true,
+		opts := toolbox.Formula_Build_Options {
+			pkg         = t.pkg,
+			out         = exe,
+			root        = gt,
+			collections = cols,
+			defines     = collections.to_slice(&defs),
+			test        = true,
+			link_native = true,
 			link_fontconfig = target.OS == .Linux,
 		}
-		if !toolbox.formula_build_exe(opts, {echo = true}) { return false }
-		if !toolbox.run({exe}, {echo = true, env = env}) { return false }
+		if !toolbox.formula_build_exe(opts, { echo = true }) { return false }
+		if !toolbox.run({ exe }, { echo = true, env = env }) { return false }
 	}
+
 	return true
 }
 
@@ -185,14 +189,17 @@ catalogues_check :: proc(c: toolbox.I18n_Catalogues) -> bool {
 		return false
 	}
 	files := collections.array_make(string, 0, context.temp_allocator)
+
 	for e in entries {
 		if !e.is_dir && strings.has_suffix(e.name, ".txt") { collections.append(&files, e.name) }
 	}
+
 	if files.count == 0 {
 		_ = os.write_standard_error(fmt.temp("check: no catalogue in {}\n", c.folder))
 		return false
 	}
 	slice.sort(collections.to_slice(&files))
+
 	for name in collections.to_slice(&files) {
 		path := fmt.temp("{}/{}", c.folder, name)
 		if why := toolbox.i18n_catalogue(c.dirs, path, strings.trim_suffix(name, ".txt"), check = true); why != "" {
@@ -200,6 +207,7 @@ catalogues_check :: proc(c: toolbox.I18n_Catalogues) -> bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -208,9 +216,9 @@ galerie_check :: proc() -> bool {
 	// 1. Changelog and roadmap
 	cl := changelog.command(p)
 	if cl.run_with != nil {
-		if cl.run_with({"check"}, cl.user) != .Done { return false }
+		if cl.run_with({ "check" }, cl.user) != .Done { return false }
 	} else if cl.run != nil {
-		if cl.run({"check"}) != .Done { return false }
+		if cl.run({ "check" }) != .Done { return false }
 	}
 	// 2. Scopes (against Trame's src)
 	trame_src := fmt.temp("{}/src", toolbox.toolkit_dir(p))
@@ -222,15 +230,15 @@ galerie_check :: proc() -> bool {
 	// 5. formula check on host target
 	cols := toolbox.project_collections(p)
 	defs := toolbox.project_defines(p, target.OS)
-	if !toolbox.formula_check({pkg = "src", collections = cols, defines = defs}, {echo = true}) { return false }
-	if !toolbox.formula_check({pkg = "src/picture", collections = cols, defines = defs}, {echo = true}) { return false }
-	if !toolbox.formula_check({pkg = "src/develop", collections = cols, defines = defs}, {echo = true}) { return false }
+	if !toolbox.formula_check({ pkg = "src", collections = cols, defines = defs }, { echo = true }) { return false }
+	if !toolbox.formula_check({ pkg = "src/picture", collections = cols, defines = defs }, { echo = true }) { return false }
+	if !toolbox.formula_check({ pkg = "src/develop", collections = cols, defines = defs }, { echo = true }) { return false }
 	// 6. formula check for Windows from non-Windows
 	#if target.OS != .Windows {
 		if !toolbox.check_windows(p) { return false }
 	}
 	// 7. formula check of galerietool
-	if !toolbox.formula_check({pkg = "tools/galerietool", collections = cols}, {echo = true}) { return false }
+	if !toolbox.formula_check({ pkg = "tools/galerietool", collections = cols }, { echo = true }) { return false }
 	// 8. Unit tests
 	if !galerie_test() { return false }
 	// 9. Release build

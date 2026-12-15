@@ -27,14 +27,14 @@ REPOSITORY :: "https://github.com/sachahjkl/galerie"
 }
 
 @(private = "file")
-LINUX_DEFINES := [1]string{"THREADS_PTHREAD=true"}
+LINUX_DEFINES := [1]string {"THREADS_PTHREAD=true"}
 
 project :: proc() -> toolbox.Project {
 	return {
 		name = "galerie", repository = REPOSITORY, changelog = "CHANGELOG.md",
 		version_file = "src/main.fm", version_line = "APP_VERSION :: ", program = PROGRAM,
 		linux_defines = LINUX_DEFINES[:],
-		systems = {.Windows, .Linux},
+		systems       = {.Windows, .Linux},
 		title = "Galerie", description = DESCRIPTION,
 		publisher = "Froment Software", copyright = "Copyright (c) 2026 sachahjkl",
 		// (WebP read, as the suite's other programs; only the icons galerie names are compiled in; the DevTools
@@ -50,8 +50,8 @@ project :: proc() -> toolbox.Project {
 DESCRIPTION :: "Image viewer"
 
 // The `licence` and `paddle` commands: galerie's licence (src/licence), its development pair, its Paddle catalogue.
-LICENCE_TOOL :: toolbox.Licence_Tool{
-	product  = galerie_licence.PRODUCT,
+LICENCE_TOOL :: toolbox.Licence_Tool {
+	product = galerie_licence.PRODUCT,
 	// (the development pair's private key, public on purpose: "galerie-dev-licence-test-seed-1!")
 	dev_seed = "Z2FsZXJpZS1kZXYtbGljZW5jZS10ZXN0LXNlZWQtMSE",
 	hint     = "Open this file with Galerie (Settings > General > Licence, Choose a file), or paste the key there.",
@@ -59,40 +59,42 @@ LICENCE_TOOL :: toolbox.Licence_Tool{
 }
 
 // galerie's texts, from its code, into i18n/<language>.txt (the program embeds them: app module).
-I18N_DIRS := [1]string{"src"}
-I18N := toolbox.I18n_Catalogues{dirs = I18N_DIRS[:], folder = "i18n"}
+I18N_DIRS := [1]string {"src"}
+I18N      := toolbox.I18n_Catalogues {dirs = I18N_DIRS[:], folder = "i18n"}
 
 commands :: proc() -> []toolbox.Command {
-	p := project()
-	b := galerie_build_commands()
+	p     := project()
+	b     := galerie_build_commands()
 	files := collections.array_make([2]string, 6, context.temp_allocator)
-	names := [4]string{"README.md", "LICENSE", "CHANGELOG.md", "THIRD-PARTY-NOTICES"}
+	names := [4]string {"README.md", "LICENSE", "CHANGELOG.md", "THIRD-PARTY-NOTICES"}
+
 	for name in names {
-		collections.append(&files, [2]string{name, name})
+		collections.append(&files, [2]string {name, name})
 	}
-	collections.append(&files, [2]string{fmt.temp("{}/src/lucide/LICENSE.txt", toolbox.toolkit_dir(p)), "LUCIDE-LICENSE.txt"})
+
+	collections.append(&files, [2]string {fmt.temp("{}/src/lucide/LICENSE.txt", toolbox.toolkit_dir(p)), "LUCIDE-LICENSE.txt"})
 	#if target.OS == .Windows {
-		collections.append(&files, [2]string{"build/D3D12/LICENSE-Agility-SDK.txt", "LICENSE-Agility-SDK.txt"})
+		collections.append(&files, [2]string {"build/D3D12/LICENSE-Agility-SDK.txt", "LICENSE-Agility-SDK.txt"})
 	}
 	r := release.commands({
-		project = p, dist = "build/dist", files = collections.to_slice(&files),
-		check = proc() -> cli.Exit { return toolbox.ended(galerie_check()) },
-		update = galerie_update.PRODUCT,
-	})
-	l := toolbox.licence_commands(LICENCE_TOOL)
+			project = p, dist = "build/dist", files = collections.to_slice(&files),
+			check  = proc() -> cli.Exit { return toolbox.ended(galerie_check()) },
+			update = galerie_update.PRODUCT,
+		})
+	l    := toolbox.licence_commands(LICENCE_TOOL)
 	list := collections.array_make(toolbox.Command, 16, context.temp_allocator)
-	collections.append_slice(&list, []toolbox.Command{
-		b[0], b[1], b[2],
-		toolbox.Command{name = "shots", usage = "[--out folder]: the pictures of the README and the site, the program's own frames, headless", run = run_shots},
-		toolbox.logo_command(logo()),
-		r[0], r[1], r[2],
-		toolbox.Command{name = "update", usage = "keygen <file> | pubkey | manifest <program> <version> - <out> | verify <manifest> -: galerie's update key and manifests", run = proc(args: []string) -> cli.Exit { return toolbox.update_command(galerie_update.PRODUCT, args) }},
-		changelog.command(p),
-		toolbox.i18n_command(I18N),
-		toolbox.notices_command(p),
-		site_command(),
-		l[0], l[1],
-	})
+	collections.append_slice(&list, []toolbox.Command {
+			b[0], b[1], b[2],
+			toolbox.Command {name = "shots", usage = "[--out folder]: the pictures of the README and the site, the program's own frames, headless", run = run_shots},
+			toolbox.logo_command(logo()),
+			r[0], r[1], r[2],
+			toolbox.Command { name = "update", usage = "keygen <file> | pubkey | manifest <program> <version> - <out> | verify <manifest> -: galerie's update key and manifests", run = proc(args: []string) -> cli.Exit { return toolbox.update_command(galerie_update.PRODUCT, args) } },
+			changelog.command(p),
+			toolbox.i18n_command(I18N),
+			toolbox.notices_command(p),
+			site_command(),
+			l[0], l[1],
+		})
 	return collections.to_slice(&list)
 }
 

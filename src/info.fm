@@ -25,8 +25,8 @@ PANEL_EM :: 19
 
 info_register :: proc(app: ^App) {
 	ui.view_register(&app.views, INFO_VIEW, info_view, {title = i18n.later("Details"), icon = lucide.INFO, home = .Panel,
-		panel = {place = {edge = .Right}, extent_em = PANEL_EM, fold_below_em = 13},
-		dialog = {min_width_em = 13}})
+			panel = {place = {edge = .Right}, extent_em = PANEL_EM, fold_below_em = 13},
+			dialog = {min_width_em = 13}})
 	// (open at the first start; then as the person left it)
 	_ = ui.view_restore(&app.views, INFO_VIEW, app, first_start_open = true)
 }
@@ -60,7 +60,7 @@ info_view :: proc(v: ^ui.View, app: ^App) {
 @(private = "file")
 info_body :: proc(app: ^App, em: f32) {
 	p_path := current_path(app)
-	s := slot_of(app, p_path)
+	s      := slot_of(app, p_path)
 	// (nothing shown: one weak line, so that the panel does not look broken; the body says what to do)
 	if p_path == "" {
 		ui.space(ui.SPACE_3)
@@ -83,7 +83,9 @@ info_body :: proc(app: ^App, em: f32) {
 	if p.size != p.source { field(i18n.tr("Shown at"), fmt.temp("{} × {}", p.size.x, p.size.y), "reduced") }
 	if len(p.frames) > 1 {
 		total := 0
+
 		for f in p.frames { total += f.delay_ms }
+
 		field(i18n.tr("Animation"), fmt.temp(i18n.tr("{} frames, {:.1f} s"), len(p.frames), f64(total) / 1000), "frames")
 	}
 	if !p.opaque { field(i18n.tr("Transparency"), i18n.tr("yes"), "alpha") }
@@ -111,7 +113,7 @@ camera :: proc(m: exif.Info, em: f32) {
 		collections.append(&words, f)
 	}
 	if m.bias != 0 { collections.append(&words, fmt.temp("{:+.2g} EV", m.bias)) }
-	device := strings.trim_space(strings.concatenate([]string{m.make, " ", m.model}, context.temp_allocator) or_else "")
+	device := strings.trim_space(strings.concatenate([]string {m.make, " ", m.model}, context.temp_allocator) or_else "")
 	// (many cameras repeat their make in their model: "Canon Canon EOS R6")
 	if m.make != "" && strings.has_prefix(m.model, m.make) { device = m.model }
 	if device == "" && words.count == 0 && m.taken == "" && !m.gps && m.artist == "" && m.copyright == "" { return }
@@ -119,7 +121,7 @@ camera :: proc(m: exif.Info, em: f32) {
 	if device != "" { field(i18n.tr("Camera"), device, "device") }
 	if m.lens != "" { field(i18n.tr("Lens"), m.lens, "lens") }
 	if words.count > 0 { field(i18n.tr("Exposure"), strings.join(collections.to_slice(&words), " · ", context.temp_allocator) or_else "", "exposure") }
-	if m.flash >= 0 { field(i18n.tr("Flash"), m.flash & 1 != 0 ? i18n.tr("fired") : i18n.tr("did not fire"), "flash") }
+	if m.flash >= 0 { field(i18n.tr("Flash"), m.flash & 1 != 0 ?i18n.tr("fired"): i18n.tr("did not fire"), "flash") }
 	if m.taken != "" { field(i18n.tr("Taken"), taken_words(m.taken), "taken") }
 	if m.software != "" { field(i18n.tr("Software"), m.software, "software") }
 	if m.artist != "" { field(i18n.tr("Author"), m.artist, "artist") }
@@ -140,7 +142,7 @@ taken_words :: proc(s: string) -> string {
 
 // Degrees as a map reads them: 48.858222° N, 2.294500° E.
 place_words :: proc(lat, lon: f64) -> string {
-	return fmt.temp("{:.6f}° {}, {:.6f}° {}", abs(lat), lat < 0 ? "S" : "N", abs(lon), lon < 0 ? "W" : "E")
+	return fmt.temp("{:.6f}° {}, {:.6f}° {}", abs(lat), lat < 0 ?"S": "N", abs(lon), lon < 0 ?"W": "E")
 }
 
 // The colour under the pointer: its square, its value, where it is.
@@ -161,7 +163,7 @@ pixel_field :: proc(app: ^App, em: f32) {
 	c := sh.color
 	ui.next({width = ui.fill(), height = ui.px(em * 1.8)})
 	if ui.row(.Center) {
-		ui.next({width = ui.px(em * 1.4), height = ui.px(em * 1.4), radius = em * 0.25, bg = ui.Color{f32(c.r) / 255, f32(c.g) / 255, f32(c.b) / 255, 1}, border = ui.color("border")})
+		ui.next({width = ui.px(em * 1.4), height = ui.px(em * 1.4), radius = em * 0.25, bg = ui.Color {f32(c.r) / 255, f32(c.g) / 255, f32(c.b) / 255, 1}, border = ui.color("border")})
 		_ = ui.build_box({.Draw_Background, .Draw_Border}, "###swatch")
 		ui.space(ui.SPACE_2)
 		ui.next({width = ui.fill(), flags = {.Selectable}})
@@ -205,14 +207,15 @@ Histogram_Draw :: struct {
 histogram_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	h := (^Histogram_Draw)(user)
 	if h.most == 0 { return }
-	r := b.rect
-	pad := (r.max.y - r.min.y) * 0.06
-	lo, hi := [2]f32{r.min.x + pad, r.min.y + pad}, [2]f32{r.max.x - pad, r.max.y - pad}
-	colors := [4]draw.Color{{0.95, 0.25, 0.25, 0.45}, {0.3, 0.85, 0.35, 0.45}, {0.3, 0.45, 1, 0.45}, {0.7, 0.7, 0.7, 0.35}}
-	top := math.sqrt(f32(h.most))
-	w := (hi.x - lo.x) / 256
-	for ch in ([4]int{3, 0, 1, 2}) {
-		for level in 0 ..< 256 {
+	r      := b.rect
+	pad    := (r.max.y - r.min.y) * 0.06
+	lo, hi := [2]f32 {r.min.x + pad, r.min.y + pad}, [2]f32 {r.max.x - pad, r.max.y - pad}
+	colors := [4]draw.Color {{0.95, 0.25, 0.25, 0.45}, {0.3, 0.85, 0.35, 0.45}, {0.3, 0.45, 1, 0.45}, {0.7, 0.7, 0.7, 0.35}}
+	top    := math.sqrt(f32(h.most))
+	w      := (hi.x - lo.x) / 256
+
+	for ch in ([4]int { 3, 0, 1, 2 }) {
+		for level in 0..<256 {
 			v := math.sqrt(f32(h.counts[ch][level])) / top
 			if v <= 0 { continue }
 			x := lo.x + f32(level) * w

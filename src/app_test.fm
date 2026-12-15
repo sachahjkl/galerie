@@ -22,20 +22,20 @@ ui :: #import "trame:ui"
 fixture :: #import "fixture"
 
 // The program on `path`, in a session that ends with the test.
-start :: proc(t: ^testing.T, path: string, size := [2]int{1000, 700}, prefs: []string = nil, loc := #caller_location) -> (s: ^session.Session, app: ^App) {
+start :: proc(t: ^testing.T, path: string, size := [2]int { 1000, 700 }, prefs: []string = nil, loc := #caller_location) -> (s: ^session.Session, app: ^App) {
 	ctx := context
 	ctx.allocator = os.heap_allocator()
-	context = ctx
+	context       = ctx
 	app = app_open({path = path, headless = true, size = size, pref_args = test_prefs(prefs)})
 	if !testing.expect(t, app != nil, "galerie opens", loc = loc) { session.stop_test(t, "no application", loc) }
 	testing.cleanup(t, proc(p: rawptr) {
-		app := (^App)(p)
-		// (the day-one rule, at the end of every test: the interface's thread decoded nothing)
-		assert(app.loader.on_ui == 0, "a picture was decoded on the interface's thread")
-		app_close(app)
-	}, app)
+			app := (^App)(p)
+			// (the day-one rule, at the end of every test: the interface's thread decoded nothing)
+			assert(app.loader.on_ui == 0, "a picture was decoded on the interface's thread")
+			app_close(app)
+		}, app)
 	s = session.attach(t, {win = app.main.win, state = &app.main.state, renderer = &app.shared.r, user = app, allocator = context.allocator,
-		frame = proc(user: rawptr) { host.host_frame(&(^App)(user).main) }}, loc)
+			frame = proc(user: rawptr) { host.host_frame(&(^App)(user).main) } }, loc)
 	return
 }
 
@@ -76,11 +76,11 @@ shown_at :: proc(s: ^session.Session, w: Index) -> bool { return w.app.index == 
 
 @(test)
 a_picture_opens_with_its_folder :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Bubbles))
-	session.wait_until(s, Index{app, int(fixture.Sample.Bubbles)}, shown_at, "the animation is shown, in its place in the folder")
+	session.wait_until(s, Index {app, int(fixture.Sample.Bubbles)}, shown_at, "the animation is shown, in its place in the folder")
 	entries := collections.to_slice(&app.folder.entries)
-	testing.expect_value(t, len(entries), len(fixture.Sample) - (image.webp_available() ? 0 : 1))
+	testing.expect_value(t, len(entries), len(fixture.Sample) - (image.webp_available() ?0: 1))
 	// (by name, the numbers as numbers: "10 Field" last)
 	testing.expect_value(t, entries[len(entries) - 1].name, fixture.SAMPLE_NAMES[.Field])
 	sl := slot_of(app, current_path(app))
@@ -90,33 +90,35 @@ a_picture_opens_with_its_folder :: proc(t: ^testing.T) {
 	// the arrows go through the folder; the camera's picture shows upright and says what the camera wrote
 	session.key(s, .Left)
 	session.key(s, .Left)
-	session.wait_until(s, Index{app, int(fixture.Sample.Harbour)}, shown_at, "the camera's picture is shown")
+	session.wait_until(s, Index {app, int(fixture.Sample.Harbour)}, shown_at, "the camera's picture is shown")
 	h := slot_of(app, current_path(app))
 	testing.expect_value(t, h.picture.meta.orientation, 6)
 	testing.expect(t, h.picture.source.x > h.picture.source.y, "the picture stored lying shows upright: wider than tall")
 	session.wait_text(s, fixture.CAMERA_MODEL)
 	session.wait_text(s, "1/320 s · f/5.6 · ISO 200 · 35 mm")
-	session.save_png(s, "harbour.png")   // (build/session/: what the window showed)
+	session.save_png(s, "harbour.png") // (build/session/: what the window showed)
 
 	// before the first, the last (the settings go round by default)
 	session.key(s, .Home)
 	session.key(s, .Left)
-	session.wait_until(s, Index{app, app.folder.entries.count - 1}, shown_at, "the last picture after the first")
+	session.wait_until(s, Index {app, app.folder.entries.count - 1}, shown_at, "the last picture after the first")
 	testing.expect(t, app.loader.decodes > 0, "the loader decoded")
 }
 
 // The pictures after the one shown are decoded before they are asked: the next one is there at once.
 @(test)
 the_next_pictures_are_read_ahead :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the first picture is shown")
 	ahead :: proc(s: ^session.Session, app: ^App) -> bool {
 		entries := collections.to_slice(&app.folder.entries)
-		for k in 1 ..= LOAD_AHEAD {
+
+		for k in 1..=LOAD_AHEAD {
 			sl := slot_of(app, entries[app.index + k].path)
 			if sl == nil || sl.state != .Ready || (sl.texture == 0 && k == 1) { return false }
 		}
+
 		return true
 	}
 	session.wait_until(s, app, ahead, "the next pictures are decoded and the next one's texture made")
@@ -127,7 +129,7 @@ the_next_pictures_are_read_ahead :: proc(t: ^testing.T) {
 
 @(test)
 a_fitted_picture_turns_and_pans_under_the_pointer :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.frames(s, 2)
@@ -136,11 +138,11 @@ a_fitted_picture_turns_and_pans_under_the_pointer :: proc(t: ^testing.T) {
 	session.frames(s, 2)
 	size := app.shown.hi - app.shown.lo
 	testing.expect(t, size.y > size.x, "R turns the landscape picture once")
-	at := centre + size * [2]f32{0.1, -0.2}
+	at := centre + size * [2]f32 {0.1, -0.2}
 	session.move(s, at)
 	session.frames(s, 2)
 	before := app.shown.at
-	to := at + [2]f32{64, 32}
+	to     := at + [2]f32 {64, 32}
 	session.drag(s, at, to)
 	session.frames(s, 2)
 	testing.expect(t, app.shown.on && abs(picture_centre(app).x - centre.x - 64) < 1, "the fitted picture follows the drag")
@@ -153,11 +155,11 @@ a_fitted_picture_turns_and_pans_under_the_pointer :: proc(t: ^testing.T) {
 // The wheel zooms around the pointer: the pixel under it stays under it.
 @(test)
 the_wheel_zooms_at_the_pointer :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.frames(s, 2)
-	at := app.shown.lo + (app.shown.hi - app.shown.lo) * [2]f32{0.3, 0.4}
+	at := app.shown.lo + (app.shown.hi - app.shown.lo) * [2]f32 {0.3, 0.4}
 	session.move(s, at)
 	session.frames(s, 2)
 	testing.expect(t, app.shown.on, "the pointer is on the picture")
@@ -183,7 +185,7 @@ the_wheel_zooms_at_the_pointer :: proc(t: ^testing.T) {
 // The grid shows every picture as a card with its thumbnail; Enter shows the card's picture large.
 @(test)
 the_grid_shows_the_folder :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .G)
@@ -194,6 +196,7 @@ the_grid_shows_the_folder :: proc(t: ^testing.T) {
 			th := thumb_of(app, e, 0)
 			if th == nil || th.state != .Ready { return false }
 		}
+
 		return true
 	}
 	session.wait_until(s, app, thumbs_ready, "every card has its thumbnail")
@@ -201,7 +204,7 @@ the_grid_shows_the_folder :: proc(t: ^testing.T) {
 	session.key(s, .Right)
 	session.key(s, .Return)
 	testing.expect_value(t, app.mode, Mode.Picture)
-	session.wait_until(s, Index{app, 1}, shown_at, "the card's picture is shown")
+	session.wait_until(s, Index {app, 1}, shown_at, "the card's picture is shown")
 }
 
 // Delete puts the picture in the trash (the test's own); Ctrl+Z puts it back.
@@ -210,22 +213,22 @@ a_picture_goes_to_the_trash_and_back :: proc(t: ^testing.T) {
 	dir := samples(t)
 	// (the trash of the test, never the person's)
 	data := testkit.temp_folder(t, "galerie-data")
-	old := os.get_env("XDG_DATA_HOME", context.temp_allocator)
-	_ = os.set_env("XDG_DATA_HOME", data)
+	old  := os.get_env("XDG_DATA_HOME", context.temp_allocator)
+	_     = os.set_env("XDG_DATA_HOME", data)
 	defer _ = os.set_env("XDG_DATA_HOME", old)
-	path := sample_path(dir, .Dusk)
+	path   := sample_path(dir, .Dusk)
 	s, app := start(t, path)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	n := app.folder.entries.count
 	session.key(s, .Delete)
 	Gone :: struct { app: ^App, n: int }
-	session.wait_until(s, Gone{app, n - 1}, proc(s: ^session.Session, g: Gone) -> bool { return g.app.folder.entries.count == g.n }, "the picture left the folder")
+	session.wait_until(s, Gone { app, n - 1 }, proc(s: ^session.Session, g: Gone) -> bool { return g.app.folder.entries.count == g.n }, "the picture left the folder")
 	testing.expect(t, !os.exists(path), "the file is in the trash")
 	entries := collections.to_slice(&app.folder.entries)
 	testing.expect(t, entries[0].name != fixture.SAMPLE_NAMES[.Dusk], "the next picture is first")
 	session.wait_text(s, "Ctrl+Z puts it back")
 	session.key(s, .Z, {.Ctrl})
-	session.wait_until(s, Gone{app, n}, proc(s: ^session.Session, g: Gone) -> bool { return g.app.folder.entries.count == g.n && !g.app.folder.listing }, "the picture is back")
+	session.wait_until(s, Gone { app, n }, proc(s: ^session.Session, g: Gone) -> bool { return g.app.folder.entries.count == g.n && !g.app.folder.listing }, "the picture is back")
 	testing.expect(t, os.exists(path), "the file is back")
 	testing.expect_value(t, current_path(app), path)
 }
@@ -233,10 +236,10 @@ a_picture_goes_to_the_trash_and_back :: proc(t: ^testing.T) {
 // R turns a JPEG in its metadata: its pixels' bytes are the same; Ctrl+Z turns it back.
 @(test)
 a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
-	dir := samples(t)
-	path := sample_path(dir, .Harbour)
+	dir       := samples(t)
+	path      := sample_path(dir, .Harbour)
 	before, _ := fsx.read_all(path, context.temp_allocator)
-	s, app := start(t, path)
+	s, app    := start(t, path)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .R)
 	Turned :: struct { path: string, o: int }
@@ -244,7 +247,7 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 		data, ok := fsx.read_all(w.path, context.temp_allocator)
 		return ok && exif.read(data, context.temp_allocator).orientation == w.o
 	}
-	session.wait_until(s, Turned{path, 3}, turned, "the file says a half turn")
+	session.wait_until(s, Turned {path, 3}, turned, "the file says a half turn")
 	// (the file holds the turn: its pixels are read again with it, and the picture shows standing)
 	standing :: proc(s: ^session.Session, app: ^App) -> bool {
 		sl := slot_of(app, current_path(app))
@@ -254,29 +257,31 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 		return h > w
 	}
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool {
-		sl := slot_of(app, current_path(app))
-		return sl != nil && sl.state == .Ready && sl.turn == 0 && app.undo.count > 0 && standing(s, app)
-	}, "the picture read again from the file, taller than wide")
+			sl := slot_of(app, current_path(app))
+			return sl != nil && sl.state == .Ready && sl.turn == 0 && app.undo.count > 0 && standing(s, app)
+		}, "the picture read again from the file, taller than wide")
 	after, _ := fsx.read_all(path, context.temp_allocator)
 	testing.expect_value(t, len(after), len(before))
 	diff := 0
-	for i in 0 ..< len(after) { if after[i] != before[i] { diff += 1 } }
-	testing.expect_value(t, diff, 1)   // (one byte: the orientation's)
+
+	for i in 0..<len(after) { if after[i] != before[i] { diff += 1 } }
+
+	testing.expect_value(t, diff, 1) // (one byte: the orientation's)
 	session.key(s, .Z, {.Ctrl})
-	session.wait_until(s, Turned{path, 6}, turned, "the file says a quarter again")
+	session.wait_until(s, Turned {path, 6}, turned, "the file says a quarter again")
 	// (the view turns back at once, before the file is written: the picture read again from the file has no view turn of
 	// its own. Waiting for "wider than tall" alone took the slot of before, still turned in the view)
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool {
-		sl := slot_of(app, current_path(app))
-		return sl != nil && sl.state == .Ready && sl.turn == 0 && !standing(s, app)
-	}, "the picture read again from the file, wider than tall")
+			sl := slot_of(app, current_path(app))
+			return sl != nil && sl.state == .Ready && sl.turn == 0 && !standing(s, app)
+		}, "the picture read again from the file, wider than tall")
 	testing.expect_value(t, slot_of(app, path).turn, 0)
 }
 
 // A folder dropped on the window opens at its first picture.
 @(test)
 a_dropped_folder_opens :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, "")
 	session.wait_text(s, "Open a picture or a folder")
 	data: platform.Drag_Data
@@ -285,7 +290,7 @@ a_dropped_folder_opens :: proc(t: ^testing.T) {
 	defer collections.destroy(&data.files)
 	platform.drop_inject(app.main.win, .Drop_Enter, {100, 100}, &data)
 	platform.drop_inject(app.main.win, .Drop, {100, 100})
-	session.wait_until(s, Index{app, 0}, shown_at, "the folder's first picture is shown")
+	session.wait_until(s, Index {app, 0}, shown_at, "the folder's first picture is shown")
 	entries := collections.to_slice(&app.folder.entries)
 	testing.expect_value(t, entries[0].name, fixture.SAMPLE_NAMES[.Dusk])
 }
@@ -293,7 +298,7 @@ a_dropped_folder_opens :: proc(t: ^testing.T) {
 // The order of the settings: by size, the largest first; the picture shown keeps its place.
 @(test)
 the_order_follows_the_settings :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	testing.expect_value(t, app.index, 0)
@@ -302,9 +307,11 @@ the_order_follows_the_settings :: proc(t: ^testing.T) {
 	largest_first :: proc(s: ^session.Session, app: ^App) -> bool {
 		if app.folder.listing { return false }
 		entries := collections.to_slice(&app.folder.entries)
-		for i in 1 ..< len(entries) {
+
+		for i in 1..<len(entries) {
 			if entries[i - 1].size < entries[i].size { return false }
 		}
+
 		return true
 	}
 	session.wait_until(s, app, largest_first, "the largest first")
@@ -316,7 +323,7 @@ the_order_follows_the_settings :: proc(t: ^testing.T) {
 // The debug panel names the folder and acts on the program.
 @(test)
 the_debug_panel_reads_and_acts :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	sb := strings.builder_make(0, context.temp_allocator)
@@ -330,7 +337,7 @@ the_debug_panel_reads_and_acts :: proc(t: ^testing.T) {
 // The natural order: numbers as numbers, letters without case or Latin accents.
 @(test)
 names_sort_as_a_person_reads_them :: proc(t: ^testing.T) {
-	entries := [8]Entry{
+	entries := [8]Entry {
 		{name = "10.png"},
 		{name = "2.png"},
 		{name = "Étude.png"},
@@ -341,7 +348,8 @@ names_sort_as_a_person_reads_them :: proc(t: ^testing.T) {
 		{name = "x7"},
 	}
 	entries_sort(entries[:], .Name, false)
-	want := [8]string{"2.png", "10.png", "été.png", "Étude.png", "IMG9", "img10", "x7", "x007"}
+	want := [8]string {"2.png", "10.png", "été.png", "Étude.png", "IMG9", "img10", "x7", "x007"}
+
 	for w, i in want { testing.expect_value(t, entries[i].name, w) }
 }
 
@@ -350,7 +358,7 @@ names_sort_as_a_person_reads_them :: proc(t: ^testing.T) {
 // 1:1 button shows it).
 @(test)
 one_to_one_is_the_screens_pixels :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.set_dpi(s, 2)
@@ -372,16 +380,19 @@ one_to_one_is_the_screens_pixels :: proc(t: ^testing.T) {
 // memory holds the window's pictures alone.
 @(test)
 a_picture_left_behind_lets_its_texture_go :: proc(t: ^testing.T) {
-	dir := samples(t)
+	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the first picture is shown")
 	first := current_path(app)
-	for k in 1 ..= LOAD_BEHIND + 2 {
+
+	for k in 1..=LOAD_BEHIND + 2 {
 		session.key(s, .Right)
-		session.wait_until(s, Index{app, k}, shown_at, "the next picture is shown")
+		session.wait_until(s, Index {app, k}, shown_at, "the next picture is shown")
 	}
+
 	sl := slot_of(app, first)
 	testing.expect(t, sl == nil || sl.texture == 0, "the first picture's texture is gone")
+
 	for entry in app.loader.slots.entries {
 		if entry.state != .Occupied { continue }
 		other := entry.value
@@ -393,10 +404,10 @@ a_picture_left_behind_lets_its_texture_go :: proc(t: ^testing.T) {
 // listing's name, and is decoded once.
 @(test)
 a_path_in_another_form_finds_its_place :: proc(t: ^testing.T) {
-	dir := samples(t)
-	given := fmt.temp("{}/./{}", dir, fixture.SAMPLE_NAMES[.Bubbles])
+	dir    := samples(t)
+	given  := fmt.temp("{}/./{}", dir, fixture.SAMPLE_NAMES[.Bubbles])
 	s, app := start(t, given)
-	session.wait_until(s, Index{app, int(fixture.Sample.Bubbles)}, shown_at, "the picture is shown in its place")
+	session.wait_until(s, Index {app, int(fixture.Sample.Bubbles)}, shown_at, "the picture is shown in its place")
 	testing.expect_value(t, current_path(app), sample_path(dir, .Bubbles))
 	testing.expect(t, slot_of(app, given) == nil, "no slot under the other form")
 }

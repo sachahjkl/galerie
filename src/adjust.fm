@@ -20,24 +20,24 @@ CANVAS_VIEW :: "canvas"
 
 // The resize and canvas dialogs' fields, set when they open.
 Size_Form :: struct {
-	size:      [2]int,
-	keep:      bool,    // the ratio kept
-	ratio:     f32,     // width over height when it opened
-	filter:    int,     // image.Filter
-	anchor:    int,     // 0 .. 8, the old picture's place in the canvas, by thirds
-	fill:      int,     // the canvas's colour: transparent, black, white
+	size:   [2]int,
+	keep:   bool, // the ratio kept
+	ratio:  f32, // width over height when it opened
+	filter: int, // image.Filter
+	anchor: int, // 0 .. 8, the old picture's place in the canvas, by thirds
+	fill:   int, // the canvas's colour: transparent, black, white
 }
 
 adjust_register :: proc(app: ^App) {
 	ui.view_register(&app.views, ADJUST_VIEW, adjust_view, {title = i18n.later("Adjust"), icon = lucide.SLIDERS_HORIZONTAL, home = .Panel,
-		panel = {place = {edge = .Left}, extent_em = PANEL_EM, fold_below_em = 14},
-		dialog = {min_width_em = 14}})
+			panel = {place = {edge = .Left}, extent_em = PANEL_EM, fold_below_em = 14},
+			dialog = {min_width_em = 14}})
 	ui.view_register(&app.views, RESIZE_VIEW, resize_view, {title = i18n.later("Resize"), icon = lucide.SCALING,
-		panel = {size_em = {24, 0}},
-		dialog = {width_em = 24}})
+			panel = {size_em = {24, 0}},
+			dialog = {width_em = 24}})
 	ui.view_register(&app.views, CANVAS_VIEW, canvas_view, {title = i18n.later("Canvas size"), icon = lucide.FRAME,
-		panel = {size_em = {24, 0}},
-		dialog = {width_em = 24}})
+			panel = {size_em = {24, 0}},
+			dialog = {width_em = 24}})
 }
 
 adjust_shown :: proc(app: ^App) -> bool { return ui.view_is_open(&app.views, ADJUST_VIEW) }
@@ -71,10 +71,10 @@ adjust_body :: proc(app: ^App, em: f32) {
 		if ui.tags("weak") { ui.label(fmt.temp("{}###adjust_none", i18n.tr("Open a picture to edit it."))) }
 		return
 	}
-	r := recipe_of(app, p)
-	before := r
-	control := ""   // the control changed in this build: a drag of one is one undo
-	a := &r.adjust
+	r       := recipe_of(app, p)
+	before  := r
+	control := "" // the control changed in this build: a drag of one is one undo
+	a       := &r.adjust
 	if a.gamma == 0 { a.gamma = 1 }
 	if a.white == 0 { a.white = 1 }
 	heading(i18n.tr("Light"), "light")
@@ -101,12 +101,12 @@ adjust_body :: proc(app: ^App, em: f32) {
 	if r != before { recipe_set(app, p, r, control) }
 	ui.space(ui.SPACE_3)
 	// (one under the other, as wide as the panel: their words never wrap in a narrow panel)
-	save := ACTIONS[.Save_As]
+	save      := ACTIONS[.Save_As]
 	save.label = i18n.later("Save a copy…")
-	choices := [1]ui.Split_Choice{{command = ACTIONS[.Export], state = {disabled = !action_enabled(app, .Export)}}}
+	choices   := [1]ui.Split_Choice {{command = ACTIONS[.Export], state = {disabled = !action_enabled(app, .Export)}}}
 	event := ui.split_button("adjust_save", save, ACTIONS[.Export].label, choices[:], {
-		width = ui.fill(), intent = .Primary, primary_disabled = !action_enabled(app, .Save_As),
-	})
+			width = ui.fill(), intent = .Primary, primary_disabled = !action_enabled(app, .Save_As),
+		})
 	switch event.part {
 	case .Primary: action_run(app, .Save_As)
 	case .Menu: action_run(app, .Export)
@@ -114,7 +114,7 @@ adjust_body :: proc(app: ^App, em: f32) {
 	}
 	ui.space(ui.SPACE_1)
 	ui.next({width = ui.fill()})
-	if ui.button("adjust_revert", i18n.tr("Revert"), icon = lucide.ROTATE_CCW, o = {disabled = develop.is_none(before), icon_font = ui.lucide_icons()}).clicked { recipe_set(app, p, {}) }
+	if ui.button("adjust_revert", i18n.tr("Revert"), icon = lucide.ROTATE_CCW, o = { disabled = develop.is_none(before), icon_font = ui.lucide_icons() }).clicked { recipe_set(app, p, {}) }
 	ui.space(ui.SPACE_3)
 }
 
@@ -142,7 +142,7 @@ slide :: proc(control: ^string, label, id: string, v: ^f32, lo, hi, none: f32, f
 toggle :: proc(control: ^string, label, id: string, r: ^develop.Recipe, t: develop.Toggle) {
 	on := t in r.toggles
 	if ui.checkbox(fmt.temp("adjust_{}", id), label, &on) {
-		if on { r.toggles += {t} } else { r.toggles -= {t} }
+		if on { r.toggles += { t } } else { r.toggles -= { t } }
 		control^ = ""
 	}
 }
@@ -156,7 +156,7 @@ size_before :: proc(app: ^App) -> (size: [2]int, ok: bool) {
 	s := slot_of(app, current_path(app))
 	if s == nil || s.state != .Ready { return }
 	r := recipe_of(app, s.path)
-	r.quarters += s.turn
+	r.quarters      += s.turn
 	r.size, r.canvas = {}, {}
 	return develop.result_size(r, s.picture.source.x, s.picture.source.y), true
 }
@@ -166,21 +166,21 @@ resize_open :: proc(app: ^App) {
 	if !ok { return }
 	r := recipe_of(app, current_path(app))
 	f := &app.size_form
-	f^ = {size = r.size.x > 0 ? r.size : size, keep = true, ratio = f32(size.x) / f32(max(size.y, 1)), filter = int(r.resample)}
+	f^ = {size = r.size.x > 0 ?r.size: size, keep = true, ratio = f32(size.x) / f32(max(size.y, 1)), filter = int(r.resample)}
 	ui.view_open(&app.views, RESIZE_VIEW, app)
 }
 
 canvas_open :: proc(app: ^App) {
 	s := slot_of(app, current_path(app))
 	if s == nil || s.state != .Ready { return }
-	r := recipe_of(app, s.path)
+	r    := recipe_of(app, s.path)
 	full := r
 	full.quarters += s.turn
-	full.canvas = {}
+	full.canvas    = {}
 	size := develop.result_size(full, s.picture.source.x, s.picture.source.y)
-	f := &app.size_form
-	f^ = {size = r.canvas.x > 0 ? r.canvas : size, anchor = (r.anchor.y + 1) * 3 + (r.anchor.x + 1)}
-	if r.fill == (image.Color{0, 0, 0, 255}) { f.fill = 1 } else if r.fill == (image.Color{255, 255, 255, 255}) { f.fill = 2 }
+	f    := &app.size_form
+	f^    = {size = r.canvas.x > 0 ?r.canvas: size, anchor = (r.anchor.y + 1) * 3 + (r.anchor.x + 1)}
+	if r.fill == (image.Color { 0, 0, 0, 255 }) { f.fill = 1 } else if r.fill == (image.Color { 255, 255, 255, 255 }) { f.fill = 2 }
 	ui.view_open(&app.views, CANVAS_VIEW, app)
 }
 
@@ -196,14 +196,14 @@ resize_view :: proc(v: ^ui.View, app: ^App) {
 		}
 		_ = ui.checkbox("resize_keep", i18n.tr("Keep the ratio"), &f.keep)
 		if ui.form_row(i18n.tr("Resampling")) {
-			words := [3]string{i18n.tr("Sharp (Lanczos)"), i18n.tr("Smooth (bilinear)"), i18n.tr("Average (box)")}
-			_ = ui.dropdown("###resize_filter", words[:], &f.filter)
+			words := [3]string {i18n.tr("Sharp (Lanczos)"), i18n.tr("Smooth (bilinear)"), i18n.tr("Average (box)")}
+			_      = ui.dropdown("###resize_filter", words[:], &f.filter)
 		}
 		if ui.form_row(i18n.tr("Quick")) {
-			for pct in ([3]int{25, 50, 200}) {
+			for pct in ([3]int { 25, 50, 200 }) {
 				if ui.button(fmt.temp("resize_{}", pct), fmt.temp("{} %", pct)).clicked {
 					base_sz, _ := size_before(app)
-					f.size = {max(1, base_sz.x * pct / 100), max(1, base_sz.y * pct / 100)}
+					f.size      = {max(1, base_sz.x * pct / 100), max(1, base_sz.y * pct / 100)}
 				}
 				ui.space(ui.CONTROL_GAP)
 			}
@@ -211,12 +211,12 @@ resize_view :: proc(v: ^ui.View, app: ^App) {
 	}
 	if ui.dialog_buttons("resize_buttons") {
 		if ui.button("resize_cancel", i18n.tr("Cancel")).clicked { ui.view_end(v, ui.VIEW_CANCELLED) }
-		if ui.button("resize_ok", i18n.tr("Resize"), o = {intent = .Primary}).clicked {
+		if ui.button("resize_ok", i18n.tr("Resize"), o = { intent = .Primary }).clicked {
 			p := current_path(app)
 			r := recipe_of(app, p)
 			base_sz, _ := size_before(app)
-			r.size = f.size == base_sz ? [2]int{} : f.size
-			r.resample = image.Filter(clamp(f.filter, 0, len(image.Filter) - 1))
+			r.size      = f.size == base_sz ? [2]int {}: f.size
+			r.resample  = image.Filter(clamp(f.filter, 0, len(image.Filter) - 1))
 			recipe_set(app, p, r)
 			ui.view_end(v, 1)
 		}
@@ -233,31 +233,31 @@ canvas_view :: proc(v: ^ui.View, app: ^App) {
 			// (a grid of three by three: where the picture sits in the new canvas)
 			ui.next({width = ui.children_sum(), height = ui.children_sum(), axis = .Y})
 			if ui.column() {
-				for row in 0 ..< 3 {
+				for row in 0..<3 {
 					ui.next({width = ui.children_sum(), height = ui.children_sum()})
 					if ui.row() {
-						for col in 0 ..< 3 {
+						for col in 0..<3 {
 							k := row * 3 + col
-							_ = ui.radio(fmt.temp("canvas_at{}", k), "", &f.anchor, k)
+							_  = ui.radio(fmt.temp("canvas_at{}", k), "", &f.anchor, k)
 						}
 					}
 				}
 			}
 		}
 		if ui.form_row(i18n.tr("Added space")) {
-			words := [3]string{i18n.tr("Transparent"), i18n.tr("Black"), i18n.tr("White")}
-			_ = ui.dropdown("###canvas_fill", words[:], &f.fill)
+			words := [3]string {i18n.tr("Transparent"), i18n.tr("Black"), i18n.tr("White")}
+			_      = ui.dropdown("###canvas_fill", words[:], &f.fill)
 		}
 	}
 	if ui.dialog_buttons("canvas_buttons") {
 		if ui.button("canvas_cancel", i18n.tr("Cancel")).clicked { ui.view_end(v, ui.VIEW_CANCELLED) }
-		if ui.button("canvas_ok", i18n.tr("Set the canvas"), o = {intent = .Primary}).clicked {
-			p := current_path(app)
-			r := recipe_of(app, p)
+		if ui.button("canvas_ok", i18n.tr("Set the canvas"), o = { intent = .Primary }).clicked {
+			p       := current_path(app)
+			r       := recipe_of(app, p)
 			r.canvas = f.size
 			r.anchor = {f.anchor % 3 - 1, f.anchor / 3 - 1}
-			fills := [3]image.Color{{0, 0, 0, 0}, {0, 0, 0, 255}, {255, 255, 255, 255}}
-			r.fill = fills[clamp(f.fill, 0, 2)]
+			fills   := [3]image.Color {{0, 0, 0, 0}, {0, 0, 0, 255}, {255, 255, 255, 255}}
+			r.fill   = fills[clamp(f.fill, 0, 2)]
 			recipe_set(app, p, r)
 			ui.view_end(v, 1)
 		}
