@@ -39,7 +39,7 @@ write_samples :: proc(dir: string, scale: int = 1) -> bool {
 		case .Harbour: data = camera_jpeg(landscape(w, h, HARBOUR), w, h)
 		case .Aurora:
 			data = image.webp_encode({pixels = landscape(w, h, AURORA), width = w, height = h}, 85, allocator = context.temp_allocator)
-			if data == nil { continue }
+			if data == nil do continue
 		case .Bubbles: data = bubbles(w / 2, h / 2)
 		case .Drawing: data = transmute([]u8) string(PLAN_SVG)
 		case .Glass: data = png.encode(glass(h, h), h, h, allocator = context.temp_allocator)
@@ -125,7 +125,7 @@ glass :: proc(w, h: int) -> []u8 {
 // An animation of eight frames: bubbles rising.
 bubbles :: proc(w, h: int) -> []u8 {
 	e: gif.Encoder
-	if !gif.begin(&e, w, h, 0, {}, allocator = context.temp_allocator) { return nil }
+	if !gif.begin(&e, w, h, 0, {}, allocator = context.temp_allocator) do return nil
 
 	for f in 0..<8 {
 		c := paint.canvas_make(w, h, context.temp_allocator)
@@ -147,7 +147,7 @@ bubbles :: proc(w, h: int) -> []u8 {
 		// (the encoder takes BGRA)
 		for i := 0; i < len(rgba); i += 4 { rgba[i], rgba[i + 2] = rgba[i + 2], rgba[i] }
 
-		if !gif.add_frame(&e, rgba, delay_cs = 12) { return nil }
+		if !gif.add_frame(&e, rgba, delay_cs = 12) do return nil
 	}
 
 	data, ok := gif.end(&e)
@@ -202,7 +202,7 @@ tiff_degrees :: proc(b: ^collections.Array(u8), v: f64) {
 	d    := int(v)
 	m    := int((v - f64(d)) * 60)
 	s    := int(((v - f64(d)) * 60 - f64(m)) * 60 * 100 + 0.5)
-	vals := [6]int {d, 1, m, 1, s, 100}
+	vals := [d, 1, m, 1, s, 100]
 
 	for x in vals { put_u32be(b, x) }
 }

@@ -20,7 +20,7 @@ STATUS_EM :: 1.9
 // Logical pixels past the machined halo's reach before the title bar's rule.
 HALO_ROOM_PX :: 2
 
-view_build :: proc(h: ^host.Host, size: host.Vec2) {
+view_build :: proc(h: ^host.Host, _: host.Vec2) {
 	app       := (^App)(h.user)
 	app.frame += 1
 	em        := ui.font_size()
@@ -95,13 +95,6 @@ build_body :: proc(app: ^App, em: f32, full: bool) {
 		viewer_build(app, em, full)
 		if app.settings.strip && !full && app.folder.entries.count > 1 { strip_band_build(app, em) }
 	}
-}
-
-// An icon of Lucide, `width` wide.
-@(private = "file")
-glyph :: proc(g: string, width: f32, fg: Maybe(ui.Color) = nil, size: f32 = 0) {
-	ui.next({width = ui.px(width), height = ui.pct(1), font = ui.lucide_icons(), font_size = size > 0 ?size: ui.font_size(), text_align = .Center, fg = fg})
-	ui.build_box({.Draw_Text, .No_Text_Trunc}, fmt.temp("{}###g{}", g, ui.parent_box().child_count))
 }
 
 // A tool for an action of the table: its glyph, its label and keys as its tip, its act name (the palette's Shift+Enter

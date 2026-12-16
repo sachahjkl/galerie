@@ -59,7 +59,7 @@ has_colour :: proc(r: Recipe) -> bool {
 // When a spatial filter after colour (denoise, blur, sharpen) is set, the whole recipe runs on the CPU so those
 // filters see the exact colour-adjusted pixels.
 split_gpu :: proc(r: Recipe) -> (cpu, gpu: Recipe) {
-	if r.denoise > 0 || r.blur > 0 || r.sharpen > 0 { return r, {} }
+	if r.denoise > 0 || r.blur > 0 || r.sharpen > 0 do return r, {}
 	cpu        = r
 	cpu.adjust = {}
 	cpu.toggles -= {.Grayscale, .Invert}
@@ -70,7 +70,7 @@ split_gpu :: proc(r: Recipe) -> (cpu, gpu: Recipe) {
 
 // The size the recipe makes of a picture of `w` by `h` (its own pixels): what the export says before it runs.
 result_size :: proc(r: Recipe, w, h: int) -> [2]int {
-	s := [2]int {w, h}
+	s := [w, h]
 	if ((r.quarters % 4) + 4) % 2 == 1 { s = { h, w } }
 	if r.crop.z > 0 && r.crop.w > 0 { s = { max(1, int(math.round(f32(s.x) * r.crop.z))), max(1, int(math.round(f32(s.y) * r.crop.w))) } }
 	if r.size.x > 0 && r.size.y > 0 { s = r.size }
@@ -99,7 +99,7 @@ turned :: proc(r: Recipe, quarters: int) -> Recipe {
 // A crop (shares: x, y, w, h) of a picture turned by `quarters`, clockwise: the same part of it. A point (u, v) goes to
 // (1 - v, u). No crop (w 0) stays none.
 turned_crop :: proc(c: [4]f32, quarters: int) -> [4]f32 {
-	if c.z <= 0 || c.w <= 0 { return c }
+	if c.z <= 0 || c.w <= 0 do return c
 	out := c
 
 	for _ in 0..<((quarters % 4) + 4) % 4 { out = { 1 - out.y - out.w, out.x, out.w, out.z } }
@@ -200,23 +200,23 @@ auto_levels :: proc(img: image.Image) #no_bounds_check {
 	total := 0
 
 	for i := 0; i < n; i += 4 {
-		if img.pixels[i + 3] == 0 { continue }
+		if img.pixels[i + 3] == 0 do continue
 
 		for c in 0..<3 { counts[c][img.pixels[i + c]] += 1 }
 
 		total += 1
 	}
 
-	if total == 0 { return }
+	if total == 0 do return
 	cut := max(total / 200, 0)
 	tables: [3][256]u8
 
 	for c in 0..<3 {
 		lo, hi := 0, 255
 
-		for sum := 0; lo < 255; lo += 1 { sum += counts[c][lo]; if sum > cut { break } }
+		for sum := 0; lo < 255; lo += 1 { sum += counts[c][lo]; if sum > cut do break }
 
-		for sum := 0; hi > 0; hi -= 1 { sum += counts[c][hi]; if sum > cut { break } }
+		for sum := 0; hi > 0; hi -= 1 { sum += counts[c][hi]; if sum > cut do break }
 
 		for &v, i in tables[c] {
 			if hi <= lo { v = u8(i); continue }
@@ -239,7 +239,7 @@ denoise :: proc(img: image.Image, amount: f32) #no_bounds_check {
 	n    := img.width * img.height * 4
 
 	for i := 0; i < n; i += 1 {
-		if i & 3 == 3 { continue }
+		if i & 3 == 3 do continue
 		v, m := f32(img.pixels[i]), f32(soft.pixels[i])
 		w    := amount * max(f32(0), 1 - abs(m - v) / DENOISE_EDGE)
 		img.pixels[i] = u8(clamp(v + (m - v) * w, f32(0), f32(255)) + 0.5)

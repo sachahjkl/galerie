@@ -131,9 +131,9 @@ run_free :: proc(r: ^Export_Run) {
 // What the status bar says while an export runs ("": none).
 export_words :: proc(app: ^App) -> string {
 	ex := &app.export
-	if ex.run == nil { return "" }
-	if ex.run.print { return i18n.tr("Printing…") }
-	if ex.stopping { return i18n.tr("Stopping the export…") }
+	if ex.run == nil do return ""
+	if ex.run.print do return i18n.tr("Printing…")
+	if ex.stopping do return i18n.tr("Stopping the export…")
 	return fmt.temp(i18n.tr("Exporting {} of {}…"), min(ex.done + 1, ex.total), ex.total)
 }
 
@@ -152,10 +152,10 @@ item_of :: proc(app: ^App, target_path: string) -> Export_Item {
 // Starts a run on the export pool.
 export_run :: proc(app: ^App, paths: []string, options: develop.Encode_Options, longest: int = 0, folder: string = "", exact: string = "", print: bool = false) -> bool {
 	ex := &app.export
-	if ex.run != nil || len(paths) == 0 { return false }
+	if ex.run != nil || len(paths) == 0 do return false
 	heap      := os.heap_allocator()
 	r, _      := memory.new(Export_Run, heap)
-	r^         = {app = app, options = options, longest = longest, folder = strings.clone(folder, heap) or_else "", exact = strings.clone(exact, heap) or_else "", print = print}
+	r^         = {.app, .options, .longest, folder = strings.clone(folder, heap) or_else "", exact = strings.clone(exact, heap) or_else "", .print}
 	r.items, _ = memory.make_slice(Export_Item, len(paths), heap)
 
 	for p, i in paths { r.items[i] = item_of(app, p) }
@@ -190,17 +190,17 @@ export_work :: proc(data: rawptr) {
 	base.blocking("galerie.export")
 
 	for it, i in r.items {
-		if r.cancel.load(.Acquire) { break }
+		if r.cancel.load(.Acquire) do break
 		memory.free_all(context.temp_allocator)
 		out, ok := export_one(r, it, heap)
 		// (a picture stopped midway is neither written nor failed: it is not counted)
-		if r.cancel.load(.Acquire) && !ok { break }
+		if r.cancel.load(.Acquire) && !ok do break
 		if ok && out != "" { collections.append(&r.written, out) } else if !ok { r.failed += 1 }
 		r.done = i + 1
 		// The result owns the last count. Trame rounds a progress report of 100% down to 90%.
-		if !r.print && r.done == len(r.items) { break }
+		if !r.print && r.done == len(r.items) do break
 		p, _ := memory.new(Export_Progress, heap)
-		p^    = {app = app, generation = r.generation, done = r.done, failed = r.failed}
+		p^    = {.app, generation = r.generation, done = r.done, failed = r.failed}
 		if !ui.post(&app.main.state, export_progress, p) { memory.free(p, heap) }
 	}
 }
@@ -214,7 +214,7 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 	if !ok_read || stopped(r) { memory.free(bytes, heap); return }
 	defer memory.free(bytes, heap)
 	p, failure := picture.decode(bytes, {still = true}, heap)
-	if failure != .None { return }
+	if failure != .None do return
 	// (the decoded pixels are the edit's: no copy of the whole picture)
 	src := image.Image {pixels = p.frames[0].pixels, width = p.size.x, height = p.size.y}
 	p.frames[0].pixels = nil
@@ -222,7 +222,7 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 	if stopped(r) { image.destroy(&src, heap); return }
 	img := develop.apply_owned(src, it.recipe, 1, heap)
 	defer image.destroy(&img, heap)
-	if stopped(r) { return }
+	if stopped(r) do return
 	if r.longest > 0 && max(img.width, img.height) > r.longest {
 		k     := f32(r.longest) / f32(max(img.width, img.height))
 		small := image.resize(img, max(1, int(f32(img.width) * k + 0.5)), max(1, int(f32(img.height) * k + 0.5)), .Lanczos3, heap)
@@ -230,7 +230,7 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 		img = small
 	}
 	if r.print {
-		if r.app.headless { return "", true }
+		if r.app.headless do return "", true
 		r.status = platform.print_image(r.app.main.win, path.base_name(it.path), img.pixels, {img.width, img.height})
 		return "", r.status == .Printed || r.status == .Cancelled
 	}
@@ -241,7 +241,7 @@ export_one :: proc(r: ^Export_Run, it: Export_Item, heap: Allocator) -> (out: st
 	defer memory.free(data, heap)
 	// (Save as: the name the save dialog asked to write over; an export: a name claimed, nobody's)
 	target := r.exact != "" ? (strings.clone(r.exact, heap) or_else ""): export_name(it.path, r.folder, develop.FORMAT_EXTENSIONS[o.format], heap)
-	if target == "" { return }
+	if target == "" do return
 	if !fsx.write_atomic(target, data, fsx.DOCUMENT) {
 		// (a full disk: the temporary file is gone already, the name claimed goes too)
 		if r.exact == "" { _ = os.remove(target) }
@@ -276,7 +276,7 @@ export_progress :: proc(data: rawptr, _: u64) {
 export_update :: proc(app: ^App, generation: u64, done, failed: int) {
 	ex := &app.export
 	r  := ex.run
-	if r == nil || r.generation != generation || done <= ex.done { return }
+	if r == nil || r.generation != generation || done <= ex.done do return
 	ex.done, ex.failed = done, failed
 	if !r.print && !ex.stopping && done < ex.total {
 		ui.announce_progress(&app.announcer, &r.announcement, (done - failed) * 100 / ex.total, i18n.tr("Export"))
@@ -291,7 +291,7 @@ export_done :: proc(data: rawptr, _: u64) {
 	ex   := &app.export
 	heap := os.heap_allocator()
 	defer run_free(r)
-	if ex.run != r { return }
+	if ex.run != r do return
 	ex.run, ex.stopping = nil, false
 	ex.done, ex.failed  = r.done, r.failed
 	written := collections.to_slice(&r.written)
@@ -343,23 +343,23 @@ export_done :: proc(data: rawptr, _: u64) {
 // Ctrl+Shift+S: a name chosen in the save dialog; the format is its extension's (none known: PNG).
 save_as_ask :: proc(app: ^App) {
 	p := current_path(app)
-	if p == "" { return }
+	if p == "" do return
 	ext := (ascii.lower(path.extension(p), context.temp_allocator) or_else "")
 	if ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp" && ext != ".bmp" { ext = ".png" }
 	name := fmt.temp("{} (edited){}", path.stem(path.base_name(p)), ext)
 	ui.file_dialog(&app.main.state, .Save, {owner = app.main.win, title = i18n.tr("Save a copy as"), suggested_name = name, start_dir = path.parent(p), filters = SAVE_FILTERS[:], overwrite_prompt = true, remember_id = "save"}, save_chosen, app)
 }
 
-SAVE_PNG     := [1]string {"*.png"}
-SAVE_JPEG    := [2]string {"*.jpg", "*.jpeg"}
-SAVE_WEBP    := [1]string {"*.webp"}
-SAVE_BMP     := [1]string {"*.bmp"}
+SAVE_PNG     := ["*.png"]
+SAVE_JPEG    := ["*.jpg", "*.jpeg"]
+SAVE_WEBP    := ["*.webp"]
+SAVE_BMP     := ["*.bmp"]
 SAVE_FILTERS := [4]platform.File_Filter {{name = "PNG", patterns = SAVE_PNG[:]}, {name = "JPEG", patterns = SAVE_JPEG[:]}, {name = "WebP", patterns = SAVE_WEBP[:]}, {name = "BMP", patterns = SAVE_BMP[:]}}
 
 @(private = "file")
 save_chosen :: proc(r: platform.Dialog_Result, user: rawptr) {
 	app := (^App)(user)
-	if r.status != .Chosen || len(r.paths) == 0 { return }
+	if r.status != .Chosen || len(r.paths) == 0 do return
 	save_as(app, current_path(app), r.paths[0])
 }
 
@@ -370,8 +370,8 @@ save_as :: proc(app: ^App, from, to: string) -> bool {
 	if (ascii.lower(path.extension(to), context.temp_allocator) or_else "") != develop.FORMAT_EXTENSIONS[f] && f == .Png && path.extension(to) == "" {
 		target = fmt.temp("{}.png", to)
 	}
-	paths := [1]string {from}
-	return export_run(app, paths[:], {format = f, quality = 92, metadata = KEEP_METADATA[:]}, exact = target)
+	paths := [from]
+	return export_run(app, paths, {format = f, quality = 92, metadata = KEEP_METADATA[:]}, exact = target)
 }
 
 format_of_name :: proc(name: string) -> develop.Format {
@@ -386,9 +386,9 @@ format_of_name :: proc(name: string) -> develop.Format {
 // Ctrl+P: the edited picture through the system's print dialog, on the export pool (the dialog waits for the person).
 print_current :: proc(app: ^App) {
 	p := current_path(app)
-	if p == "" { return }
-	paths := [1]string {p}
-	_      = export_run(app, paths[:], {}, print = true)
+	if p == "" do return
+	paths := [p]
+	_      = export_run(app, paths, {}, print = true)
 }
 
 export_open :: proc(app: ^App) {
@@ -441,12 +441,12 @@ export_form :: proc(app: ^App) {
 			words := [2]string {i18n.tr("The picture shown"), fmt.temp(i18n.tr("The folder ({})"), app.folder.entries.count)}
 			// (as wide as the row: the controls of the form start on one column)
 			ui.next({width = ui.fill()})
-			_ = ui.segmented("###export_all", words[:], &f.all)
+			_ = ui.segmented("###export_all", words, &f.all)
 		}
 		if ui.form_row(i18n.tr("Format")) {
-			words := [4]string {"PNG", "JPEG", "WebP", "BMP"}
+			words := ["PNG", "JPEG", "WebP", "BMP"]
 			ui.next({width = ui.fill()})
-			_ = ui.segmented("###export_format", words[:], &f.format)
+			_ = ui.segmented("###export_format", words, &f.format)
 		}
 		lossy := develop.Format(f.format) == .Jpeg || (develop.Format(f.format) == .Webp && !f.lossless)
 		if lossy {
@@ -504,7 +504,7 @@ export_count :: proc(app: ^App) {
 @(private = "file")
 export_folder_chosen :: proc(r: platform.Dialog_Result, user: rawptr) {
 	app := (^App)(user)
-	if r.status != .Chosen || len(r.paths) == 0 { return }
+	if r.status != .Chosen || len(r.paths) == 0 do return
 	heap := os.heap_allocator()
 	memory.free(app.export.form.folder, heap)
 	app.export.form.folder = strings.clone(r.paths[0], heap) or_else ""

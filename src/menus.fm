@@ -128,7 +128,7 @@ filter_items :: proc(app: ^App) {
 // The menu of the picture shown, at the pointer.
 picture_menu_open :: proc(app: ^App) {
 	p := current_path(app)
-	if p == "" { return }
+	if p == "" do return
 	ui.shell_menu_clear(&app.shell_menu)
 	open_with_ask(app, p)
 	if !app.headless {
@@ -140,7 +140,7 @@ picture_menu_open :: proc(app: ^App) {
 
 // The menus opened at the pointer, when one is open: at the end of the window's build.
 menus_build :: proc(app: ^App, em: f32) {
-	if current_path(app) == "" { return }
+	if current_path(app) == "" do return
 	if ui.menu(PICTURE_MENU, em * MENU_WIDTH_EM) {
 		app.menu_was_open = true
 		item(app, .Copy)
@@ -187,6 +187,6 @@ item :: proc(app: ^App, a: Action) {
 // tests note it, and a failure is said in the status bar as the other launches'.
 @(private = "file")
 open_with_items :: proc(app: ^App) {
-	if !ui.open_with_items(&app.open_with, "ow") { return }
+	if !ui.open_with_items(&app.open_with, "ow") do return
 	if h, ok := ui.open_with_chosen(&app.open_with); ok { launch(app, .Open_With, app.open_with.path, h.id, h.name) }
 }

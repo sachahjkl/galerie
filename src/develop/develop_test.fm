@@ -99,7 +99,7 @@ every_format_is_written_with_its_metadata :: proc(t: ^testing.T) {
 		testing.expectf(t, data != nil, "{} is written", int(f))
 		img, _, ok := image.decode(data, context.temp_allocator)
 		testing.expectf(t, ok && img.width == 8 && img.height == 4, "{} reads back at its size: {}", int(f), ok)
-		if f == .Bmp { continue }
+		if f == .Bmp do continue
 		info := exif.read(data, context.temp_allocator)
 		testing.expectf(t, info.orientation == 1, "{}: its metadata is kept, upright ({})", int(f), info.orientation)
 		testing.expectf(t, info.model == "Galerie Test", "{}: the camera's model kept ({:q})", int(f), info.model)
@@ -154,13 +154,13 @@ the_metadata_kept_is_the_written_pictures :: proc(t: ^testing.T) {
 	testing.expect_value(t, info.pixels, [2]int {300, 200})
 	testing.expect(t, info.gps, "kept: the place stays")
 
-	for i in 0..<len(out) - 3 { testing.expect(t, string(out[i:][:4]) != "THMB", "the thumbnail's bytes are gone"); if string(out[i:][:4]) == "THMB" { break } }
+	for i in 0..<len(out) - 3 { testing.expect(t, string(out[i:][:4]) != "THMB", "the thumbnail's bytes are gone"); if string(out[i:][:4]) == "THMB" do break }
 
 	src := apply(sample(), {}, 1, context.temp_allocator)
 
 	for f in Format {
 		data := encode(src, {format = f, quality = 90}, context.temp_allocator)
-		if data == nil { continue }
+		if data == nil do continue
 		bare := exif.read(data, context.temp_allocator)
 		testing.expectf(t, !bare.gps && bare.model == "", "{} without the metadata: no place, no camera", int(f))
 	}

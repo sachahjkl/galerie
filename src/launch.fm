@@ -50,7 +50,7 @@ launch :: proc(app: ^App, kind: Launch_Kind, target_path: string, id: string = "
 		collections.append(&app.opened, fmt.to_string("{}:{}", LAUNCH_KIND_NAMES[kind], target_path, allocator = heap))
 	}
 	l, _ := memory.new(Launch, heap)
-	l^    = {app = app, kind = kind, path = strings.clone(target_path, heap) or_else "", id = strings.clone(id, heap) or_else "", name = strings.clone(name, heap) or_else "", headless = app.headless}
+	l^    = {.app, .kind, path = strings.clone(target_path, heap) or_else "", id = strings.clone(id, heap) or_else "", name = strings.clone(name, heap) or_else "", headless = app.headless}
 	if !tasks.add(&app.pool, launch_run, l) { launch_free(l) }
 }
 
@@ -103,6 +103,6 @@ launch_free :: proc(l: ^Launch) {
 // The applications for the picture `target_path`, asked once per picture: the menus show them, and keep them until another is.
 open_with_ask :: proc(app: ^App, target_path: string) {
 	ow := &app.open_with
-	if ow.state != .Idle && ow.path == target_path { return }
+	if ow.state != .Idle && ow.path == target_path do return
 	ui.open_with_ask(ow, &app.main.state, target_path)
 }

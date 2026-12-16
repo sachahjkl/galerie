@@ -46,7 +46,7 @@ crop_begin :: proc(app: ^App) {
 // Enter applies, Escape leaves: before every other key.
 crop_keys :: proc(app: ^App) {
 	c := &app.edit.crop
-	if !c.on { return }
+	if !c.on do return
 	if ui.key_press(.Escape) { c.on = false; return }
 	if ui.key_press(.Return) { crop_apply(app) }
 }
@@ -90,7 +90,7 @@ ratio_of :: proc(app: ^App) -> f32 {
 @(private = "file")
 fit_ratio :: proc(app: ^App, r: [4]f32) -> [4]f32 {
 	k := ratio_of(app)
-	if k <= 0 { return r }
+	if k <= 0 do return r
 	// (in shares: w / h = k / aspect)
 	want := k / shown_aspect(app)
 	out  := r
@@ -116,7 +116,7 @@ Crop_Draw :: struct {
 // Over the picture: the frame and its input, then the bar of its ratios.
 crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	c := &app.edit.crop
-	if res.box == nil { return }
+	if res.box == nil do return
 	k      := max(ui.scale(), f32(0.01))
 	lo, hi := app.shown.lo, app.shown.hi
 	size   := hi - lo
@@ -139,7 +139,7 @@ crop_build :: proc(app: ^App, res: ui.Preview_Result) {
 	if !sig.dragging && !sig.pointer_pressed { c.grab = .None }
 	if sig.double_clicked { crop_apply(app); return }
 	cd := ui.frame_new(Crop_Draw)
-	cd^ = {lo = lo, hi = hi, rect = c.rect, dim = {0, 0, 0, CROP_DIM}, line = {1, 1, 1, 0.95}, thirds = {1, 1, 1, 0.45}, handle = 7 * k, width = max(f32(1), math.round(1.5 * k))}
+	cd^ = {.lo, .hi, rect = c.rect, dim = {0, 0, 0, CROP_DIM}, line = {1, 1, 1, 0.95}, thirds = {1, 1, 1, 0.45}, handle = 7 * k, width = max(f32(1), math.round(1.5 * k))}
 	b.custom, b.custom_user = crop_draw, cd
 }
 
@@ -182,7 +182,7 @@ crop_grab_at :: proc(m, lo, hi: [2]f32, reach: f32) -> Crop_Grab {
 	near :: proc(a, b, reach: f32) -> bool { return abs(a - b) <= reach }
 	inside_x := m.x >= lo.x - reach && m.x <= hi.x + reach
 	inside_y := m.y >= lo.y - reach && m.y <= hi.y + reach
-	if !inside_x || !inside_y { return .None }
+	if !inside_x || !inside_y do return .None
 	l, r, t, b := near(m.x, lo.x, reach), near(m.x, hi.x, reach), near(m.y, lo.y, reach), near(m.y, hi.y, reach)
 	switch {
 	case t && l: return .Top_Left
@@ -237,7 +237,7 @@ crop_dragged :: proc(app: ^App, from: [4]f32, g: Crop_Grab, d: [2]f32) -> [4]f32
 		w, h := x1 - x0, y1 - y0
 		// (an edge across sets the height, one down the width; a corner follows the larger change)
 		by_width := g == .Left || g == .Right || ((g != .Top && g != .Bottom) && abs(d.x) >= abs(d.y) * want)
-		if by_width { h = w / want } else { w = h * want }
+		if !by_width { w = h * want }
 		// (bound w and h together from the anchor so hitting an image border keeps the ratio and never shifts the anchor)
 		left_fixed := g != .Left && g != .Top_Left && g != .Bottom_Left
 		top_fixed  := g != .Top && g != .Top_Left && g != .Top_Right
@@ -258,7 +258,7 @@ crop_dragged :: proc(app: ^App, from: [4]f32, g: Crop_Grab, d: [2]f32) -> [4]f32
 }
 
 @(private = "file")
-crop_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
+crop_draw :: proc(_: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	cd   := (^Crop_Draw)(user)
 	size := cd.hi - cd.lo
 	// (on whole pixels: two bands that meet at a fraction of a pixel both cover it, and their seam shows)

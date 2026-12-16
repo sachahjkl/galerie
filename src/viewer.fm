@@ -45,7 +45,7 @@ Picture_Draw :: struct {
 	filter_n: int,
 }
 
-viewer_build :: proc(app: ^App, em: f32, full: bool) {
+viewer_build :: proc(app: ^App, _: f32, full: bool) {
 	p := current_path(app)
 	s := slot_of(app, p)
 	if app.shown.path != p { app.shown = { path = p, since = ui.now_ms() } }
@@ -96,7 +96,7 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 			q       = 0 // The develop worker already applied the turn.
 		}
 	}
-	if !develop.is_none(gpu_r) { d.filter_n = edit_gpu_filters(app, gpu_r, d.filters[:]) }
+	if !develop.is_none(gpu_r) { d.filter_n = edit_gpu_filters(app, gpu_r, d.filters) }
 	// (the crop's bar above the picture, not over it: over it, it covered the frame's top edge and its handles)
 	if app.edit.crop.on { crop_bar(app) }
 	ui.next({width = ui.fill(), height = ui.fill()})
@@ -137,7 +137,7 @@ picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edi
 // Where the preview puts the picture, as its draw will (from the box as the last frame laid it out).
 @(private = "file")
 where_it_lies :: proc(app: ^App, res: ui.Preview_Result, content: [2]f32) {
-	if res.box == nil { return }
+	if res.box == nil do return
 	r     := res.box.rect
 	view  := r.max - r.min
 	shown := content * ui.preview_fit(content, view, false) * app.preview.zoom
@@ -176,7 +176,7 @@ pointer_pixel :: proc(app: ^App, s: ^Slot, q: int) {
 @(private = "file")
 picture_draw :: proc(dc: ^draw.Context, rect: ui.Rect, user: rawptr) {
 	d := (^Picture_Draw)(user)
-	if d.texture == 0 { return }
+	if d.texture == 0 do return
 	if !d.opaque && d.checker != 0 {
 		before := draw.set_image_filter(dc, .Nearest)
 		draw.image_tiled(dc, d.checker, rect, {rect.min, rect.min + 2 * CHECKER_PX * ui.scale()})
@@ -219,7 +219,7 @@ failure_words :: proc(f: Load_Failure) -> string {
 // The picture shown, its zoom set so that one of its pixels is one pixel of the screen.
 zoom_actual :: proc(app: ^App) {
 	content, view, ok := zoom_sizes(app)
-	if !ok { return }
+	if !ok do return
 	// (the boxes are in the screen's pixels, as the toolkit's 1:1: dividing by the scale showed half the pixels at 200 %)
 	fit := ui.preview_fit(content, view, false)
 	ui.preview_zoom_to(&app.preview, 1 / fit, 0, 1e9, {})
@@ -228,7 +228,7 @@ zoom_actual :: proc(app: ^App) {
 // The picture as large as it fills the window, cut at its sides.
 zoom_fill :: proc(app: ^App) {
 	content, view, ok := zoom_sizes(app)
-	if !ok { return }
+	if !ok do return
 	fit  := ui.preview_fit(content, view, false)
 	fill := max(view.x / content.x, view.y / content.y)
 	ui.preview_zoom_to(&app.preview, fill / fit, 0, 1e9, {})
@@ -241,7 +241,7 @@ zoom_by :: proc(app: ^App, factor: f32) {
 @(private = "file")
 zoom_sizes :: proc(app: ^App) -> (content, view: [2]f32, ok: bool) {
 	s := slot_of(app, current_path(app))
-	if s == nil || s.state != .Ready { return }
+	if s == nil || s.state != .Ready do return
 	p      := s.picture
 	content = {f32(p.source.x), f32(p.source.y)}
 	if ((s.turn % 4) + 4) % 2 == 1 { content = { content.y, content.x } }
@@ -269,7 +269,7 @@ slideshow_toggle :: proc(app: ^App) {
 
 // At each build: the next picture when its time came (a picture not decoded yet is waited for).
 slideshow_follow :: proc(app: ^App) {
-	if !app.slideshow { return }
+	if !app.slideshow do return
 	now := ui.now_ms()
 	if now >= app.slide_due {
 		s := slot_of(app, current_path(app))

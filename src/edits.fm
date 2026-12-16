@@ -101,7 +101,7 @@ trash_current :: proc(app: ^App) {
 // other keeps its pixels and is turned in the view for as long as galerie runs.
 turn_current :: proc(app: ^App, quarters: int) {
 	p := current_path(app)
-	if p == "" { return }
+	if p == "" do return
 	turn_path(app, p, quarters, false)
 }
 
@@ -121,11 +121,11 @@ turn_path :: proc(app: ^App, target_path: string, quarters: int, undoing: bool, 
 	// turns the view alone when it is not a JPEG that takes it. Guessing by its name undid a turn written in a
 	// ".jpeg" file in the view only, the file left turned)
 	if s == nil || s.state == .Asked || s.picture.format == .Jpeg {
-		edit(app, {kind = .Turn, path = target_path, quarters = quarters, undoing = undoing, redoing = keep_redo})
+		edit(app, {kind = .Turn, path = target_path, .quarters, .undoing, redoing = keep_redo})
 		return
 	}
 	view_turn(app, target_path, quarters)
-	if !undoing { undo_push(app, { kind = .Turn, path = target_path, quarters = quarters }, keep_redo) }
+	if !undoing { undo_push(app, { kind = .Turn, path = target_path, .quarters }, keep_redo) }
 }
 
 // A turn the file does not hold: kept by path for the pictures decoded again.
@@ -148,15 +148,15 @@ copy_current :: proc(app: ^App) {
 // The picture shown in the toolkit's mark editor; Done saves a copy beside it, "<name> (drawn).png".
 draw_on_current :: proc(app: ^App) {
 	s := slot_of(app, current_path(app))
-	if s == nil || s.state != .Ready { return }
+	if s == nil || s.state != .Ready do return
 	done :: proc(rgba: []u8, size: [2]int, ok: bool, user: rawptr) {
 		app := (^App)(user)
-		if !ok { return }
+		if !ok do return
 		heap := os.heap_allocator()
 		p    := current_path(app)
 		if p == "" { memory.free(rgba, heap); return }
 		j, _ := memory.new(Edit_Job, heap)
-		j^    = {app = app, kind = .Save_Drawn, path = strings.clone(p, heap) or_else "", rgba = rgba, size = size}
+		j^    = {.app, kind = .Save_Drawn, path = strings.clone(p, heap) or_else "", .rgba, .size}
 		if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
 	}
 	p := s.picture
@@ -166,7 +166,7 @@ draw_on_current :: proc(app: ^App) {
 // F2: the picture shown renamed, its new name typed in the toolkit's prompt (rename_follow reads the answer).
 rename_ask :: proc(app: ^App) {
 	p := current_path(app)
-	if p == "" { return }
+	if p == "" do return
 	heap := os.heap_allocator()
 	memory.free(app.rename_path, heap)
 	app.rename_path = strings.clone(p, heap) or_else ""
@@ -185,7 +185,7 @@ rename_follow :: proc(app: ^App) {
 	name := strings.trim_space(string(collections.to_slice(&app.rename_field.buf)))
 	if name == "" || name == path.base_name(app.rename_path) || strings.contains_any(name, "/\\") { return }
 	to := fsx.path_join(path.parent(app.rename_path), name, allocator = context.temp_allocator)
-	edit(app, {kind = .Rename, path = app.rename_path, to = to})
+	edit(app, {kind = .Rename, path = app.rename_path, .to})
 }
 
 // Ctrl+V: the picture on the clipboard saved as a new PNG in the folder shown, then shown. The clipboard is asked
@@ -194,7 +194,7 @@ rename_follow :: proc(app: ^App) {
 paste_new :: proc(app: ^App) {
 	dir := app.folder.dir
 	if dir == "" && current_path(app) != "" { dir = path.parent(current_path(app)) }
-	if dir == "" { return }
+	if dir == "" do return
 	heap := os.heap_allocator()
 	memory.free(app.paste_dir, heap)
 	app.paste_dir = strings.clone(dir, heap) or_else ""
@@ -207,11 +207,11 @@ PASTE_KEY_NAME :: "galerie_paste"
 // is not a PNG).
 paste_follow :: proc(app: ^App) {
 	a, ok := ui.paste_answer(ui.key_from_string(0, PASTE_KEY_NAME), {.Image, .Nothing})
-	if !ok || app.paste_dir == "" { return }
+	if !ok || app.paste_dir == "" do return
 	if a.kind == .Nothing || len(a.image.data) == 0 { say(app, i18n.tr("The clipboard holds no picture")); return }
 	heap     := os.heap_allocator()
 	j, _     := memory.new(Edit_Job, heap)
-	j^        = {app = app, kind = .Paste, to = strings.clone(app.paste_dir, heap) or_else "", mime = strings.clone(a.image.mime, heap) or_else ""}
+	j^        = {.app, kind = .Paste, to = strings.clone(app.paste_dir, heap) or_else "", mime = strings.clone(a.image.mime, heap) or_else ""}
 	j.rgba, _ = memory.make_slice(u8, len(a.image.data), heap)
 	copy(j.rgba, a.image.data)
 	if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
@@ -220,7 +220,7 @@ paste_follow :: proc(app: ^App) {
 // Ctrl+Z: the last change put back; it goes to the redo list.
 undo_last :: proc(app: ^App) {
 	u, ok := collections.pop(&app.undo)
-	if !ok { return }
+	if !ok do return
 	defer undo_free(u)
 	redo := u
 	switch u.kind {
@@ -237,7 +237,7 @@ undo_last :: proc(app: ^App) {
 // Ctrl+Y: the last change put back done again; its undo keeps the rest of the redo list.
 redo_last :: proc(app: ^App) {
 	r, ok := collections.pop(&app.redo)
-	if !ok { return }
+	if !ok do return
 	defer undo_free(r)
 	switch r.kind {
 	case .Trash: edit(app, {kind = .Trash, path = r.path, redoing = true})
@@ -305,7 +305,7 @@ edit_work :: proc(data: rawptr) {
 		j.ok = platform.put_back(j.in_trash, j.path)
 	case .Turn:
 		bytes, ok_read := fsx.read_all(j.path, heap)
-		if !ok_read { return }
+		if !ok_read do return
 		defer memory.free(bytes, heap)
 		info := exif.read(bytes, context.temp_allocator)
 		t    := exif.orientation_turn(info.orientation)
@@ -319,10 +319,10 @@ edit_work :: proc(data: rawptr) {
 		if j.ok { j.file = file_stamp(j.path) }
 	case .Copy:
 		bytes, ok_read := fsx.read_all(j.path, heap)
-		if !ok_read { return }
+		if !ok_read do return
 		defer memory.free(bytes, heap)
 		p, failure := picture.decode(bytes, {still = true}, heap)
-		if failure != .None { return }
+		if failure != .None do return
 		defer picture.destroy(&p, heap)
 		j.rgba = p.frames[0].pixels
 		p.frames[0].pixels = nil
@@ -332,7 +332,7 @@ edit_work :: proc(data: rawptr) {
 	case .Rename:
 		// (never over another file: the new name is claimed first, then the picture renamed over that empty file; a
 		// name taken is refused. os.exists then a rename let a file made between the two be written over)
-		if !claim_name(j.to) { return }
+		if !claim_name(j.to) do return
 		j.ok = os.rename(j.path, j.to) == .None
 		if !j.ok { _ = os.remove(j.to) }
 	case .Paste:
@@ -340,10 +340,10 @@ edit_work :: proc(data: rawptr) {
 		data_out := j.rgba
 		if j.mime != "image/png" {
 			img, got := platform.clipboard_image_decode(j.mime, j.rgba, heap)
-			if !got { return }
+			if !got do return
 			defer memory.free(img.rgba, heap)
 			data_out = png.encode(img.rgba, img.size.x, img.size.y, allocator = heap)
-			if data_out == nil { return }
+			if data_out == nil do return
 		}
 		defer if j.mime != "image/png" { memory.free(data_out, heap) }
 		dt         := time.plain_date_time_from_instant_utc(time.instant_now())
@@ -360,7 +360,7 @@ edit_work :: proc(data: rawptr) {
 @(private = "file")
 file_stamp :: proc(target_path: string) -> [2]i64 {
 	fi, err := os.stat(target_path, context.temp_allocator)
-	if err != .None { return {} }
+	if err != .None do return {}
 	return {fi.size, i64(time.instant_to_unix_nanoseconds(fi.modification_time) / 1_000_000)}
 }
 
@@ -391,7 +391,7 @@ free_name :: proc(target_path, word: string, allocator: Allocator) -> string {
 @(private = "file")
 write_new :: proc(target_path: string, data: []u8, allocator: Allocator, word: string = "") -> (out: string, ok: bool) {
 	out = free_name(target_path, word, allocator)
-	if out == "" { return }
+	if out == "" do return
 	ok = fsx.write_atomic(out, data, fsx.DOCUMENT)
 	if !ok { _ = os.remove(out) }
 	return
@@ -484,7 +484,7 @@ edit_renamed :: proc(app: ^App, from, to: string) {
 entry_index :: proc(app: ^App, target_path: string) -> int {
 	if app.index >= 0 && app.index < app.folder.entries.count && app.folder.entries.data[app.index].path == target_path { return app.index }
 
-	for e, i in collections.to_slice(&app.folder.entries) { if e.path == target_path { return i } }
+	for e, i in collections.to_slice(&app.folder.entries) { if e.path == target_path do return i }
 
 	return -1
 }
@@ -492,7 +492,7 @@ entry_index :: proc(app: ^App, target_path: string) -> int {
 // A file changed by an edit: its new size and date, so that its thumbnail is made again.
 @(private = "file")
 entry_stamp :: proc(app: ^App, target_path: string, file: [2]i64) {
-	if file[0] == 0 && file[1] == 0 { return }
+	if file[0] == 0 && file[1] == 0 do return
 	if i := entry_index(app, target_path); i >= 0 {
 		app.folder.entries.data[i].size, app.folder.entries.data[i].modified = file[0], file[1]
 	}

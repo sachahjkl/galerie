@@ -26,7 +26,7 @@ start :: proc(t: ^testing.T, path: string, size := [2]int { 1000, 700 }, prefs: 
 	ctx := context
 	ctx.allocator = os.heap_allocator()
 	context       = ctx
-	app = app_open({path = path, headless = true, size = size, pref_args = test_prefs(prefs)})
+	app = app_open({.path, headless = true, .size, pref_args = test_prefs(prefs)})
 	if !testing.expect(t, app != nil, "galerie opens", loc = loc) { session.stop_test(t, "no application", loc) }
 	testing.cleanup(t, proc(p: rawptr) {
 			app := (^App)(p)
@@ -63,7 +63,7 @@ sample_path :: proc(dir: string, s: fixture.Sample) -> string {
 }
 
 // The picture shown is decoded, and its first frame drawn.
-shown_ready :: proc(s: ^session.Session, app: ^App) -> bool {
+shown_ready :: proc(_: ^session.Session, app: ^App) -> bool {
 	sl := slot_of(app, current_path(app))
 	return sl != nil && sl.state == .Ready && sl.texture != 0 && app.index >= 0 && !app.folder.listing
 }
@@ -192,9 +192,9 @@ the_grid_shows_the_folder :: proc(t: ^testing.T) {
 	testing.expect_value(t, app.mode, Mode.Grid)
 	thumbs_ready :: proc(s: ^session.Session, app: ^App) -> bool {
 		for e in collections.to_slice(&app.folder.entries) {
-			if session.find(s, fmt.temp("card{}", e.id)) == nil { return false }
+			if session.find(s, fmt.temp("card{}", e.id)) == nil do return false
 			th := thumb_of(app, e, 0)
-			if th == nil || th.state != .Ready { return false }
+			if th == nil || th.state != .Ready do return false
 		}
 
 		return true
@@ -251,7 +251,7 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 	// (the file holds the turn: its pixels are read again with it, and the picture shows standing)
 	standing :: proc(s: ^session.Session, app: ^App) -> bool {
 		sl := slot_of(app, current_path(app))
-		if sl == nil || sl.state != .Ready { return false }
+		if sl == nil || sl.state != .Ready do return false
 		w, h := sl.picture.source.x, sl.picture.source.y
 		if ((sl.turn % 4) + 4) % 2 == 1 { w, h = h, w }
 		return h > w
@@ -305,11 +305,11 @@ the_order_follows_the_settings :: proc(t: ^testing.T) {
 	pref_set_string(app, SORT_PREF, "size")
 	pref_toggle(app, REVERSE_PREF, true)
 	largest_first :: proc(s: ^session.Session, app: ^App) -> bool {
-		if app.folder.listing { return false }
+		if app.folder.listing do return false
 		entries := collections.to_slice(&app.folder.entries)
 
 		for i in 1..<len(entries) {
-			if entries[i - 1].size < entries[i].size { return false }
+			if entries[i - 1].size < entries[i].size do return false
 		}
 
 		return true
@@ -347,8 +347,8 @@ names_sort_as_a_person_reads_them :: proc(t: ^testing.T) {
 		{name = "x007"},
 		{name = "x7"},
 	}
-	entries_sort(entries[:], .Name, false)
-	want := [8]string {"2.png", "10.png", "été.png", "Étude.png", "IMG9", "img10", "x7", "x007"}
+	entries_sort(entries, .Name, false)
+	want := ["2.png", "10.png", "été.png", "Étude.png", "IMG9", "img10", "x7", "x007"]
 
 	for w, i in want { testing.expect_value(t, entries[i].name, w) }
 }
@@ -394,7 +394,7 @@ a_picture_left_behind_lets_its_texture_go :: proc(t: ^testing.T) {
 	testing.expect(t, sl == nil || sl.texture == 0, "the first picture's texture is gone")
 
 	for entry in app.loader.slots.entries {
-		if entry.state != .Occupied { continue }
+		if entry.state != .Occupied do continue
 		other := entry.value
 		if other.texture != 0 { testing.expect(t, other.used == app.loader.follows, "a texture is a picture of the window's") }
 	}

@@ -249,7 +249,7 @@ action_on :: proc(app: ^App, a: Action) -> bool {
 }
 
 action_run :: proc(app: ^App, a: Action) {
-	if !action_enabled(app, a) { return }
+	if !action_enabled(app, a) do return
 	switch a {
 	case .Open:
 		app.settings_open = false
@@ -350,10 +350,10 @@ sort_set :: proc(app: ^App, name: string) { pref_set_string(app, SORT_PREF, name
 // The keys of the window's actions (scope .Window): in every page, before anything else reads a key. The palette's
 // first: its keys are the toolkit's, read by its own reader.
 window_keys :: proc(app: ^App) {
-	if palette_keys(app) { return }
+	if palette_keys(app) do return
 
 	for a in Action {
-		if ACTIONS[a].scope != .Window { continue }
+		if ACTIONS[a].scope != .Window do continue
 		if ui.command_pressed(ACTIONS[a], !action_enabled(app, a)) { action_run(app, a); return }
 	}
 }
@@ -361,14 +361,14 @@ window_keys :: proc(app: ^App) {
 // The keys of the pictures' actions, when nothing else has the keyboard.
 actions_keys :: proc(app: ^App) {
 	for a in Action {
-		if ACTIONS[a].scope == .Window { continue }
+		if ACTIONS[a].scope == .Window do continue
 		if ui.command_pressed(ACTIONS[a], !action_enabled(app, a)) { action_run(app, a); return }
 	}
 }
 
 // Escape: the slideshow ends, else full screen, else the grid goes back to the picture.
 escape_key :: proc(app: ^App) {
-	if !ui.key_press(.Escape) { return }
+	if !ui.key_press(.Escape) do return
 	switch {
 	case app.slideshow: slideshow_toggle(app)
 	case platform.is_fullscreen(app.main.win): platform.set_fullscreen(app.main.win, false)
@@ -377,12 +377,12 @@ escape_key :: proc(app: ^App) {
 }
 
 // (package arrays: the dialog reads them on another thread, after the build that asked)
-IMAGE_PATTERNS := [9]string {"*.png", "*.jpg", "*.jpeg", "*.jpe", "*.jfif", "*.webp", "*.gif", "*.bmp", "*.svg"}
+IMAGE_PATTERNS := ["*.png", "*.jpg", "*.jpeg", "*.jpe", "*.jfif", "*.webp", "*.gif", "*.bmp", "*.svg"]
 IMAGE_FILTERS  := [1]platform.File_Filter {{name = "Pictures", patterns = IMAGE_PATTERNS[:]}}
 
 @(private = "file")
 open_chosen :: proc(r: platform.Dialog_Result, user: rawptr) {
-	if r.status != .Chosen || len(r.paths) == 0 { return }
+	if r.status != .Chosen || len(r.paths) == 0 do return
 	open_path((^App)(user), r.paths[0])
 }
 
@@ -439,7 +439,7 @@ palette_give :: proc(app: ^App) {
 
 // Ctrl+K and Ctrl+Shift+P: the palette opens or closes. True when they were pressed.
 palette_keys :: proc(app: ^App) -> bool {
-	if !ui.palette_keys(&app.palette) { return false }
+	if !ui.palette_keys(&app.palette) do return false
 	palette_give(app)
 	return true
 }

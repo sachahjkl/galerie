@@ -36,7 +36,7 @@ Strip_Band :: struct {
 
 // The band's rule and ground in the gutters between it and the dividers of the side panels: from the window's frame,
 // drawn before the views, which cover it but in the gutters.
-strip_band_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
+strip_band_draw :: proc(_: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	sb := (^Strip_Band)(user)
 	if sb.box == nil || sb.box.first == nil || sb.box.last_build != sb.box.first.last_build { return }
 	r    := sb.box.rect
@@ -48,10 +48,9 @@ strip_band_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	if rule.max.y - rule.min.y <= p { y = rule.min.y }
 
 	for e in ([2]ui.View_Edge { .Left, .Right }) {
-		line, ok := ui.view_dock_line(sb.views, e)
-		if !ok { continue }
+		line   := ui.view_dock_line(sb.views, e) or_continue
 		lo, hi := e == .Left ?line.max.x: r.max.x, e == .Left ?r.min.x: line.min.x
-		if hi <= lo || hi - lo > 8 * p { continue }
+		if hi <= lo || hi - lo > 8 * p do continue
 		draw.rect(dc, {{lo, rule.max.y}, {hi, r.max.y}}, sb.well)
 		ui.machined_groove(dc, {lo, y}, {hi, y})
 	}
@@ -62,7 +61,7 @@ strip_build :: proc(app: ^App, em: f32) {
 	h   := math.round(em * STRIP_EM)
 	gap := math.round(em * STRIP_GAP_EM)
 	ui.next({width = ui.fill(), height = ui.px(h), bg = ui.color("well"), flags = {.Draw_Background}})
-	if cells, ok := ui.cell_row("###strip", &app.strip, n, { cell = h - 2 * gap, gap = gap, chosen = app.index }); ok {
+	if cells, ok := ui.cell_row("###strip", &app.strip, n, { cell = h - 2 * gap, .gap, chosen = app.index }); ok {
 		for i in cells.first..<cells.last { strip_cell(app, em, i) }
 	}
 }
@@ -75,7 +74,7 @@ strip_cell :: proc(app: ^App, em: f32, i: int) {
 	cell   := st.cell
 	side   := max(st.height - 2 * st.gap, f32(1))
 	ui.cell_row_next(st, i)
-	ui.next_merge({radius = radius})
+	ui.next_merge({.radius})
 	cb := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.temp("###cell{}", e.id))
 	ui.a11y_default(cb, {role = .Button, name = e.name})
 	sig := ui.signal(cb)
@@ -102,7 +101,7 @@ strip_cell_inside :: proc(app: ^App, e: Entry, i: int, cell, side, radius: f32) 
 	}
 	if i == app.index {
 		r := ui.frame_new(Ring)
-		r^ = {color = ui.color("accent"), width = ring, radius = radius}
+		r^ = {color = ui.color("accent"), width = ring, .radius}
 		ui.next({fixed_x = 0, fixed_y = 0, fixed_w = cell, fixed_h = side, width = ui.px(cell), height = ui.px(side)})
 		_ = ui.custom(fmt.temp("###ring{}", e.id), ring_draw, r)
 	}

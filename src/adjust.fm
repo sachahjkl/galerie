@@ -47,7 +47,7 @@ adjust_toggle :: proc(app: ^App) {
 }
 
 @(private = "file")
-adjust_view :: proc(v: ^ui.View, app: ^App) {
+adjust_view :: proc(_: ^ui.View, app: ^App) {
 	em := ui.font_size()
 	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
 	scroll := ui.build_box({.Clip, .View_Scroll_Y, .View_Clamp_Y, .Allow_Overflow_Y, .Scrollbar_Left}, "###adjust_scroll")
@@ -63,7 +63,7 @@ adjust_view :: proc(v: ^ui.View, app: ^App) {
 }
 
 @(private = "file")
-adjust_body :: proc(app: ^App, em: f32) {
+adjust_body :: proc(app: ^App, _: f32) {
 	p := current_path(app)
 	s := slot_of(app, p)
 	if s == nil || s.state != .Ready {
@@ -104,7 +104,7 @@ adjust_body :: proc(app: ^App, em: f32) {
 	save      := ACTIONS[.Save_As]
 	save.label = i18n.later("Save a copy…")
 	choices   := [1]ui.Split_Choice {{command = ACTIONS[.Export], state = {disabled = !action_enabled(app, .Export)}}}
-	event := ui.split_button("adjust_save", save, ACTIONS[.Export].label, choices[:], {
+	event := ui.split_button("adjust_save", save, ACTIONS[.Export].label, choices, {
 			width = ui.fill(), intent = .Primary, primary_disabled = !action_enabled(app, .Save_As),
 		})
 	switch event.part {
@@ -154,7 +154,7 @@ toggle :: proc(control: ^string, label, id: string, r: ^develop.Recipe, t: devel
 @(private = "file")
 size_before :: proc(app: ^App) -> (size: [2]int, ok: bool) {
 	s := slot_of(app, current_path(app))
-	if s == nil || s.state != .Ready { return }
+	if s == nil || s.state != .Ready do return
 	r := recipe_of(app, s.path)
 	r.quarters      += s.turn
 	r.size, r.canvas = {}, {}
@@ -163,7 +163,7 @@ size_before :: proc(app: ^App) -> (size: [2]int, ok: bool) {
 
 resize_open :: proc(app: ^App) {
 	size, ok := size_before(app)
-	if !ok { return }
+	if !ok do return
 	r := recipe_of(app, current_path(app))
 	f := &app.size_form
 	f^ = {size = r.size.x > 0 ?r.size: size, keep = true, ratio = f32(size.x) / f32(max(size.y, 1)), filter = int(r.resample)}
@@ -172,7 +172,7 @@ resize_open :: proc(app: ^App) {
 
 canvas_open :: proc(app: ^App) {
 	s := slot_of(app, current_path(app))
-	if s == nil || s.state != .Ready { return }
+	if s == nil || s.state != .Ready do return
 	r    := recipe_of(app, s.path)
 	full := r
 	full.quarters += s.turn
@@ -197,7 +197,7 @@ resize_view :: proc(v: ^ui.View, app: ^App) {
 		_ = ui.checkbox("resize_keep", i18n.tr("Keep the ratio"), &f.keep)
 		if ui.form_row(i18n.tr("Resampling")) {
 			words := [3]string {i18n.tr("Sharp (Lanczos)"), i18n.tr("Smooth (bilinear)"), i18n.tr("Average (box)")}
-			_      = ui.dropdown("###resize_filter", words[:], &f.filter)
+			_      = ui.dropdown("###resize_filter", words, &f.filter)
 		}
 		if ui.form_row(i18n.tr("Quick")) {
 			for pct in ([3]int { 25, 50, 200 }) {
@@ -246,7 +246,7 @@ canvas_view :: proc(v: ^ui.View, app: ^App) {
 		}
 		if ui.form_row(i18n.tr("Added space")) {
 			words := [3]string {i18n.tr("Transparent"), i18n.tr("Black"), i18n.tr("White")}
-			_      = ui.dropdown("###canvas_fill", words[:], &f.fill)
+			_      = ui.dropdown("###canvas_fill", words, &f.fill)
 		}
 	}
 	if ui.dialog_buttons("canvas_buttons") {

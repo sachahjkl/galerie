@@ -149,7 +149,7 @@ app_open :: proc(o: App_Options) -> ^App {
 
 	app.settings = prefs_read(&app.prefs)
 	if !o.headless {
-		prefs_page.language_start(&app.prefs, PROGRAM_CATALOGUES[:])
+		prefs_page.language_start(&app.prefs, PROGRAM_CATALOGUES)
 		app.prefs_path = prefs_file(heap)
 		config.user_writer_start(&app.prefs_writer, &app.prefs, app.prefs_path)
 	}
@@ -162,7 +162,7 @@ app_open :: proc(o: App_Options) -> ^App {
 	// (before the first window: Wayland and the taskbar group the windows by it)
 	if !o.headless { platform.set_app_id(APP_NAME) }
 	size := o.size != [2]int {}?o.size: app.settings.size
-	if !host.host_open(&app.main, &app.shared, { title = APP_TITLE, size = size, integrated_title = !o.headless && !app.settings.system_title, headless = o.headless }, view_build, app) {
+	if !host.host_open(&app.main, &app.shared, { title = APP_TITLE, .size, integrated_title = !o.headless && !app.settings.system_title, headless = o.headless }, view_build, app) {
 		app_free(app)
 		return nil
 	}
@@ -347,7 +347,7 @@ app_title_follow :: proc(app: ^App) {
 
 // Pure string path cleaning: normalizes separators to the OS separator and drops redundant separators, "." and "..".
 clean_path :: proc(given: string, allocator: Allocator = context.temp_allocator) -> string {
-	if given == "" { return "" }
+	if given == "" do return ""
 	sep    := u8(os.Path_Separator)
 	prefix := ""
 	rest   := given
@@ -382,9 +382,9 @@ clean_path :: proc(given: string, allocator: Allocator = context.temp_allocator)
 
 		for i < len(rest) && rest[i] != '/' && rest[i] != '\\' { i += 1 }
 
-		if i == start { break }
+		if i == start do break
 		seg := rest[start:i]
-		if seg == "." { continue }
+		if seg == "." do continue
 		if seg == ".." {
 			if parts.count > 0 && parts.data[parts.count - 1] != ".." {
 				parts.count -= 1
@@ -456,14 +456,14 @@ go_to :: proc(app: ^App, index: int) {
 // The next or previous picture, by `by` (wrapping round when the settings say so). False: there is none.
 step :: proc(app: ^App, by: int) -> bool {
 	n := app.folder.entries.count
-	if n == 0 || app.index < 0 { return false }
+	if n == 0 || app.index < 0 do return false
 	i := app.index + by
 	if app.settings.wrap {
 		i = ((i % n) + n) % n
 	} else if i < 0 || i >= n {
 		return false
 	}
-	if i == app.index { return false }
+	if i == app.index do return false
 	go_to(app, i)
 	return true
 }
@@ -576,10 +576,10 @@ app_input :: proc(h: ^host.Host, events: []platform.Event) -> []platform.Event {
 @(private = "file")
 checker_texture :: proc(r: ^render.Renderer) -> render.Texture {
 	t := render.create_texture_rgba(r, 2, 2, mips = false)
-	if t == 0 { return 0 }
+	if t == 0 do return 0
 	a, b := u8(0x99), u8(0x66)
 	px   := [16]u8 {a, a, a, 255, b, b, b, 255, b, b, b, 255, a, a, a, 255}
-	render.update_texture_rgba(r, t, 0, 0, 2, 2, px[:])
+	render.update_texture_rgba(r, t, 0, 0, 2, 2, px)
 	return t
 }
 

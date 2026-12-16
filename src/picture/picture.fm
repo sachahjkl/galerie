@@ -61,13 +61,13 @@ SVG_SIDE :: 2048
 ANIMATION_BYTES :: 768 << 20
 
 // The extensions galerie lists in a folder (a file is still read by its first bytes, not its name).
-EXTENSIONS := [10]string {".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".webp", ".gif", ".bmp", ".dib", ".svg"}
+EXTENSIONS := [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".webp", ".gif", ".bmp", ".dib", ".svg"]
 
 // Whether a file of this name is a picture galerie shows.
 name_shows :: proc(name: string) -> bool {
 	ext := (ascii.lower(path.extension(name), context.temp_allocator) or_else "")
 
-	for e in EXTENSIONS { if ext == e { return true } }
+	for e in EXTENSIONS { if ext == e do return true }
 
 	return false
 }
@@ -82,7 +82,7 @@ format_of :: proc(data: []u8) -> Format {
 	case .Gif: return .Gif
 	case .Unknown:
 	}
-	if is_svg(data) { return .Svg }
+	if is_svg(data) do return .Svg
 	return .Unknown
 }
 
@@ -92,7 +92,7 @@ is_svg :: proc(data: []u8) -> bool {
 	head := string(data[:min(len(data), 4096)])
 	head  = strings.trim_prefix(head, "\xEF\xBB\xBF")
 	head  = strings.trim_left_space(head)
-	if !strings.has_prefix(head, "<") { return false }
+	if !strings.has_prefix(head, "<") do return false
 	return strings.contains(head, "<svg")
 }
 
@@ -105,18 +105,18 @@ decode :: proc(data: []u8, o: Options, allocator: Allocator = context.allocator,
 	case .Unknown: return {}, .Unknown_Format
 	case .Svg:
 		rgba, w, h, ok := svg_pixels(data, o.svg_side > 0 ?o.svg_side: SVG_SIDE, o.fonts, o.face, allocator)
-		if !ok { return {}, .Damaged }
+		if !ok do return {}, .Damaged
 		p.frames, _ = memory.make_slice(Frame, 1, allocator)
 		p.frames[0] = {pixels = rgba}
 		p.size      = {w, h}
 	case .Gif:
 		frames, w, h, ok := gif.decode_frames(data, {max_bytes = ANIMATION_BYTES, first = o.still}, allocator)
-		if !ok { return {}, .Damaged }
+		if !ok do return {}, .Damaged
 		p.frames = frames
 		p.size   = {w, h}
 	case .Png, .Jpeg, .Webp, .Bmp:
 		img, _, ok := image.decode(data, allocator)
-		if !ok { return {}, .Damaged }
+		if !ok do return {}, .Damaged
 		p.frames, _ = memory.make_slice(Frame, 1, allocator)
 		p.frames[0] = {pixels = img.pixels}
 		p.size      = {img.width, img.height}
@@ -132,7 +132,7 @@ decode :: proc(data: []u8, o: Options, allocator: Allocator = context.allocator,
 	for f in p.frames {
 		for i := 3; i < len(f.pixels); i += 4 { if f.pixels[i] != 255 { p.opaque = false; break } }
 
-		if !p.opaque { break }
+		if !p.opaque do break
 	}
 
 	return
@@ -152,8 +152,8 @@ thumbnail :: proc(data: []u8, side: int, fonts: ^font.State = nil, face: font.Fo
 	base.blocking("picture.thumbnail", loc)
 	arena := os.heap_allocator()
 	// (the first frame alone: a long animation's every frame, up to ANIMATION_BYTES, for one small picture was a waste)
-	p, err := decode(data, {max_side = side, fonts = fonts, face = face, svg_side = side, still = true}, arena, loc)
-	if err != .None { return }
+	p, err := decode(data, {max_side = side, .fonts, .face, svg_side = side, still = true}, arena, loc)
+	if err != .None do return
 	defer destroy(&p, arena)
 	px, _ := memory.make_slice(u8, len(p.frames[0].pixels), allocator)
 	copy(px, p.frames[0].pixels)
@@ -162,7 +162,7 @@ thumbnail :: proc(data: []u8, side: int, fonts: ^font.State = nil, face: font.Fo
 
 // The pixels turned by `t` (the mirror first, then the quarters clockwise), every frame.
 turn :: proc(p: ^Picture, t: exif.Turn, allocator: Allocator = context.allocator) {
-	if t == {} { return }
+	if t == {} do return
 
 	for &f in p.frames {
 		img := image.Image {pixels = f.pixels, width = p.size.x, height = p.size.y}
@@ -186,7 +186,7 @@ turn :: proc(p: ^Picture, t: exif.Turn, allocator: Allocator = context.allocator
 @(private = "file")
 reduce_size :: proc(p: ^Picture, side: int, allocator: Allocator = context.allocator) {
 	longest := max(p.size.x, p.size.y)
-	if longest <= side { return }
+	if longest <= side do return
 	k    := f64(side) / f64(longest)
 	w, h := max(1, int(f64(p.size.x) * k + 0.5)), max(1, int(f64(p.size.y) * k + 0.5))
 
@@ -219,10 +219,10 @@ histogram :: proc(rgba: []u8) -> (h: Histogram) {
 @(private = "file")
 svg_pixels :: proc(data: []u8, side: int, fonts: ^font.State, face: font.Font_Id, allocator: Allocator = context.allocator) -> (rgba: []u8, w, h: int, ok: bool) {
 	doc, parsed := svg.parse(string(data))
-	if !parsed { return }
+	if !parsed do return
 	defer svg.destroy(&doc)
 	longest := max(doc.view[2], doc.view[3])
-	if longest <= 0 { return }
+	if longest <= 0 do return
 	c := svg.raster(&doc, f32(side) / longest, fonts, {regular = face, bold = face}, allocator = os.heap_allocator())
 	defer paint.canvas_destroy(&c)
 	return paint.to_rgba8(c, allocator), c.width, c.height, true

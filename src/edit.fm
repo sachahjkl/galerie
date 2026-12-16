@@ -40,8 +40,8 @@ Develop_Source :: struct {
 
 @(private = "file")
 source_release :: proc(s: ^Develop_Source) {
-	if s == nil { return }
-	if s.refs.sub(1, .Acq_Rel) != 1 { return }
+	if s == nil do return
+	if s.refs.sub(1, .Acq_Rel) != 1 do return
 	heap := os.heap_allocator()
 	image.destroy(&s.full, heap)
 	image.destroy(&s.small, heap)
@@ -120,7 +120,7 @@ edit_forget :: proc(app: ^App, target_path: string) {
 
 // The recipe of a picture ({}: none).
 recipe_of :: proc(app: ^App, target_path: string) -> develop.Recipe {
-	if target_path == "" { return {} }
+	if target_path == "" do return {}
 	r, ok := collections.get(&app.edit.recipes, target_path)
 	return ok ?r: {}
 }
@@ -131,10 +131,10 @@ recipe_edited :: proc(app: ^App, target_path: string) -> bool { return !develop.
 // (a slider dragged, however slowly) or within UNDO_JOIN_MS without one (its keys held). The redo list goes: a new
 // change starts a new future.
 recipe_set :: proc(app: ^App, target_path: string, r: develop.Recipe, control: string = "", keep_redo: bool = false) {
-	if target_path == "" { return }
+	if target_path == "" do return
 	ev     := &app.edit
 	before := recipe_of(app, target_path)
-	if before == r { return }
+	if before == r do return
 	now    := ui.now_ms()
 	held   := app.main.state.active_key[.Left] != 0
 	joined := control != "" && control == ev.join_control && (held || now - ev.join_ms < UNDO_JOIN_MS) && app.undo.count > 0 &&
@@ -174,7 +174,7 @@ recipe_restore :: proc(app: ^App, target_path: string, r: develop.Recipe) {
 // The picture shown's recipe changed by `change` (a menu's act, a key).
 recipe_change :: proc(app: ^App, change: proc(r: ^develop.Recipe)) {
 	p := current_path(app)
-	if p == "" { return }
+	if p == "" do return
 	r := recipe_of(app, p)
 	change(&r)
 	recipe_set(app, p, r)
@@ -192,7 +192,7 @@ edit_texture :: proc(app: ^App, s: ^Slot, r: develop.Recipe) -> (tex: render.Tex
 	content = {f32(sz.x), f32(sz.y)}
 	// (the texture of an older want of this picture stays until the newest comes: the slider's last step shows, never
 	// the unedited picture between two)
-	if ev.texture == 0 || ev.shown_path != s.path { return }
+	if ev.texture == 0 || ev.shown_path != s.path do return
 	if ev.shown != want {
 		old := ev.shown.recipe
 		old.quarters += ev.shown.turn
@@ -249,7 +249,7 @@ edit_ready :: proc(app: ^App) -> bool {
 	p      := current_path(app)
 	r      := recipe_of(app, p)
 	cpu, _ := develop.split_gpu(r)
-	if develop.is_none(cpu) { return true }
+	if develop.is_none(cpu) do return true
 	ev := &app.edit
 	return ev.texture != 0 && ev.shown_path == p && ev.shown.recipe == cpu && ev.shown_full
 }
@@ -300,7 +300,7 @@ develop_ask :: proc(app: ^App, s: ^Slot, want: Develop_Want) {
 	}
 	ev.waiting = false
 	job, _    := memory.new(Develop_Job, heap)
-	job^       = {app = app, ticket = ticket, path = strings.clone(s.path, heap) or_else "", want = want, max_side = app.loader.max_side}
+	job^       = {.app, .ticket, path = strings.clone(s.path, heap) or_else "", .want, max_side = app.loader.max_side}
 	if ev.source != nil {
 		_ = ev.source.refs.add(1, .Relaxed)
 		job.source = ev.source
@@ -346,7 +346,7 @@ develop_work :: proc(data: rawptr) {
 	whole := src.full.width == src.small.width
 	post_answer(app, {ticket = j.ticket, path = j.path, want = j.want, pixels = small, source = made, full = whole})
 	// (a newer ask came meanwhile: the full pass would be thrown away)
-	if app.edit.asked.load(.Acquire) != j.ticket || whole { return }
+	if app.edit.asked.load(.Acquire) != j.ticket || whole do return
 	k     = f32(src.full.width) / f32(max(src.source.x, 1))
 	full := develop.apply(src.full, r, k, heap)
 	post_answer(app, {ticket = j.ticket, path = j.path, want = j.want, pixels = full, full = true})
@@ -376,10 +376,10 @@ answer_free :: proc(a: ^Develop_Answer) {
 source_make :: proc(target_path: string, max_side: int) -> ^Develop_Source {
 	heap := os.heap_allocator()
 	bytes, ok_read := fsx.read_all(target_path, heap)
-	if !ok_read { return nil }
+	if !ok_read do return nil
 	defer memory.free(bytes, heap)
-	p, failure := picture.decode(bytes, {max_side = max_side, still = true}, heap)
-	if failure != .None { return nil }
+	p, failure := picture.decode(bytes, {.max_side, still = true}, heap)
+	if failure != .None do return nil
 	s, _    := memory.new(Develop_Source, heap)
 	s.path   = strings.clone(target_path, heap) or_else ""
 	s.source = p.source
@@ -426,7 +426,7 @@ develop_done :: proc(data: rawptr, _: u64) {
 		ev.texture  = render.create_texture_rgba(r, w, h)
 		ev.tex_size = {w, h}
 	}
-	if ev.texture == 0 { return }
+	if ev.texture == 0 do return
 	render.update_texture_rgba(r, ev.texture, 0, 0, w, h, a.pixels.pixels)
 	ev.shown      = a.want
 	ev.shown_full = a.full

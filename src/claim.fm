@@ -12,7 +12,7 @@ base :: #import "trame:base"
 claim_name :: proc(path: string, loc := #caller_location) -> bool {
 	base.blocking("galerie.claim_name", loc)
 	f, err := os.open(path, {.Write, .Create, .Excl})
-	if err != .None { return false }
+	if err != .None do return false
 	_ = os.close(f)
 	return true
 }

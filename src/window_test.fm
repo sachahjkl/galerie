@@ -118,7 +118,7 @@ frame_on_every_side :: proc(t: ^testing.T, prefs: []string, accent: session.Colo
 		{{lo.x + at, lo.y + h4}, {lo.x + at + 1, hi.y - h4}},
 		{{hi.x - 1 - at, lo.y + h4}, {hi.x - at, hi.y - h4}},
 	}
-	names := [4]string {"top", "bottom", "left", "right"}
+	names := ["top", "bottom", "left", "right"]
 
 	for side, i in sides {
 		n   := session.count_color(img, side[0], side[1], accent, 40)
@@ -129,11 +129,11 @@ frame_on_every_side :: proc(t: ^testing.T, prefs: []string, accent: session.Colo
 
 // Every cell of the strip has its thumbnail.
 strip_thumbs_ready :: proc(s: ^session.Session, app: ^App) -> bool {
-	if !shown_ready(s, app) { return false }
+	if !shown_ready(s, app) do return false
 
 	for e in collections.to_slice(&app.folder.entries) {
 		th := thumb_of(app, e, 0)
-		if th == nil || th.state != .Ready { return false }
+		if th == nil || th.state != .Ready do return false
 	}
 
 	return true

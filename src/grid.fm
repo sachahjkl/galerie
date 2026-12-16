@@ -52,7 +52,7 @@ grid_build :: proc(app: ^App, em: f32) {
 	g.vl.list.no_typeahead = true
 	ui.next({width = ui.fill(), height = ui.fill()})
 	rows, ok := ui.vlist("###grid", &g.vl, collections.to_slice(&g.ids), ids_version = g.ids_version)
-	if !ok { return }
+	if !ok do return
 	if g.focus && g.vl.key != 0 {
 		ui.set_focus(g.vl.key)
 		g.focus = false
@@ -66,7 +66,7 @@ grid_build :: proc(app: ^App, em: f32) {
 
 			for c in 0..<cols {
 				at := r * cols + c
-				if at >= n { break }
+				if at >= n do break
 				card(app, at, side, card_h, em)
 				ui.space(CARD_GAP_EM)
 			}
@@ -139,7 +139,7 @@ card_body :: proc(app: ^App, e: Entry, shown: bool, side, em: f32) {
 grid_keys :: proc(app: ^App) {
 	g := &app.grid
 	n := app.folder.entries.count
-	if n == 0 { return }
+	if n == 0 do return
 	cols := max(1, g.cols)
 	at   := max(app.index, 0)
 	switch {
@@ -158,7 +158,7 @@ grid_keys :: proc(app: ^App) {
 // The cards one size larger or smaller.
 grid_zoom :: proc(app: ^App, by: int) {
 	// (the sizes in their order of size: the first of CARD_SIDES is the start, not the smallest)
-	order := [6]int {1, 2, 0, 3, 4, 5}
+	order := [1, 2, 0, 3, 4, 5]
 	k     := 0
 
 	for o, i in order { if o == app.grid.side { k = i } }

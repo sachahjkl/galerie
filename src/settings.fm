@@ -35,9 +35,9 @@ Backdrop :: enum u8 { Theme, Black, Grey, White }
 BACKDROP_NAMES := [Backdrop]string {.Theme = "theme", .Black = "black", .Grey = "grey", .White = "white"}
 
 // (the choices' words, for the settings page: English, translated where they are shown)
-@(private = "file") SORT_CHOICES := [3]string {"name", "date", "size"}
+@(private = "file") SORT_CHOICES := ["name", "date", "size"]
 @(private = "file") SORT_LABELS := [3]string {i18n.later("Name"), i18n.later("Date"), i18n.later("Size")}
-@(private = "file") BACKDROP_CHOICES := [4]string {"theme", "black", "grey", "white"}
+@(private = "file") BACKDROP_CHOICES := ["theme", "black", "grey", "white"]
 @(private = "file") BACKDROP_LABELS := [4]string {i18n.later("The theme's"), i18n.later("Black"), i18n.later("Grey"), i18n.later("White")}
 
 // galerie's identity in the standard settings: its theme and its name; the rest is the toolkit's.
@@ -106,7 +106,7 @@ file_dialogs_path :: proc(allocator: Allocator = context.temp_allocator) -> stri
 prefs_open :: proc(p: ^config.Prefs, args: []string, read_file: bool = true, descriptions: Allocator = context.allocator) -> (rest: collections.Array(string), problems: collections.Array(string)) {
 	p^ = config.prefs_make()
 	prefs_page.standard_register(p, prefs_page.STANDARD_ALL, standard_defaults(), descriptions)
-	config.register(p, PREF_DEFS[:])
+	config.register(p, PREF_DEFS)
 	prefs_page.changelog_register(p) // (the version last started: What's new after an update)
 	file_problems: collections.Array(string)
 	if read_file { _, file_problems = config.load_file(p, prefs_file(), .User) }

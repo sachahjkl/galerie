@@ -13,7 +13,7 @@ drag_out_follow :: proc(app: ^App, b: ^ui.Box, sig: ui.Signal, path: string) {
 
 // With Ctrl held, a box over the picture takes the press: its drag is the file's, not a pan.
 drag_out_over_picture :: proc(app: ^App, path: string) {
-	if .Ctrl not_in app.main.state.mods && app.drag_out.key == 0 { return }
+	if .Ctrl not_in app.main.state.mods && app.drag_out.key == 0 do return
 	ui.next({fixed_x = 0, fixed_y = 0, width = ui.pct(1), height = ui.pct(1), cursor = .Grab})
 	b := ui.build_box({.Clickable}, "###drag_out")
 	drag_out_follow(app, b, ui.signal(b), path)

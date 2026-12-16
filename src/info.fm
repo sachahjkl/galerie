@@ -42,7 +42,7 @@ info_toggle :: proc(app: ^App) {
 }
 
 @(private = "file")
-info_view :: proc(v: ^ui.View, app: ^App) {
+info_view :: proc(_: ^ui.View, app: ^App) {
 	em := ui.font_size()
 	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
 	scroll := ui.build_box({.Clip, .View_Scroll_Y, .View_Clamp_Y, .Allow_Overflow_Y, .Scrollbar_Left}, "###info_scroll")
@@ -76,7 +76,7 @@ info_body :: proc(app: ^App, em: f32) {
 		field(i18n.tr("Size"), timefmt.size(e.size), "size")
 		field(i18n.tr("Changed"), timefmt.moment(f64(e.modified), f64(time.instant_to_unix_nanoseconds(time.instant_now())) / 1e6, timefmt.local_offset_minutes()), "changed")
 	}
-	if s == nil || s.state != .Ready { return }
+	if s == nil || s.state != .Ready do return
 	p := &s.picture
 	field(i18n.tr("Kind"), format_name(p.format), "kind")
 	field(i18n.tr("Pixels"), fmt.temp("{} × {} ({:.1f} MP)", p.source.x, p.source.y, f64(p.source.x * p.source.y) / 1e6), "pixels")
@@ -102,7 +102,7 @@ info_body :: proc(app: ^App, em: f32) {
 // What the camera wrote: shown only when there is some.
 @(private = "file")
 camera :: proc(m: exif.Info, em: f32) {
-	if !m.found { return }
+	if !m.found do return
 	words := collections.array_make(string, 6, context.temp_allocator)
 	if e := exif.exposure_words(m.exposure); e != "" { collections.append(&words, e) }
 	if m.f_number > 0 { collections.append(&words, fmt.temp("f/{:.3g}", m.f_number)) }
@@ -136,7 +136,7 @@ camera :: proc(m: exif.Info, em: f32) {
 // "2026:05:01 18:30:00" as "2026-05-01 18:30".
 @(private = "file")
 taken_words :: proc(s: string) -> string {
-	if len(s) < 16 { return s }
+	if len(s) < 16 do return s
 	return fmt.temp("{}-{}-{} {}", s[0:4], s[5:7], s[8:10], s[11:16])
 }
 
@@ -206,7 +206,7 @@ Histogram_Draw :: struct {
 @(private = "file")
 histogram_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	h := (^Histogram_Draw)(user)
-	if h.most == 0 { return }
+	if h.most == 0 do return
 	r      := b.rect
 	pad    := (r.max.y - r.min.y) * 0.06
 	lo, hi := [2]f32 {r.min.x + pad, r.min.y + pad}, [2]f32 {r.max.x - pad, r.max.y - pad}
@@ -217,7 +217,7 @@ histogram_draw :: proc(b: ^ui.Box, user: rawptr, dc: ^draw.Context) {
 	for ch in ([4]int { 3, 0, 1, 2 }) {
 		for level in 0..<256 {
 			v := math.sqrt(f32(h.counts[ch][level])) / top
-			if v <= 0 { continue }
+			if v <= 0 do continue
 			x := lo.x + f32(level) * w
 			draw.rect(dc, {{x, hi.y - min(v, f32(1)) * (hi.y - lo.y)}, {x + w + 0.5, hi.y}}, colors[ch])
 		}

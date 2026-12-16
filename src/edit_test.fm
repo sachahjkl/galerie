@@ -21,7 +21,7 @@ develop :: #import "develop"
 
 // The edited picture is on the screen: GPU-only colour edits are ready immediately, CPU edits wait for the worker.
 @(private = "file")
-edit_shown :: proc(s: ^session.Session, app: ^App) -> bool {
+edit_shown :: proc(_: ^session.Session, app: ^App) -> bool {
 	return edit_ready(app)
 }
 
@@ -283,7 +283,7 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 	old    := ex.generation
 	paths  := [2]string {sample_path(dir, .Harbour), sample_path(dir, .Dusk)}
 	before := app.main.state.toast_serial
-	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
+	testing.expect(t, export_run(app, paths, {format = .Png}, folder = out))
 	export_update(app, old, 1, 1)
 	testing.expect_value(t, ex.done, 0)
 	testing.expect(t, tasks.wait_rest(&ex.pool, 10 * time.Second))
@@ -293,7 +293,7 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 	testing.expect_value(t, ex.written.count, 2)
 
 	before = app.main.state.toast_serial
-	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
+	testing.expect(t, export_run(app, paths, {format = .Png}, folder = out))
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "retry ends")
 	testing.expect_value(t, app.main.state.toast_serial, before + 2) // 50%, then the result, never 90%.
 
@@ -304,12 +304,12 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 	paths[0] = fsx.path_join(dir, "missing.png", allocator = context.temp_allocator)
 	mixed   := [4]string {paths[1], paths[0], paths[0], paths[1]}
 	before   = app.main.state.toast_serial
-	testing.expect(t, export_run(app, mixed[:], {format = .Png}, folder = out))
+	testing.expect(t, export_run(app, mixed, {format = .Png}, folder = out))
 	session.wait_text(s, "2 of 4 pictures could not be written")
 	// Both failures leave the written percentage at 25%. Only the result replaces that message.
 	testing.expect_value(t, app.main.state.toast_serial, before + 2)
 	app.announcer.mode = .Off
-	testing.expect(t, export_run(app, paths[:], {format = .Png}, folder = out))
+	testing.expect(t, export_run(app, paths, {format = .Png}, folder = out))
 	session.wait_text(s, "1 of 2 pictures could not be written")
 	testing.expect_value(t, ex.failed, 1)
 }

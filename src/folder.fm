@@ -6,7 +6,6 @@
 // picture is in it. Until it comes, the picture asked is shown alone: its decode starts at once, beside the listing.
 
 #import "std:collections"
-fmt :: #import "std:format"
 #import "std:hash"
 #import "std:memory"
 #import "std:os"
@@ -64,7 +63,7 @@ folder_list :: proc(app: ^App, target_path: string) {
 	f.ticket += 1
 	f.listing = true
 	l, _     := memory.new(Listing, heap)
-	l^        = {app = app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
+	l^        = {.app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
 	if !tasks.add(&app.lister, listing_work, l) { listing_free(l) }
 }
 
@@ -73,7 +72,7 @@ folder_stop :: proc(app: ^App) { tasks.stop(&app.lister, proc(data: rawptr) { li
 
 // The settings' order changed: the folder is listed again around the picture shown.
 folder_sort_again :: proc(app: ^App) {
-	if app.folder.dir == "" { return }
+	if app.folder.dir == "" do return
 	if p := current_path(app); p != "" { folder_list(app, p) } else { folder_list(app, app.folder.dir) }
 }
 
@@ -91,11 +90,11 @@ listing_work :: proc(data: rawptr) {
 		opened = l.path
 	}
 	infos, err := fsx.read_folder(dir, context.temp_allocator)
-	if err != .None { return }
+	if err != .None do return
 	list := collections.array_make(Entry, len(infos), heap)
 
 	for fi in infos {
-		if fi.kind == .Directory || !picture.name_shows(fi.name) { continue }
+		if fi.kind == .Directory || !picture.name_shows(fi.name) do continue
 		fullpath := fsx.path_join(dir, fi.name, allocator = context.temp_allocator)
 		// (a hidden picture opened by its path is shown, its folder's other hidden ones not)
 		if !l.hidden && strings.has_prefix(fi.name, ".") && fullpath != opened { continue }
@@ -143,7 +142,7 @@ listing_done :: proc(data: rawptr, _: u64) {
 	app := l.app
 	defer listing_free(l)
 	f := &app.folder
-	if l.ticket != f.ticket { return }
+	if l.ticket != f.ticket do return
 	f.listing = false
 	if !l.ok {
 		f.failed = true
@@ -210,7 +209,7 @@ folder_destroy :: proc(f: ^Folder) {
 
 // The entry at `i` leaves the folder (it went to the trash); the order of the others stays.
 folder_remove :: proc(f: ^Folder, i: int) {
-	if i < 0 || i >= f.entries.count { return }
+	if i < 0 || i >= f.entries.count do return
 	entry_free(f.entries.data[i])
 
 	for k := i; k + 1 < f.entries.count; k += 1 {

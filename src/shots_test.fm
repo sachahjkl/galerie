@@ -17,14 +17,14 @@ fixture :: #import "fixture"
 SHOTS :: #config(GALERIE_SHOTS, "")
 
 @(private = "file")
-SHOT_SIZE :: [2]int {1280, 800}
+SHOT_SIZE :: [1280, 800]
 
 @(private = "file")
 shot_start :: proc(t: ^testing.T, path: string, prefs: []string = nil) -> (s: ^session.Session, app: ^App) {
 	ctx := context
 	ctx.allocator = os.heap_allocator()
 	context       = ctx
-	app = app_open({path = path, headless = true, size = SHOT_SIZE, pref_args = test_prefs(prefs)})
+	app = app_open({.path, headless = true, size = SHOT_SIZE, pref_args = test_prefs(prefs)})
 	testing.cleanup(t, proc(p: rawptr) { app_close((^App)(p)) }, app)
 	s = session.attach(t, {win = app.main.win, state = &app.main.state, renderer = &app.shared.r, user = app, allocator = context.allocator,
 			frame = proc(user: rawptr) { host.host_frame(&(^App)(user).main) } }, #location())
@@ -45,11 +45,11 @@ save :: proc(s: ^session.Session, name: string) {
 // The strip's thumbnails in view are made.
 @(private = "file")
 strip_ready :: proc(s: ^session.Session, app: ^App) -> bool {
-	if !shown_ready(s, app) { return false }
+	if !shown_ready(s, app) do return false
 
 	for e in collections.to_slice(&app.folder.entries) {
 		th := thumb_of(app, e, 0)
-		if th == nil || th.state != .Ready { return false }
+		if th == nil || th.state != .Ready do return false
 	}
 
 	return true

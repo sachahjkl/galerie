@@ -63,7 +63,7 @@ thumb_ask :: proc(user: rawptr, target_path: string, side: int, ticket: u64) {
 	app    := (^App)(user)
 	a      := os.heap_allocator()
 	job, _ := memory.new(Thumb_Job, a)
-	job^    = {app = app, ticket = ticket, path = strings.clone(target_path, a) or_else "", side = side}
+	job^    = {.app, .ticket, path = strings.clone(target_path, a) or_else "", .side}
 	if !tasks.add(&app.thumb_pool, thumb_run, job) { thumb_free(job) }
 }
 
@@ -74,7 +74,7 @@ thumb_run :: proc(data: rawptr) {
 	defer if !ui.post(&job.app.main.state, thumb_done, job) { thumb_free(job) }
 	base.blocking("galerie.thumbnail")
 	bytes, ok_read := fsx.read_all(job.path, heap)
-	if !ok_read { return }
+	if !ok_read do return
 	defer memory.free(bytes, heap)
 	rgba, w, h, ok := picture.thumbnail(bytes, job.side, allocator = heap)
 	if ok { job.rgba, job.size = rgba, { w, h } }

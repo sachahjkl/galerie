@@ -79,7 +79,7 @@ run :: proc(given: []string) -> cli.Exit {
 	// activation token goes with it: the first's window comes up with it on Wayland.
 	message        := app_message_make(platform.activation_token_from_env(context.temp_allocator), path, setup_asked)
 	outcome, owner := instance.acquire({name = app_instance_name()}, transmute([]u8) message)
-	if outcome == .Forwarded { return .Done }
+	if outcome == .Forwarded do return .Done
 
 	p         := host.program_start({name = APP_NAME, folder = APP_FOLDER, version = APP_VERSION})
 	ctx       := context
@@ -87,7 +87,7 @@ run :: proc(given: []string) -> cli.Exit {
 	context    = ctx
 	defer host.program_end(&p)
 
-	app := app_open({path = path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash})
+	app := app_open({.path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash})
 	if app == nil {
 		if outcome == .First { instance.owner_stop(&owner) }
 		_ = os.write_standard_error("galerie: no window could be opened\n")
