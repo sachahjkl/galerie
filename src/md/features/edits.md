@@ -16,3 +16,6 @@ JPEG in a row read and write the file in that order.
 - **A drawing.** The toolkit's mark editor (`ui.mark_editor_dialog`) on the picture shown; Done saves
   "<name> (drawn).png" beside it, a number added when the name is taken, and the folder is listed again on it.
 - **Undo.** Ctrl+Z puts back the last trash or turn; UNDO_KEPT changes are kept.
+
+Headless tests wait for the reloaded JPEG to report the new orientation. A fixture worker then reads the file to
+check what the edit wrote. The frame wait reads only application state.

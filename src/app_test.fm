@@ -6,6 +6,7 @@
 
 #import "std:collections"
 fmt :: #import "std:format"
+#import "std:memory"
 #import "std:os"
 #import "std:strings"
 #import "std:testing"
@@ -52,7 +53,14 @@ test_prefs :: proc(prefs: []string) -> []string {
 samples :: proc(t: ^testing.T) -> string {
 	// (in the system's form: the test folder may come with a "/" on Windows)
 	dir := clean_path(testkit.temp_folder(t, "galerie"), context.temp_allocator)
-	testing.expect(t, fixture.write_samples(dir), "the samples are written")
+	Write :: struct { dir: string, ok: bool }
+	write := Write {.dir}
+	if testkit.run_worker(t, proc(data: rawptr) {
+		write := (^Write)(data)
+		write.ok = fixture.write_samples(write.dir)
+	}, &write) {
+		testing.expect(t, write.ok, "the samples are written")
+	}
 	return dir
 }
 
@@ -237,46 +245,40 @@ a_picture_goes_to_the_trash_and_back :: proc(t: ^testing.T) {
 // R turns a JPEG in its metadata: its pixels' bytes are the same; Ctrl+Z turns it back.
 @(test)
 a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
-	dir       := samples(t)
-	path      := sample_path(dir, .Harbour)
-	before, _ := fsx.read_all(path, context.temp_allocator)
-	s, app    := start(t, path)
+	dir := samples(t)
+	path := sample_path(dir, .Harbour)
+	heap := os.heap_allocator()
+	before := testkit.read_fixture(t, path)
+	defer memory.free(before, heap)
+	s, app := start(t, path)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .R)
-	Turned :: struct { path: string, o: int }
-	turned :: proc(s: ^session.Session, w: Turned) -> bool {
-		data, ok := fsx.read_all(w.path, context.temp_allocator)
-		return ok && exif.read(data, context.temp_allocator).orientation == w.o
+	Turned :: struct { app: ^App, orientation: int }
+	turned :: proc(s: ^session.Session, want: Turned) -> bool {
+		if !shown_ready(s, want.app) do return false
+		slot := slot_of(want.app, current_path(want.app))
+		return slot.turn == 0 && slot.picture.meta.orientation == want.orientation
 	}
-	session.wait_until(s, Turned {path, 3}, turned, "the file says a half turn")
-	// (the file holds the turn: its pixels are read again with it, and the picture shows standing)
-	standing :: proc(s: ^session.Session, app: ^App) -> bool {
-		sl := slot_of(app, current_path(app))
-		if sl == nil || sl.state != .Ready do return false
-		w, h := sl.picture.source.x, sl.picture.source.y
-		if ((sl.turn % 4) + 4) % 2 == 1 { w, h = h, w }
-		return h > w
-	}
-	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool {
-			sl := slot_of(app, current_path(app))
-			return sl != nil && sl.state == .Ready && sl.turn == 0 && app.undo.count > 0 && standing(s, app)
-		}, "the picture read again from the file, taller than wide")
-	after, _ := fsx.read_all(path, context.temp_allocator)
+	session.wait_until(s, Turned {app, 3}, turned, "the picture is reloaded with a half turn")
+	size := slot_of(app, path).picture.source
+	testing.expect(t, size.y > size.x, "the picture is taller than wide")
+	testing.expect(t, app.undo.count > 0, "the turn can be undone")
+	after := testkit.read_fixture(t, path)
+	defer memory.free(after, heap)
+	testing.expect_value(t, exif.read(after, context.temp_allocator).orientation, 3)
 	testing.expect_value(t, len(after), len(before))
 	diff := 0
 
-	for i in 0..<len(after) { if after[i] != before[i] { diff += 1 } }
+	for i in 0..<min(len(after), len(before)) { if after[i] != before[i] { diff += 1 } }
 
 	testing.expect_value(t, diff, 1) // (one byte: the orientation's)
 	session.key(s, .Z, {.Ctrl})
-	session.wait_until(s, Turned {path, 6}, turned, "the file says a quarter again")
-	// (the view turns back at once, before the file is written: the picture read again from the file has no view turn of
-	// its own. Waiting for "wider than tall" alone took the slot of before, still turned in the view)
-	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool {
-			sl := slot_of(app, current_path(app))
-			return sl != nil && sl.state == .Ready && sl.turn == 0 && !standing(s, app)
-		}, "the picture read again from the file, wider than tall")
-	testing.expect_value(t, slot_of(app, path).turn, 0)
+	session.wait_until(s, Turned {app, 6}, turned, "the picture is reloaded with a quarter turn")
+	size = slot_of(app, path).picture.source
+	testing.expect(t, size.x > size.y, "the picture is wider than tall")
+	restored := testkit.read_fixture(t, path)
+	defer memory.free(restored, heap)
+	testing.expect_value(t, exif.read(restored, context.temp_allocator).orientation, 6)
 }
 
 // A folder dropped on the window opens at its first picture.
