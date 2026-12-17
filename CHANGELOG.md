@@ -3,6 +3,11 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.5.5] - 2026-12-17 21:37
+
+### Fixed
+- **Windows builds.** The project tool now links the thread wait and wake functions that Formula 0.23.0 uses.
+
 ## [0.5.4] - 2026-12-17 21:31
 
 ### Changed
@@ -119,6 +124,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.5.5]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.5
 [0.5.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.4
 [0.5.3]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.3
 [0.5.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.2
