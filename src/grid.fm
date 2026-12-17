@@ -84,7 +84,7 @@ grid_ids :: proc(g: ^Grid_View, f: ^Folder, cols: int) {
 	g.ids.count = 0
 	_ = collections.reserve(&g.ids, rows)
 
-	for r in 0..<rows { collections.append(&g.ids, f.entries.data[r * cols].id ~ u64(cols)) }
+	for r in 0..<rows { _ = collections.append(&g.ids, f.entries.data[r * cols].id ~ u64(cols)) }
 
 	g.ids_version += 1
 }

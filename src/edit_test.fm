@@ -370,13 +370,14 @@ save_as_and_print :: proc(t: ^testing.T) {
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	recipe_set(app, current_path(app), {size = {120, 75}})
-	to := fmt.temp("{}/copy.webp", testkit.temp_folder(t, "galerie-save"))
+	extension := image.webp_available() ?"webp": "png"
+	to := fmt.temp("{}/copy.{}", testkit.temp_folder(t, "galerie-save"), extension)
 	testing.expect(t, save_as(app, current_path(app), to))
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "written")
 	data, read_ok := fsx.read_all(to, context.temp_allocator)
 	testing.expect(t, read_ok, "the copy is written")
 	img, _, ok := image.decode(data, context.temp_allocator)
-	if image.webp_available() { testing.expectf(t, ok && img.width == 120 && img.height == 75, "its size is the recipe's: {} × {}", img.width, img.height) }
+	testing.expectf(t, ok && img.width == 120 && img.height == 75, "its size is the recipe's: {} × {}", img.width, img.height)
 	session.key(s, .P, {.Ctrl})
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 }, "printed")
 }

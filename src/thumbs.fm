@@ -28,7 +28,7 @@ thumbs_options :: proc() -> ui.Thumb_Options {
 
 thumbs_start :: proc(app: ^App) {
 	ui.thumb_cache_init(&app.thumbs, thumbs_options())
-	tasks.start(&app.thumb_pool, {threads = THUMB_THREADS, newest_first = true})
+	tasks.start(&app.thumb_pool, {threads = THUMB_THREADS, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 }
 
 // Before the renderer goes: the asks out are let go, the textures destroyed.
@@ -64,7 +64,10 @@ thumb_ask :: proc(user: rawptr, target_path: string, side: int, ticket: u64) {
 	a      := os.heap_allocator()
 	job, _ := memory.new(Thumb_Job, a)
 	job^    = {.app, .ticket, path = strings.clone(target_path, a) or_else "", .side}
-	if !tasks.add(&app.thumb_pool, thumb_run, job) { thumb_free(job) }
+	if !tasks.submit(&app.thumb_pool, thumb_run, job) {
+		thumb_free(job)
+		ui.thumb_cache_failed(&app.thumbs, ticket)
+	}
 }
 
 @(private = "file")

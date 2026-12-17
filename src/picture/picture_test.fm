@@ -170,14 +170,14 @@ png_oriented :: proc(img: image.Image, o: int) -> []u8 {
 	tiff  := [26]u8 {'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, u8(o), 0, 0, 0, 0, 0, 0}
 	chunk := collections.array_make(u8, 40, context.temp_allocator)
 	n     := len(tiff)
-	collections.append_slice(&chunk, []u8 {u8(n >> 24), u8(n >> 16), u8(n >> 8), u8(n), 'e', 'X', 'I', 'f'})
-	collections.append_slice(&chunk, tiff)
+	_ = collections.append_slice(&chunk, []u8 {u8(n >> 24), u8(n >> 16), u8(n >> 8), u8(n), 'e', 'X', 'I', 'f'})
+	_ = collections.append_slice(&chunk, tiff)
 	crc := hash.crc32(collections.to_slice(&chunk)[4:])
-	collections.append_slice(&chunk, []u8 {u8(crc >> 24), u8(crc >> 16), u8(crc >> 8), u8(crc)})
+	_ = collections.append_slice(&chunk, []u8 {u8(crc >> 24), u8(crc >> 16), u8(crc >> 8), u8(crc)})
 	out := collections.array_make(u8, len(data) + chunk.count, context.temp_allocator)
-	collections.append_slice(&out, data[:33]) // (the signature and IHDR)
-	collections.append_slice(&out, collections.to_slice(&chunk))
-	collections.append_slice(&out, data[33:])
+	_ = collections.append_slice(&out, data[:33]) // (the signature and IHDR)
+	_ = collections.append_slice(&out, collections.to_slice(&chunk))
+	_ = collections.append_slice(&out, data[33:])
 	return collections.to_slice(&out)
 }
 

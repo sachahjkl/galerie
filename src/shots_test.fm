@@ -9,7 +9,6 @@ fmt :: #import "std:format"
 #import "std:os"
 #import "std:testing"
 fsx :: #import "trame:fsx"
-host :: #import "trame:host"
 testkit :: #import "trame:testkit"
 session :: #import "trame:testkit/session"
 fixture :: #import "fixture"
@@ -27,7 +26,7 @@ shot_start :: proc(t: ^testing.T, path: string, prefs: []string = nil) -> (s: ^s
 	app = app_open({.path, headless = true, size = SHOT_SIZE, pref_args = test_prefs(prefs)})
 	testing.cleanup(t, proc(p: rawptr) { app_close((^App)(p)) }, app)
 	s = session.attach(t, {win = app.main.win, state = &app.main.state, renderer = &app.shared.r, user = app, allocator = context.allocator,
-			frame = proc(user: rawptr) { host.host_frame(&(^App)(user).main) } }, #location())
+			frame = proc(user: rawptr) { app_frame((^App)(user)) } }, #location())
 	return
 }
 

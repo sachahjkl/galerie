@@ -171,25 +171,25 @@ the_metadata_kept_is_the_written_pictures :: proc(t: ^testing.T) {
 jpeg_of :: proc(tiff: []u8) -> []u8 {
 	b    := collections.array_make(u8, len(tiff) + 16, context.temp_allocator)
 	body := 2 + 6 + len(tiff)
-	collections.append_slice(&b, []u8 {0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
-	collections.append_slice(&b, transmute([]u8) string("Exif\x00\x00"))
-	collections.append_slice(&b, tiff)
-	collections.append_slice(&b, []u8 {0xFF, 0xD9})
+	_ = collections.append_slice(&b, []u8 {0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
+	_ = collections.append_slice(&b, transmute([]u8) string("Exif\x00\x00"))
+	_ = collections.append_slice(&b, tiff)
+	_ = collections.append_slice(&b, []u8 {0xFF, 0xD9})
 	return collections.to_slice(&b)
 }
 
 @(private = "file")
 put_u16le :: proc(b: ^collections.Array(u8), v: int) {
-	collections.append(b, u8(v))
-	collections.append(b, u8(v >> 8))
+	_ = collections.append(b, u8(v))
+	_ = collections.append(b, u8(v >> 8))
 }
 
 @(private = "file")
 put_u32le :: proc(b: ^collections.Array(u8), v: int) {
-	collections.append(b, u8(v))
-	collections.append(b, u8(v >> 8))
-	collections.append(b, u8(v >> 16))
-	collections.append(b, u8(v >> 24))
+	_ = collections.append(b, u8(v))
+	_ = collections.append(b, u8(v >> 8))
+	_ = collections.append(b, u8(v >> 16))
+	_ = collections.append(b, u8(v >> 24))
 }
 
 // A little-endian TIFF block with an orientation, an EXIF directory with the camera's size, a GPS directory, and a
@@ -201,7 +201,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	exif_at, gps_at, ifd1_at := 50, 50 + 2 + 2 * 12 + 4, 0
 	ifd1_at   = gps_at + 2 + 3 * 12 + 4 + 3 * 8
 	thumb_at := ifd1_at + 2 + 2 * 12 + 4
-	collections.append_slice(&b, []u8 {'I', 'I'})
+	_ = collections.append_slice(&b, []u8 {'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 3)
@@ -216,7 +216,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	put_u32le(&b, 0)
 	// the GPS directory: north, its latitude and its longitude (the same three rationals after it)
 	put_u16le(&b, 3)
-	put_u16le(&b, 0x0001); put_u16le(&b, 2); put_u32le(&b, 2); collections.append_slice(&b, []u8 {'N', 0, 0, 0})
+	put_u16le(&b, 0x0001); put_u16le(&b, 2); put_u32le(&b, 2); _ = collections.append_slice(&b, []u8 {'N', 0, 0, 0})
 	put_u16le(&b, 0x0002); put_u16le(&b, 5); put_u32le(&b, 3); put_u32le(&b, gps_at + 2 + 3 * 12 + 4)
 	put_u16le(&b, 0x0004); put_u16le(&b, 5); put_u32le(&b, 3); put_u32le(&b, gps_at + 2 + 3 * 12 + 4)
 	put_u32le(&b, 0)
@@ -226,7 +226,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	put_u16le(&b, 0x0201); put_u16le(&b, 4); put_u32le(&b, 1); put_u32le(&b, thumb_at)
 	put_u16le(&b, 0x0202); put_u16le(&b, 4); put_u32le(&b, 1); put_u32le(&b, 4)
 	put_u32le(&b, 0)
-	collections.append_slice(&b, []u8 {'T', 'H', 'M', 'B'})
+	_ = collections.append_slice(&b, []u8 {'T', 'H', 'M', 'B'})
 	return collections.to_slice(&b)
 }
 
@@ -235,7 +235,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 tiff_with_orientation :: proc(o: int) -> []u8 {
 	model := "Galerie Test\x00"
 	b     := collections.array_make(u8, 64, context.temp_allocator)
-	collections.append_slice(&b, []u8 {'I', 'I'})
+	_ = collections.append_slice(&b, []u8 {'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 2)
@@ -243,6 +243,6 @@ tiff_with_orientation :: proc(o: int) -> []u8 {
 	put_u16le(&b, 0x0110); put_u16le(&b, 2); put_u32le(&b, len(model)); put_u32le(&b, 8 + 2 + 2 * 12 + 4)
 	put_u16le(&b, 0x0112); put_u16le(&b, 3); put_u32le(&b, 1); put_u16le(&b, o); put_u16le(&b, 0)
 	put_u32le(&b, 0)
-	collections.append_slice(&b, transmute([]u8) model)
+	_ = collections.append_slice(&b, transmute([]u8) model)
 	return collections.to_slice(&b)
 }

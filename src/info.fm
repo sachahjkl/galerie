@@ -10,7 +10,6 @@ fmt :: #import "std:format"
 #import "std:math"
 #import "std:path"
 #import "std:strings"
-time :: #import "std:temporal"
 draw :: #import "trame:draw"
 exif :: #import "trame:exif"
 i18n :: #import "trame:i18n"
@@ -74,7 +73,7 @@ info_body :: proc(app: ^App, em: f32) {
 	if app.index >= 0 && app.index < app.folder.entries.count {
 		e := app.folder.entries.data[app.index]
 		field(i18n.tr("Size"), timefmt.size(e.size), "size")
-		field(i18n.tr("Changed"), timefmt.moment(f64(e.modified), f64(time.instant_to_unix_nanoseconds(time.instant_now())) / 1e6, timefmt.local_offset_minutes()), "changed")
+		field(i18n.tr("Changed"), timefmt.moment(f64(e.modified), app.frame_wall_ms, timefmt.local_offset_minutes()), "changed")
 	}
 	if s == nil || s.state != .Ready do return
 	p := &s.picture
@@ -104,15 +103,15 @@ info_body :: proc(app: ^App, em: f32) {
 camera :: proc(m: exif.Info, em: f32) {
 	if !m.found do return
 	words := collections.array_make(string, 6, context.temp_allocator)
-	if e := exif.exposure_words(m.exposure); e != "" { collections.append(&words, e) }
-	if m.f_number > 0 { collections.append(&words, fmt.temp("f/{:.3g}", m.f_number)) }
-	if m.iso > 0 { collections.append(&words, fmt.temp("ISO {}", m.iso)) }
+	if e := exif.exposure_words(m.exposure); e != "" { _ = collections.append(&words, e) }
+	if m.f_number > 0 { _ = collections.append(&words, fmt.temp("f/{:.3g}", m.f_number)) }
+	if m.iso > 0 { _ = collections.append(&words, fmt.temp("ISO {}", m.iso)) }
 	if m.focal > 0 {
 		f := fmt.temp("{:.4g} mm", m.focal)
 		if m.focal_35 > 0 && f64(m.focal_35) != m.focal { f = fmt.temp(i18n.tr("{} ({} mm in 35 mm)"), f, m.focal_35) }
-		collections.append(&words, f)
+		_ = collections.append(&words, f)
 	}
-	if m.bias != 0 { collections.append(&words, fmt.temp("{:+.2g} EV", m.bias)) }
+	if m.bias != 0 { _ = collections.append(&words, fmt.temp("{:+.2g} EV", m.bias)) }
 	device := strings.trim_space(strings.concatenate([]string {m.make, " ", m.model}, context.temp_allocator) or_else "")
 	// (many cameras repeat their make in their model: "Canon Canon EOS R6")
 	if m.make != "" && strings.has_prefix(m.model, m.make) { device = m.model }

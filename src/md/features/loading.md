@@ -8,6 +8,7 @@ The irreducible constraint: the interface's thread never waits, and the next pic
   way the person goes, and one behind; the direction comes from the last step (a step back reads ahead backwards).
 - What is wanted and missing is asked. The pool runs the newest ask first and the shown picture is asked last: it is
   decoded first, its neighbours after.
+- The window submits work without taking a worker queue's mutex. A full queue ends the request with a failure.
 - A slot still asked that leaves the window is cancelled at once: a person who holds the arrow key passes pictures
   whose decode never starts (a flag the job reads before it reads the file), and an answer that comes late is dropped.
 - Ready slots stay while the pixels kept, all slots together, are under LOAD_BUDGET; the least recently wanted outside
@@ -27,7 +28,7 @@ The irreducible constraint: the interface's thread never waits, and the next pic
 ## Textures
 
 - The shown picture's texture is made at the first frame that shows it. After that frame, one neighbour's texture is
-  made per frame (`loader_upload_ahead`): the next picture's is ready before its key.
+  made after the frame builds (`loader_upload_ahead`): the next picture's is ready before its key.
 - A picture larger than the renderer's largest texture is reduced on its thread to it (a box filter: every pixel counts).
   Its own size stays what one to one means.
 

@@ -71,7 +71,7 @@ edit :: proc(app: ^App, job: Edit_Job) {
 	j.path     = strings.clone(job.path, heap) or_else ""
 	j.in_trash = strings.clone(job.in_trash, heap) or_else ""
 	j.to       = strings.clone(job.to, heap) or_else ""
-	if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
+	if !tasks.submit(&app.edits, edit_work, j) { edit_free(j) }
 }
 
 edit_lost :: proc(data: rawptr) { edit_free((^Edit_Job)(data)) }
@@ -133,9 +133,9 @@ turn_path :: proc(app: ^App, target_path: string, quarters: int, undoing: bool, 
 view_turn :: proc(app: ^App, target_path: string, quarters: int) {
 	heap := os.heap_allocator()
 	if cur, exists := collections.get(&app.turns, target_path); exists {
-		collections.set(&app.turns, target_path, cur + quarters)
+		_ = collections.set(&app.turns, target_path, cur + quarters)
 	} else {
-		collections.set(&app.turns, strings.clone(target_path, heap) or_else "", quarters)
+		_ = collections.set(&app.turns, strings.clone(target_path, heap) or_else "", quarters)
 	}
 }
 
@@ -157,7 +157,7 @@ draw_on_current :: proc(app: ^App) {
 		if p == "" { memory.free(rgba, heap); return }
 		j, _ := memory.new(Edit_Job, heap)
 		j^    = {.app, kind = .Save_Drawn, path = strings.clone(p, heap) or_else "", .rgba, .size}
-		if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
+		if !tasks.submit(&app.edits, edit_work, j) { edit_free(j) }
 	}
 	p := s.picture
 	ui.mark_editor_dialog(&app.main.state, p.frames[s.frame].pixels, p.size.x, p.size.y, {}, done, app, i18n.tr("Draw on a copy"))
@@ -214,7 +214,7 @@ paste_follow :: proc(app: ^App) {
 	j^        = {.app, kind = .Paste, to = strings.clone(app.paste_dir, heap) or_else "", mime = strings.clone(a.image.mime, heap) or_else ""}
 	j.rgba, _ = memory.make_slice(u8, len(a.image.data), heap)
 	copy(j.rgba, a.image.data)
-	if !tasks.add(&app.edits, edit_work, j) { edit_free(j) }
+	if !tasks.submit(&app.edits, edit_work, j) { edit_free(j) }
 }
 
 // Ctrl+Z: the last change put back; it goes to the redo list.
@@ -231,7 +231,7 @@ undo_last :: proc(app: ^App) {
 		recipe_restore(app, u.path, u.recipe)
 	case .Rename: edit(app, {kind = .Rename, path = u.path, to = u.in_trash, undoing = true})
 	}
-	collections.append(&app.redo, undo_clone(redo))
+	_ = collections.append(&app.redo, undo_clone(redo))
 }
 
 // Ctrl+Y: the last change put back done again; its undo keeps the rest of the redo list.
@@ -256,7 +256,7 @@ undo_push :: proc(app: ^App, u: Undo, keep_redo: bool = false) {
 
 		app.undo.count -= 1
 	}
-	collections.append(&app.undo, undo_clone(u))
+	_ = collections.append(&app.undo, undo_clone(u))
 	if !keep_redo { redo_clear(app) }
 }
 
@@ -444,8 +444,10 @@ edit_done :: proc(data: rawptr, _: u64) {
 		}
 		if !j.undoing { undo_push(app, { kind = .Turn, path = j.path, quarters = j.quarters }, j.redoing) }
 	case .Copy:
-		if !j.ok { say(app, i18n.tr("{} cannot be copied"), name); return }
-		platform.clipboard_set(app.main.win, {image = platform.Clipboard_Image {rgba = j.rgba, size = j.size, png = j.png}})
+		if !j.ok || !platform.clipboard_set_later(app.main.win, {image = {rgba = j.rgba, size = j.size, png = j.png}}) {
+			say(app, i18n.tr("{} cannot be copied"), name)
+			return
+		}
 		ui.announce(&app.announcer, .Good, i18n.tr("The picture is copied"))
 	case .Rename:
 		if !j.ok { say(app, i18n.tr("{} cannot be renamed: the name is taken or the folder refuses"), name); return }

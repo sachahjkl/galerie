@@ -14,6 +14,7 @@ log :: #import "std:log"
 #import "std:path"
 #import "std:slice"
 #import "std:strings"
+time :: #import "std:temporal"
 config :: #import "trame:config"
 crash_bar :: #import "trame:crash_bar"
 desktop :: #import "trame:desktop"
@@ -27,6 +28,7 @@ process :: #import "trame:process"
 render :: #import "trame:render"
 setup :: #import "trame:setup"
 tasks :: #import "trame:tasks"
+timefmt :: #import "trame:timefmt"
 ui :: #import "trame:ui"
 picture :: #import "picture"
 
@@ -45,6 +47,7 @@ App :: struct {
 	main:         host.Host,
 	headless:     bool, // the tests: no window of the system, no system dialog, no file of the person's
 	frame:        u64,
+	frame_wall_ms: f64,
 	quit:         bool,
 	launch_after: string, // the program started again once this one ends (an update, Restart); owned
 	exe:      string, // this program's file, read once at the start (an update puts a new one in its place); owned
@@ -179,9 +182,9 @@ app_open :: proc(o: App_Options) -> ^App {
 	if !o.headless {
 		if ep := config.string_of(&app.prefs, prefs_page.EMOJI_FONT_PREF); ep != "" { font.set_emoji_source(&app.shared.fonts, ep) }
 	}
-	tasks.start(&app.pool, {threads = 1, grow = 2})
-	tasks.start(&app.edits, {threads = 1})
-	tasks.start(&app.lister, {threads = 1, newest_first = true})
+	tasks.start(&app.pool, {threads = 1, grow = 2, submission_capacity = ui.POST_CAPACITY_DEFAULT})
+	tasks.start(&app.edits, {threads = 1, submission_capacity = ui.POST_CAPACITY_DEFAULT})
+	tasks.start(&app.lister, {threads = 1, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 	if !o.headless {
 		ui.views_init(&app.views, {path = views_path()})
 	} else {
@@ -199,6 +202,7 @@ app_open :: proc(o: App_Options) -> ^App {
 	h.state.icon_font = ui.lucide_icons()
 	h.params      = app_params
 	h.input       = app_input
+	h.after_build = app_after_build
 	h.close_asked = proc(h: ^host.Host) { (^App)(h.user).quit = true }
 	licence_init(app)
 	if !o.headless {
@@ -237,7 +241,25 @@ app_step :: proc(app: ^App) {
 		config.user_writer_save(&app.prefs_writer, &app.prefs)
 		if config.user_writer_failed(&app.prefs_writer) { say(app, i18n.tr("The preferences cannot be written")) }
 	}
-	if !app.quit && !platform.is_closed(app.main.win) { host.host_frame(&app.main) }
+	if !app.quit && !platform.is_closed(app.main.win) { app_frame(app) }
+}
+
+app_frame :: proc(app: ^App) {
+	monotonic_ms := i64(time.monotonic_now()) / i64(time.Millisecond)
+	app.frame_wall_ms = f64(timefmt.utc_at_monotonic_ms(monotonic_ms))
+	host.host_frame(&app.main)
+}
+
+@(private = "file")
+app_after_build :: proc(h: ^host.Host) {
+	app := (^App)(h.user)
+	if app.mode != .Picture || app.settings_open do return
+	slot := slot_of(app, current_path(app))
+	if slot == nil || slot.state != .Ready do return
+	if slot.texture == 0 && slot_texture(app, slot) != 0 { host.host_settle(h) }
+	loader_upload_ahead(app)
+	if slot_animate(app, slot, app.playing) { host.host_settle(h) }
+	edit_lut_upload(app)
 }
 
 app_close :: proc(app: ^App) {
@@ -389,22 +411,22 @@ clean_path :: proc(given: string, allocator: Allocator = context.temp_allocator)
 			if parts.count > 0 && parts.data[parts.count - 1] != ".." {
 				parts.count -= 1
 			} else if prefix == "" {
-				collections.append(&parts, seg)
+				_ = collections.append(&parts, seg)
 			}
 			continue
 		}
-		collections.append(&parts, seg)
+		_ = collections.append(&parts, seg)
 	}
 
 	if parts.count == 0 {
 		return prefix != "" ? (strings.clone(prefix, allocator) or_else ""): "."
 	}
 	b := strings.builder_make(0, allocator)
-	strings.builder_write_string(&b, prefix)
+	_, _ = strings.builder_write_string(&b, prefix)
 
 	for seg, idx in collections.to_slice(&parts) {
-		if idx > 0 { strings.builder_write_byte(&b, sep) }
-		strings.builder_write_string(&b, seg)
+		if idx > 0 { _ = strings.builder_write_byte(&b, sep) }
+		_, _ = strings.builder_write_string(&b, seg)
 	}
 
 	return strings.to_string(&b)
@@ -502,10 +524,10 @@ picture_arrived :: proc(app: ^App, s: ^Slot) {
 // The picture opened goes first in File > Recent (a preference galerie writes, files.recent).
 recent_note :: proc(app: ^App, target_path: string) {
 	lines := collections.array_make(string, RECENT_KEPT, context.temp_allocator)
-	collections.append(&lines, target_path)
+	_ = collections.append(&lines, target_path)
 
 	for r in collections.to_slice(&app.settings.recent) {
-		if r != target_path && lines.count < RECENT_KEPT { collections.append(&lines, r) }
+		if r != target_path && lines.count < RECENT_KEPT { _ = collections.append(&lines, r) }
 	}
 
 	pref_set_string(app, RECENT_PREF, strings.join(collections.to_slice(&lines), "\n", context.temp_allocator) or_else "")
@@ -566,7 +588,7 @@ app_input :: proc(h: ^host.Host, events: []platform.Event) -> []platform.Event {
 			if e.kind == .Drop || e.kind == .Drop_Leave { platform.drop_data_release(h.win) }
 			continue
 		}
-		collections.append(&kept, e)
+		_ = collections.append(&kept, e)
 	}
 
 	return collections.to_slice(&kept)

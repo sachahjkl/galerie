@@ -12,6 +12,7 @@ JPEG in a row read and write the file in that order.
   lose their other chunks. Writing a turn for them waits for the export (ROADMAP).
 - **The clipboard.** The picture at its whole size, decoded again on the edits' thread (the slot's pixels may be reduced
   and are the interface's), its PNG made there too: the clipboard's set takes it ready.
+- Edits and clipboard jobs enter the same worker queue without taking its mutex in a frame.
 - **A drawing.** The toolkit's mark editor (`ui.mark_editor_dialog`) on the picture shown; Done saves
   "<name> (drawn).png" beside it, a number added when the name is taken, and the folder is listed again on it.
 - **Undo.** Ctrl+Z puts back the last trash or turn; UNDO_KEPT changes are kept.

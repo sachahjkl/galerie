@@ -77,7 +77,6 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 		}
 	}
 	thumbs_frame(app)
-	loader_upload_ahead(app)
 }
 
 @(private = "file")

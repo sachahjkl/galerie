@@ -7,6 +7,7 @@
 #import "std:collections"
 fmt :: #import "std:format"
 #import "std:os"
+#import "std:path"
 config :: #import "trame:config"
 i18n :: #import "trame:i18n"
 licence :: #import "trame:licence"
@@ -37,9 +38,9 @@ act_full_screen :: proc(app: ^App) { platform.set_fullscreen(app.main.win, !plat
 ////////////////////////////////
 // Updates
 
-act_update_check :: proc(app: ^App) { if app.updates.updater != nil { update.check_now(app.updates.updater) } }
+act_update_check :: proc(app: ^App) { if app.updates.updater != nil { prefs_page.update_check(app.updates.updater) } }
 
-act_update_install :: proc(app: ^App) { if app.updates.updater != nil { update.install_now(app.updates.updater) } }
+act_update_install :: proc(app: ^App) { if app.updates.updater != nil { prefs_page.update_install(app.updates.updater) } }
 
 has_updater :: proc(app: ^App) -> bool { return app.updates.updater != nil }
 
@@ -91,11 +92,11 @@ act_changelog :: proc(app: ^App) { launch(app, .Url, REPOSITORY_URL + "/releases
 
 // Where the settings are (prefs_file's folder).
 act_settings_folder :: proc(app: ^App) {
-	launch(app, .Folder, platform.user_dir(.Config, APP_FOLDER, context.temp_allocator))
+	if app.prefs_path != "" { launch(app, .Folder, path.parent(app.prefs_path)) }
 }
 
 act_version_copy :: proc(app: ^App) {
-	platform.set_clipboard(app.main.win, APP_TITLE + " " + APP_VERSION)
+	ui.window_clipboard_set(APP_TITLE + " " + APP_VERSION)
 	ui.announce(&app.announcer, .Good, i18n.tr("The version is copied"))
 }
 
@@ -190,7 +191,7 @@ act_wallpaper :: proc(app: ^App) {
 	p := current_path(app)
 	if p == "" do return
 	if app.headless {
-		collections.append(&app.opened, fmt.to_string("Wallpaper:{}", p, allocator = os.heap_allocator()))
+		_ = collections.append(&app.opened, fmt.to_string("Wallpaper:{}", p, allocator = os.heap_allocator()))
 		return
 	}
 	ui.wallpaper_set(p, wallpaper_done, app)
@@ -208,6 +209,6 @@ wallpaper_done :: proc(user: rawptr, result: platform.Wallpaper_Result) {
 }
 
 act_copy_path :: proc(app: ^App) {
-	platform.set_clipboard(app.main.win, current_path(app))
+	ui.window_clipboard_set(current_path(app))
 	ui.announce(&app.announcer, .Good, i18n.tr("The path is copied"))
 }

@@ -162,12 +162,12 @@ camera_jpeg :: proc(rgba: []u8, w, h: int) -> []u8 {
 	jpeg    := image.jpeg_encode(lying, 92, context.temp_allocator)
 	tiff    := camera_tiff()
 	out     := collections.array_make(u8, len(jpeg) + len(tiff) + 16, context.temp_allocator)
-	collections.append_slice(&out, jpeg[:2])
+	_ = collections.append_slice(&out, jpeg[:2])
 	n := 2 + 6 + len(tiff)
-	collections.append_slice(&out, []u8 {0xFF, 0xE1, u8(n >> 8), u8(n)})
-	collections.append_slice(&out, []u8 {'E', 'x', 'i', 'f', 0, 0})
-	collections.append_slice(&out, tiff)
-	collections.append_slice(&out, jpeg[2:])
+	_ = collections.append_slice(&out, []u8 {0xFF, 0xE1, u8(n >> 8), u8(n)})
+	_ = collections.append_slice(&out, []u8 {'E', 'x', 'i', 'f', 0, 0})
+	_ = collections.append_slice(&out, tiff)
+	_ = collections.append_slice(&out, jpeg[2:])
 	return collections.to_slice(&out)
 }
 
@@ -180,16 +180,16 @@ CAMERA_LONGITUDE :: 5.374
 
 @(private = "file")
 put_u16be :: proc(b: ^collections.Array(u8), v: int) {
-	collections.append(b, u8(v >> 8))
-	collections.append(b, u8(v))
+	_ = collections.append(b, u8(v >> 8))
+	_ = collections.append(b, u8(v))
 }
 
 @(private = "file")
 put_u32be :: proc(b: ^collections.Array(u8), v: int) {
-	collections.append(b, u8(v >> 24))
-	collections.append(b, u8(v >> 16))
-	collections.append(b, u8(v >> 8))
-	collections.append(b, u8(v))
+	_ = collections.append(b, u8(v >> 24))
+	_ = collections.append(b, u8(v >> 16))
+	_ = collections.append(b, u8(v >> 8))
+	_ = collections.append(b, u8(v))
 }
 
 @(private = "file")
@@ -225,7 +225,7 @@ camera_tiff :: proc() -> []u8 {
 	focal_at    := date_at + 20
 	lat_at      := focal_at + 8
 	lon_at      := lat_at + 24
-	collections.append_slice(&b, []u8 {'M', 'M', 0, 42})
+	_ = collections.append_slice(&b, []u8 {'M', 'M', 0, 42})
 	put_u32be(&b, ifd0)
 	put_u16be(&b, ifd0_n)
 	tiff_entry(&b, 0x010F, 2, len(CAMERA_MAKE) + 1, make_at)
@@ -248,14 +248,14 @@ camera_tiff :: proc() -> []u8 {
 	tiff_entry(&b, 3, 2, 2, 'E' << 24)
 	tiff_entry(&b, 4, 5, 3, lon_at)
 	put_u32be(&b, 0)
-	collections.append_slice(&b, transmute([]u8) string(CAMERA_MAKE))
-	collections.append(&b, 0)
-	collections.append_slice(&b, transmute([]u8) string(CAMERA_MODEL))
-	collections.append(&b, 0)
+	_ = collections.append_slice(&b, transmute([]u8) string(CAMERA_MAKE))
+	_ = collections.append(&b, 0)
+	_ = collections.append_slice(&b, transmute([]u8) string(CAMERA_MODEL))
+	_ = collections.append(&b, 0)
 	put_u32be(&b, 1); put_u32be(&b, 320)
 	put_u32be(&b, 56); put_u32be(&b, 10)
-	collections.append_slice(&b, transmute([]u8) string("2026:06:14 19:42:00"))
-	collections.append(&b, 0)
+	_ = collections.append_slice(&b, transmute([]u8) string("2026:06:14 19:42:00"))
+	_ = collections.append(&b, 0)
 	put_u32be(&b, 35); put_u32be(&b, 1)
 	tiff_degrees(&b, CAMERA_LATITUDE)
 	tiff_degrees(&b, CAMERA_LONGITUDE)
