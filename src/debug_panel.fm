@@ -61,7 +61,7 @@ current_paths :: proc(app: ^App) -> []string {
 	list := collections.array_make(string, app.loader.slots.count, context.temp_allocator)
 
 	for entry in app.loader.slots.entries {
-		if entry.state == .Occupied { collections.append(&list, entry.key) }
+		if entry.state == .Occupied { _ = collections.append(&list, entry.key) }
 	}
 
 	return collections.to_slice(&list)

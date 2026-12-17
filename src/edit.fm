@@ -74,7 +74,7 @@ Edit_View :: struct {
 	lut_tex:     render.Texture,
 	lut_table:   image.Lut,
 	lut_version: u64,
-	lut_valid:   bool,
+	lut_pending: Maybe(image.Lut),
 	// one undo a gesture
 	join_control: string, // not owned: a control's id, a constant ("": the gesture ended)
 	join_ms:      f64,
@@ -85,7 +85,7 @@ Edit_View :: struct {
 edit_start :: proc(app: ^App) {
 	app.edit.recipes = collections.map_make(string, develop.Recipe, allocator = os.heap_allocator())
 	// (one thread, the newest first: a slider dragged asks many; only the last one matters)
-	tasks.start(&app.edit.pool, {threads = 1, newest_first = true})
+	tasks.start(&app.edit.pool, {threads = 1, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 }
 
 edit_stop :: proc(app: ^App) {
@@ -163,9 +163,9 @@ recipe_restore :: proc(app: ^App, target_path: string, r: develop.Recipe) {
 	} else {
 		_, exists := collections.get(&ev.recipes, target_path)
 		if exists {
-			collections.set(&ev.recipes, target_path, r)
+			_ = collections.set(&ev.recipes, target_path, r)
 		} else {
-			collections.set(&ev.recipes, strings.clone(target_path, heap) or_else "", r)
+			_ = collections.set(&ev.recipes, strings.clone(target_path, heap) or_else "", r)
 		}
 	}
 	host.host_settle(&app.main)
@@ -203,20 +203,11 @@ edit_texture :: proc(app: ^App, s: ^Slot, r: develop.Recipe) -> (tex: render.Tex
 }
 
 // GPU filters for the pointwise colour portion of a recipe (develop.split_gpu), in the exact order develop.colour
-// applies them: tones LUT, saturation, hue, BT.601 grayscale, invert. Updates the 256-entry LUT texture only when the
-// table changes. Returns the number of filters written into `out` (at most 5).
+// applies them: tones LUT, saturation, hue, BT.601 grayscale, invert. The renderer uploads a new LUT after the build.
 edit_gpu_filters :: proc(app: ^App, gpu: develop.Recipe, out: []draw.Filter) -> (n: int) {
 	ev := &app.edit
 	if lut, identity := develop.tone_lut(gpu.adjust); !identity {
-		if ev.lut_tex == 0 {
-			ev.lut_tex = draw.lut_texture(&app.shared.r, &lut)
-			ev.lut_table, ev.lut_valid = lut, ev.lut_tex != 0
-			ev.lut_version += 1
-		} else if !ev.lut_valid || ev.lut_table != lut {
-			draw.lut_texture_update(&app.shared.r, ev.lut_tex, &lut)
-			ev.lut_table, ev.lut_valid = lut, true
-			ev.lut_version += 1
-		}
+		if ev.lut_tex == 0 || ev.lut_table != lut { ev.lut_pending = lut }
 		if ev.lut_tex != 0 && n < len(out) {
 			out[n] = draw.filter_lut(ev.lut_tex, ev.lut_version)
 			n     += 1
@@ -241,6 +232,22 @@ edit_gpu_filters :: proc(app: ^App, gpu: develop.Recipe, out: []draw.Filter) -> 
 		n     += 1
 	}
 	return n
+}
+
+edit_lut_upload :: proc(app: ^App) {
+	edit := &app.edit
+	lut, pending := edit.lut_pending.?
+	if !pending do return
+	edit.lut_pending = {}
+	if edit.lut_tex == 0 {
+		edit.lut_tex = draw.lut_texture(&app.shared.r, &lut)
+		if edit.lut_tex == 0 do return
+	} else {
+		draw.lut_texture_update(&app.shared.r, edit.lut_tex, &lut)
+	}
+	edit.lut_table = lut
+	edit.lut_version += 1
+	host.host_settle(&app.main)
 }
 
 // Whether the current picture's edits are ready on screen: GPU-only colour edits are ready immediately; recipes with
@@ -308,7 +315,13 @@ develop_ask :: proc(app: ^App, s: ^Slot, want: Develop_Want) {
 		memory.free(ev.building, heap)
 		ev.building = strings.clone(s.path, heap) or_else ""
 	}
-	if !tasks.add(&ev.pool, develop_work, job) { develop_job_free(job) }
+	if !tasks.submit(&ev.pool, develop_work, job) {
+		develop_job_free(job)
+		if ev.source == nil {
+			memory.free(ev.building, heap)
+			ev.building = ""
+		}
+	}
 }
 
 @(private = "file")

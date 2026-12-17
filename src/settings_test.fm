@@ -43,7 +43,7 @@ actions_shortcuts_do_not_collide :: proc(t: ^testing.T) {
 			if prev, dup := collections.get(&seen, k); dup {
 				testing.expectf(t, false, "actions {} and {} share shortcut", int(prev), int(a))
 			}
-			collections.set(&seen, k, a)
+			_ = collections.set(&seen, k, a)
 
 			for r in reserved {
 				testing.expectf(t, k != r, "action {} collides with reserved toolkit chord", int(a))

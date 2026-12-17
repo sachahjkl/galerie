@@ -47,11 +47,11 @@ Launch :: struct {
 launch :: proc(app: ^App, kind: Launch_Kind, target_path: string, id: string = "", name: string = "") {
 	heap := os.heap_allocator() // (the task frees what it is given: the heap's, whoever calls)
 	if app.headless {
-		collections.append(&app.opened, fmt.to_string("{}:{}", LAUNCH_KIND_NAMES[kind], target_path, allocator = heap))
+		_ = collections.append(&app.opened, fmt.to_string("{}:{}", LAUNCH_KIND_NAMES[kind], target_path, allocator = heap))
 	}
 	l, _ := memory.new(Launch, heap)
 	l^    = {.app, .kind, path = strings.clone(target_path, heap) or_else "", id = strings.clone(id, heap) or_else "", name = strings.clone(name, heap) or_else "", headless = app.headless}
-	if !tasks.add(&app.pool, launch_run, l) { launch_free(l) }
+	if !tasks.submit(&app.pool, launch_run, l) { launch_failed(l, 0) }
 }
 
 @(private = "file")

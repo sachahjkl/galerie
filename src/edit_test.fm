@@ -4,6 +4,7 @@
 
 #import "std:collections"
 fmt :: #import "std:format"
+#import "std:memory"
 #import "std:os"
 #import "std:path"
 #import "std:strings"
@@ -28,10 +29,11 @@ edit_shown :: proc(_: ^session.Session, app: ^App) -> bool {
 // The menu bar's Image menu flips the picture; Ctrl+Z puts it back, Ctrl+Y does it again; the file is untouched.
 @(test)
 the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
-	dir       := samples(t)
-	p         := sample_path(dir, .Dusk)
-	before, _ := fsx.read_all(p, context.temp_allocator)
-	s, app    := start(t, p)
+	dir := samples(t)
+	p := sample_path(dir, .Dusk)
+	before := testkit.read_fixture(t, p)
+	defer memory.free(before, os.heap_allocator())
+	s, app := start(t, p)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.click(s, "mb_image")
 	session.wait_text(s, "Flip left to right")
@@ -43,7 +45,8 @@ the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
 	testing.expect(t, !recipe_edited(app, p), "undone")
 	session.key(s, .Y, {.Ctrl})
 	testing.expect(t, recipe_of(app, p).flip.x, "done again")
-	after, _ := fsx.read_all(p, context.temp_allocator)
+	after := testkit.read_fixture(t, p)
+	defer memory.free(after, os.heap_allocator())
 	testing.expect(t, string(after) == string(before), "the file is untouched")
 }
 
@@ -242,8 +245,8 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 
 	for w in collections.to_slice(&app.export.written) {
 		testing.expect_value(t, path.parent(w), path.parent(fsx.path_join(out, "x", allocator = context.temp_allocator)))
-		data, read_ok := fsx.read_all(w, context.temp_allocator)
-		testing.expect(t, read_ok)
+		data := testkit.read_fixture(t, w)
+		defer memory.free(data, os.heap_allocator())
 		img, _, ok := image.decode(data, context.temp_allocator)
 		testing.expectf(t, ok && max(img.width, img.height) <= 100, "{}: {} × {}", w, img.width, img.height)
 		if strings.contains(w, "Harbour") {
@@ -333,13 +336,15 @@ an_export_never_writes_over_a_file :: proc(t: ^testing.T) {
 		session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "the export ends")
 	}
 
-	kept, _ := fsx.read_all(taken, context.temp_allocator)
+	kept := testkit.read_fixture(t, taken)
+	defer memory.free(kept, os.heap_allocator())
 	testing.expect_value(t, string(kept), "someone's file")
 	testing.expect_value(t, app.export.written.count, 2)
 
 	for w, i in collections.to_slice(&app.export.written) {
 		testing.expect_value(t, path.base_name(w), i == 0 ?"02 Harbour (2).jpg": "02 Harbour (3).jpg")
-		data, _ := fsx.read_all(w, context.temp_allocator)
+		data := testkit.read_fixture(t, w)
+		defer memory.free(data, os.heap_allocator())
 		info    := exif.read(data, context.temp_allocator)
 		testing.expectf(t, !info.gps && info.model == "", "{}: no place, no camera ({} {:q})", w, info.gps, info.model)
 	}
@@ -370,13 +375,14 @@ save_as_and_print :: proc(t: ^testing.T) {
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	recipe_set(app, current_path(app), {size = {120, 75}})
-	to := fmt.temp("{}/copy.webp", testkit.temp_folder(t, "galerie-save"))
+	extension := image.webp_available() ?"webp": "png"
+	to := fmt.temp("{}/copy.{}", testkit.temp_folder(t, "galerie-save"), extension)
 	testing.expect(t, save_as(app, current_path(app), to))
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "written")
-	data, read_ok := fsx.read_all(to, context.temp_allocator)
-	testing.expect(t, read_ok, "the copy is written")
+	data := testkit.read_fixture(t, to)
+	defer memory.free(data, os.heap_allocator())
 	img, _, ok := image.decode(data, context.temp_allocator)
-	if image.webp_available() { testing.expectf(t, ok && img.width == 120 && img.height == 75, "its size is the recipe's: {} × {}", img.width, img.height) }
+	testing.expectf(t, ok && img.width == 120 && img.height == 75, "its size is the recipe's: {} × {}", img.width, img.height)
 	session.key(s, .P, {.Ctrl})
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 }, "printed")
 }
@@ -426,10 +432,16 @@ the_picture_has_its_menu :: proc(t: ^testing.T) {
 // A picture whose name starts with a dot is listed only when asked (Ctrl+H).
 @(test)
 hidden_pictures_are_listed_when_asked :: proc(t: ^testing.T) {
-	dir     := samples(t)
-	data, _ := fsx.read_all(sample_path(dir, .Dusk), context.temp_allocator)
-	_        = os.write_entire_file(fmt.temp("{}/.hidden.png", dir), data)
-	s, app  := start(t, sample_path(dir, .Dusk))
+	dir := samples(t)
+	Copy :: struct { source, target: string, ok: bool }
+	fixture_copy := Copy {source = sample_path(dir, .Dusk), target = fmt.temp("{}/.hidden.png", dir)}
+	if !testkit.run_worker(t, proc(data: rawptr) {
+		fixture_copy := (^Copy)(data)
+		bytes := fsx.read_all(fixture_copy.source, context.temp_allocator) or { return }
+		fixture_copy.ok = os.write_entire_file(fixture_copy.target, bytes) == .None
+	}, &fixture_copy) do return
+	if !testing.expect(t, fixture_copy.ok, "the hidden fixture is written") do return
+	s, app := start(t, fixture_copy.source)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	n := app.folder.entries.count
 	session.key(s, .H, {.Ctrl})

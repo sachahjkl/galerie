@@ -111,7 +111,7 @@ prefs_open :: proc(p: ^config.Prefs, args: []string, read_file: bool = true, des
 	file_problems: collections.Array(string)
 	if read_file { _, file_problems = config.load_file(p, prefs_file(), .User) }
 	rest, problems = config.apply_args(p, args, context.temp_allocator)
-	collections.append_slice(&problems, collections.to_slice(&file_problems))
+	_ = collections.append_slice(&problems, collections.to_slice(&file_problems))
 	return
 }
 
@@ -133,7 +133,7 @@ prefs_read :: proc(p: ^config.Prefs, allocator: Allocator = context.allocator) -
 	raw_recent := config.string_of(p, RECENT_PREF)
 
 	for line in strings.lines_iterator(&raw_recent) {
-		if line != "" && s.recent.count < RECENT_KEPT { collections.append(&s.recent, strings.clone(line, allocator) or_else "") }
+		if line != "" && s.recent.count < RECENT_KEPT { _ = collections.append(&s.recent, strings.clone(line, allocator) or_else "") }
 	}
 
 	s.look         = prefs_page.appearance_read(p, allocator)

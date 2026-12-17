@@ -91,7 +91,7 @@ Export_Progress :: struct {
 
 export_start :: proc(app: ^App) {
 	app.export.written = collections.array_make(string, 0, os.heap_allocator())
-	tasks.start(&app.export.pool, {threads = 1})
+	tasks.start(&app.export.pool, {threads = 1, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 	app.export.form = {quality = 90, keep = true, longest = 2048}
 	ui.view_register(&app.views, EXPORT_VIEW, export_view, {title = i18n.later("Export"), icon = lucide.SHARE,
 			panel = {size_em = {34, 0}},
@@ -164,7 +164,7 @@ export_run :: proc(app: ^App, paths: []string, options: develop.Encode_Options, 
 	ex.generation += 1
 	r.generation   = ex.generation
 	ex.run, ex.done, ex.failed, ex.total, ex.stopping = r, 0, 0, len(paths), false
-	if !tasks.add(&ex.pool, export_work, r) {
+	if !tasks.submit(&ex.pool, export_work, r) {
 		ex.run = nil
 		run_free(r)
 		return false
@@ -195,7 +195,7 @@ export_work :: proc(data: rawptr) {
 		out, ok := export_one(r, it, heap)
 		// (a picture stopped midway is neither written nor failed: it is not counted)
 		if r.cancel.load(.Acquire) && !ok do break
-		if ok && out != "" { collections.append(&r.written, out) } else if !ok { r.failed += 1 }
+		if ok && out != "" { _ = collections.append(&r.written, out) } else if !ok { r.failed += 1 }
 		r.done = i + 1
 		// The result owns the last count. Trame rounds a progress report of 100% down to 90%.
 		if !r.print && r.done == len(r.items) do break
@@ -296,7 +296,7 @@ export_done :: proc(data: rawptr, _: u64) {
 	ex.done, ex.failed  = r.done, r.failed
 	written := collections.to_slice(&r.written)
 
-	for w in written { collections.append(&ex.written, strings.clone(w, heap) or_else "") }
+	for w in written { _ = collections.append(&ex.written, strings.clone(w, heap) or_else "") }
 
 	if len(written) > 0 {
 		memory.free(ex.last, heap)
@@ -405,9 +405,9 @@ export_from_form :: proc(app: ^App) -> bool {
 	f     := &app.export.form
 	paths := collections.array_make(string, app.folder.entries.count, context.temp_allocator)
 	if f.all == 1 {
-		for e in collections.to_slice(&app.folder.entries) { collections.append(&paths, e.path) }
+		for e in collections.to_slice(&app.folder.entries) { _ = collections.append(&paths, e.path) }
 	} else if p := current_path(app); p != "" {
-		collections.append(&paths, p)
+		_ = collections.append(&paths, p)
 	}
 	o := develop.Encode_Options {format = develop.Format(clamp(f.format, 0, len(develop.Format) - 1)), quality = int(f.quality), lossless = f.lossless}
 	// (a non-nil block says "keep": each picture's own is read with its file)

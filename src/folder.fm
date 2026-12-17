@@ -64,7 +64,7 @@ folder_list :: proc(app: ^App, target_path: string) {
 	f.listing = true
 	l, _     := memory.new(Listing, heap)
 	l^        = {.app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
-	if !tasks.add(&app.lister, listing_work, l) { listing_free(l) }
+	if !tasks.submit(&app.lister, listing_work, l) { listing_done(l, 0) }
 }
 
 // When the program ends: what waits is let go.
@@ -99,7 +99,7 @@ listing_work :: proc(data: rawptr) {
 		// (a hidden picture opened by its path is shown, its folder's other hidden ones not)
 		if !l.hidden && strings.has_prefix(fi.name, ".") && fullpath != opened { continue }
 		owned_full := strings.clone(fullpath, heap) or_else ""
-		collections.append(&list, Entry {
+		_ = collections.append(&list, Entry {
 				name = strings.clone(fi.name, heap) or_else "", path = owned_full, size = fi.size,
 				modified = fi.modified,
 				id       = hash.fnv64a(transmute([]u8) owned_full),
@@ -153,7 +153,7 @@ listing_done :: proc(data: rawptr, _: u64) {
 	folder_clear(f)
 	f.failed     = false
 	f.dir, l.dir = l.dir, ""
-	collections.append_slice(&f.entries, l.entries)
+	_ = collections.append_slice(&f.entries, l.entries)
 	memory.free(l.entries, os.heap_allocator())
 	l.entries   = nil
 	f.revision += 1

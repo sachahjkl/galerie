@@ -39,7 +39,7 @@ pictures_read :: proc(_: ^ui.Command_Palette, src: ^ui.Palette_Source, q: ui.Pal
 	items := collections.array_make(ui.Palette_Item, app.folder.entries.count, al)
 
 	for e, i in collections.to_slice(&app.folder.entries) {
-		collections.append(&items, ui.palette_item_clone({id = fmt.temp("{}", i), title = e.name, icon = lucide.IMAGE}, al))
+		_ = collections.append(&items, ui.palette_item_clone({id = fmt.temp("{}", i), title = e.name, icon = lucide.IMAGE}, al))
 	}
 
 	a.items = collections.to_slice(&items)

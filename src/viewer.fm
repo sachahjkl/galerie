@@ -76,7 +76,7 @@ stage_build :: proc(app: ^App, s: ^Slot, p: string, full: bool) {
 
 @(private = "file")
 picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
-	tex     := slot_texture(app, s)
+	tex     := s.texture
 	p       := &s.picture
 	q       := ((s.turn % 4) + 4) % 4
 	content := [2]f32 {f32(p.source.x), f32(p.source.y)}
@@ -131,7 +131,9 @@ picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edi
 	if edited { app.shown.on = false } else { pointer_pixel(app, s, q) }
 	// (a right press on the picture: its menu)
 	if res.box != nil && !app.edit.crop.on && ui.context_take(res.box) { picture_menu_open(app) }
-	if wait := slot_animate(app, s, app.playing); wait > 0 { ui.wake_within(&app.main.state, int(wait)) }
+	if app.playing && len(s.picture.frames) > 1 {
+		ui.wake_within(&app.main.state, int(max(f64(1), s.frame_due - ui.now_ms())))
+	}
 }
 
 // Where the preview puts the picture, as its draw will (from the box as the last frame laid it out).
