@@ -444,7 +444,7 @@ edit_done :: proc(data: rawptr, _: u64) {
 		}
 		if !j.undoing { undo_push(app, { kind = .Turn, path = j.path, quarters = j.quarters }, j.redoing) }
 	case .Copy:
-		if !j.ok || !platform.clipboard_set_later(app.main.win, {image = {rgba = j.rgba, size = j.size, png = j.png}}) {
+		if !j.ok || !platform.clipboard_set_later(app.main.win, { image = { rgba = j.rgba, size = j.size, png = j.png } }) {
 			say(app, i18n.tr("{} cannot be copied"), name)
 			return
 		}

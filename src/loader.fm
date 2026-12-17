@@ -169,7 +169,7 @@ slot_ask :: proc(app: ^App, target_path: string) -> ^Slot {
 	s.turn    = t_val
 	s.ticket, _ = memory.new(Load_Ticket, heap)
 	s.ticket.refs.store(2, .Relaxed)
-	_ = collections.set(&l.slots, s.path, s)
+	_       = collections.set(&l.slots, s.path, s)
 	job, _ := memory.new(Load_Job, heap)
 	job^    = {.app, ticket = s.ticket, path = strings.clone(target_path, heap) or_else "", max_side = l.max_side, headless = app.headless}
 	if !tasks.submit(&l.pool, load_work, job) {
@@ -223,7 +223,7 @@ loader_trim :: proc(app: ^App, want: []string) {
 		}
 
 		if oldest == nil do break
-		_ = collections.append(&gone, oldest)
+		_     = collections.append(&gone, oldest)
 		held -= slot_bytes(oldest)
 	}
 
@@ -265,7 +265,7 @@ loader_rename :: proc(app: ^App, from, to: string) {
 	collections.remove(&l.slots, from)
 	memory.free(s.path, heap)
 	s.path = strings.clone(to, heap) or_else ""
-	_ = collections.set(&l.slots, s.path, s)
+	_      = collections.set(&l.slots, s.path, s)
 }
 
 // Every slot let go (the folder is another; a file changed under the picture shown).

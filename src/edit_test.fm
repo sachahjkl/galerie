@@ -29,8 +29,8 @@ edit_shown :: proc(_: ^session.Session, app: ^App) -> bool {
 // The menu bar's Image menu flips the picture; Ctrl+Z puts it back, Ctrl+Y does it again; the file is untouched.
 @(test)
 the_menu_bar_edits_and_undo_redo :: proc(t: ^testing.T) {
-	dir := samples(t)
-	p := sample_path(dir, .Dusk)
+	dir    := samples(t)
+	p      := sample_path(dir, .Dusk)
 	before := testkit.read_fixture(t, p)
 	defer memory.free(before, os.heap_allocator())
 	s, app := start(t, p)
@@ -345,7 +345,7 @@ an_export_never_writes_over_a_file :: proc(t: ^testing.T) {
 		testing.expect_value(t, path.base_name(w), i == 0 ?"02 Harbour (2).jpg": "02 Harbour (3).jpg")
 		data := testkit.read_fixture(t, w)
 		defer memory.free(data, os.heap_allocator())
-		info    := exif.read(data, context.temp_allocator)
+		info := exif.read(data, context.temp_allocator)
 		testing.expectf(t, !info.gps && info.model == "", "{}: no place, no camera ({} {:q})", w, info.gps, info.model)
 	}
 }
@@ -376,7 +376,7 @@ save_as_and_print :: proc(t: ^testing.T) {
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	recipe_set(app, current_path(app), {size = {120, 75}})
 	extension := image.webp_available() ?"webp": "png"
-	to := fmt.temp("{}/copy.{}", testkit.temp_folder(t, "galerie-save"), extension)
+	to        := fmt.temp("{}/copy.{}", testkit.temp_folder(t, "galerie-save"), extension)
 	testing.expect(t, save_as(app, current_path(app), to))
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "written")
 	data := testkit.read_fixture(t, to)
@@ -436,10 +436,10 @@ hidden_pictures_are_listed_when_asked :: proc(t: ^testing.T) {
 	Copy :: struct { source, target: string, ok: bool }
 	fixture_copy := Copy {source = sample_path(dir, .Dusk), target = fmt.temp("{}/.hidden.png", dir)}
 	if !testkit.run_worker(t, proc(data: rawptr) {
-		fixture_copy := (^Copy)(data)
-		bytes := fsx.read_all(fixture_copy.source, context.temp_allocator) or { return }
-		fixture_copy.ok = os.write_entire_file(fixture_copy.target, bytes) == .None
-	}, &fixture_copy) do return
+			fixture_copy := (^Copy)(data)
+			bytes        := fsx.read_all(fixture_copy.source, context.temp_allocator) or { return }
+			fixture_copy.ok = os.write_entire_file(fixture_copy.target, bytes) == .None
+		}, &fixture_copy) do return
 	if !testing.expect(t, fixture_copy.ok, "the hidden fixture is written") do return
 	s, app := start(t, fixture_copy.source)
 	session.wait_until(s, app, shown_ready, "the picture is shown")

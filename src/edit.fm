@@ -235,7 +235,7 @@ edit_gpu_filters :: proc(app: ^App, gpu: develop.Recipe, out: []draw.Filter) -> 
 }
 
 edit_lut_upload :: proc(app: ^App) {
-	edit := &app.edit
+	edit         := &app.edit
 	lut, pending := edit.lut_pending.?
 	if !pending do return
 	edit.lut_pending = {}
@@ -245,7 +245,7 @@ edit_lut_upload :: proc(app: ^App) {
 	} else {
 		draw.lut_texture_update(&app.shared.r, edit.lut_tex, &lut)
 	}
-	edit.lut_table = lut
+	edit.lut_table    = lut
 	edit.lut_version += 1
 	host.host_settle(&app.main)
 }

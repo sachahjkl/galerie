@@ -171,10 +171,10 @@ the_metadata_kept_is_the_written_pictures :: proc(t: ^testing.T) {
 jpeg_of :: proc(tiff: []u8) -> []u8 {
 	b    := collections.array_make(u8, len(tiff) + 16, context.temp_allocator)
 	body := 2 + 6 + len(tiff)
-	_ = collections.append_slice(&b, []u8 {0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
-	_ = collections.append_slice(&b, transmute([]u8) string("Exif\x00\x00"))
-	_ = collections.append_slice(&b, tiff)
-	_ = collections.append_slice(&b, []u8 {0xFF, 0xD9})
+	_     = collections.append_slice(&b, []u8 {0xFF, 0xD8, 0xFF, 0xE1, u8(body >> 8), u8(body)})
+	_     = collections.append_slice(&b, transmute([]u8) string("Exif\x00\x00"))
+	_     = collections.append_slice(&b, tiff)
+	_     = collections.append_slice(&b, []u8 {0xFF, 0xD9})
 	return collections.to_slice(&b)
 }
 
@@ -201,7 +201,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 	exif_at, gps_at, ifd1_at := 50, 50 + 2 + 2 * 12 + 4, 0
 	ifd1_at   = gps_at + 2 + 3 * 12 + 4 + 3 * 8
 	thumb_at := ifd1_at + 2 + 2 * 12 + 4
-	_ = collections.append_slice(&b, []u8 {'I', 'I'})
+	_         = collections.append_slice(&b, []u8 {'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 3)
@@ -235,7 +235,7 @@ tiff_with_thumbnail :: proc() -> []u8 {
 tiff_with_orientation :: proc(o: int) -> []u8 {
 	model := "Galerie Test\x00"
 	b     := collections.array_make(u8, 64, context.temp_allocator)
-	_ = collections.append_slice(&b, []u8 {'I', 'I'})
+	_      = collections.append_slice(&b, []u8 {'I', 'I'})
 	put_u16le(&b, 42)
 	put_u32le(&b, 8)
 	put_u16le(&b, 2)

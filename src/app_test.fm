@@ -43,9 +43,9 @@ start :: proc(t: ^testing.T, path: string, size := [2]int { 1000, 700 }, prefs: 
 // desktop's: a CI runner without one is light, a developer's desktop may be dark, and a pixel test reads either.
 test_prefs :: proc(prefs: []string) -> []string {
 	out := collections.array_make(string, len(prefs) + 2, context.temp_allocator)
-	_ = collections.append(&out, "--pref")
-	_ = collections.append(&out, "appearance.mode=dark")
-	_ = collections.append_slice(&out, prefs)
+	_    = collections.append(&out, "--pref")
+	_    = collections.append(&out, "appearance.mode=dark")
+	_    = collections.append_slice(&out, prefs)
 	return collections.to_slice(&out)
 }
 
@@ -56,9 +56,9 @@ samples :: proc(t: ^testing.T) -> string {
 	Write :: struct { dir: string, ok: bool }
 	write := Write {.dir}
 	if testkit.run_worker(t, proc(data: rawptr) {
-		write := (^Write)(data)
-		write.ok = fixture.write_samples(write.dir)
-	}, &write) {
+			write   := (^Write)(data)
+			write.ok = fixture.write_samples(write.dir)
+		}, &write) {
 		testing.expect(t, write.ok, "the samples are written")
 	}
 	return dir
@@ -85,7 +85,7 @@ shown_at :: proc(s: ^session.Session, w: Index) -> bool { return w.app.index == 
 a_picture_opens_with_its_folder :: proc(t: ^testing.T) {
 	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Bubbles))
-	webp := image.webp_available()
+	webp   := image.webp_available()
 	bubbles_index := int(fixture.Sample.Bubbles) - (webp ?0: 1)
 	session.wait_until(s, Index {app, bubbles_index}, shown_at, "the animation is shown, in its place in the folder")
 	entries := collections.to_slice(&app.folder.entries)
@@ -245,9 +245,9 @@ a_picture_goes_to_the_trash_and_back :: proc(t: ^testing.T) {
 // R turns a JPEG in its metadata: its pixels' bytes are the same; Ctrl+Z turns it back.
 @(test)
 a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
-	dir := samples(t)
-	path := sample_path(dir, .Harbour)
-	heap := os.heap_allocator()
+	dir    := samples(t)
+	path   := sample_path(dir, .Harbour)
+	heap   := os.heap_allocator()
 	before := testkit.read_fixture(t, path)
 	defer memory.free(before, heap)
 	s, app := start(t, path)

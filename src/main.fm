@@ -58,8 +58,8 @@ run :: proc(given: []string) -> cli.Exit {
 			return .Done
 		case a == "--pref" && i + 1 < len(args):
 			i += 1
-			_ = collections.append(&prefs, "--pref")
-			_ = collections.append(&prefs, args[i])
+			_  = collections.append(&prefs, "--pref")
+			_  = collections.append(&prefs, args[i])
 			continue
 		case strings.has_prefix(a, "--pref="):
 			_ = collections.append(&prefs, a)

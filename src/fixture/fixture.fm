@@ -162,12 +162,12 @@ camera_jpeg :: proc(rgba: []u8, w, h: int) -> []u8 {
 	jpeg    := image.jpeg_encode(lying, 92, context.temp_allocator)
 	tiff    := camera_tiff()
 	out     := collections.array_make(u8, len(jpeg) + len(tiff) + 16, context.temp_allocator)
-	_ = collections.append_slice(&out, jpeg[:2])
-	n := 2 + 6 + len(tiff)
-	_ = collections.append_slice(&out, []u8 {0xFF, 0xE1, u8(n >> 8), u8(n)})
-	_ = collections.append_slice(&out, []u8 {'E', 'x', 'i', 'f', 0, 0})
-	_ = collections.append_slice(&out, tiff)
-	_ = collections.append_slice(&out, jpeg[2:])
+	_        = collections.append_slice(&out, jpeg[:2])
+	n       := 2 + 6 + len(tiff)
+	_        = collections.append_slice(&out, []u8 {0xFF, 0xE1, u8(n >> 8), u8(n)})
+	_        = collections.append_slice(&out, []u8 {'E', 'x', 'i', 'f', 0, 0})
+	_        = collections.append_slice(&out, tiff)
+	_        = collections.append_slice(&out, jpeg[2:])
 	return collections.to_slice(&out)
 }
 

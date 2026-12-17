@@ -43,10 +43,10 @@ Mode :: enum u8 {
 }
 
 App :: struct {
-	shared:       host.Shared,
-	main:         host.Host,
-	headless:     bool, // the tests: no window of the system, no system dialog, no file of the person's
-	frame:        u64,
+	shared:   host.Shared,
+	main:     host.Host,
+	headless: bool, // the tests: no window of the system, no system dialog, no file of the person's
+	frame:    u64,
 	frame_wall_ms: f64,
 	quit:         bool,
 	launch_after: string, // the program started again once this one ends (an update, Restart); owned
@@ -245,7 +245,7 @@ app_step :: proc(app: ^App) {
 }
 
 app_frame :: proc(app: ^App) {
-	monotonic_ms := i64(time.monotonic_now()) / i64(time.Millisecond)
+	monotonic_ms     := i64(time.monotonic_now()) / i64(time.Millisecond)
 	app.frame_wall_ms = f64(timefmt.utc_at_monotonic_ms(monotonic_ms))
 	host.host_frame(&app.main)
 }
@@ -421,7 +421,7 @@ clean_path :: proc(given: string, allocator: Allocator = context.temp_allocator)
 	if parts.count == 0 {
 		return prefix != "" ? (strings.clone(prefix, allocator) or_else ""): "."
 	}
-	b := strings.builder_make(0, allocator)
+	b   := strings.builder_make(0, allocator)
 	_, _ = strings.builder_write_string(&b, prefix)
 
 	for seg, idx in collections.to_slice(&parts) {
@@ -524,7 +524,7 @@ picture_arrived :: proc(app: ^App, s: ^Slot) {
 // The picture opened goes first in File > Recent (a preference galerie writes, files.recent).
 recent_note :: proc(app: ^App, target_path: string) {
 	lines := collections.array_make(string, RECENT_KEPT, context.temp_allocator)
-	_ = collections.append(&lines, target_path)
+	_      = collections.append(&lines, target_path)
 
 	for r in collections.to_slice(&app.settings.recent) {
 		if r != target_path && lines.count < RECENT_KEPT { _ = collections.append(&lines, r) }
