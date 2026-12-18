@@ -37,7 +37,7 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 		}
 		// Keep the photo docks mounted so settings do not change the saved workspace.
 		settings := app.settings_open
-		ui.next({width = ui.fill(), height = settings ? ui.px(0): ui.fill(), axis = .Y})
+		ui.next({width = ui.fill(), height = settings ?ui.px(0): ui.fill(), axis = .Y})
 		frame := ui.build_box(settings ? {.Clip}: {}, "###frame")
 		if ui.parent(frame) {
 			// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
@@ -107,10 +107,10 @@ strip_visible :: proc(app: ^App, full: bool) -> bool {
 // A tool for an action of the table: its glyph, its label and keys as its tip, its act name (the palette's Shift+Enter
 // on the action comes to it), lit while a switch is on.
 tool :: proc(app: ^App, a: Action, em: f32, text: string = "") {
-	c := ACTIONS[a]
-	icon  := text == "" ? c.icon: ""
+	c     := ACTIONS[a]
+	icon  := text == "" ?c.icon: ""
 	width := em * TOOL_EM
-	if text != "" { width = em * (a == .Fit ? 4.55: 3.2) }
+	if text != "" { width = em * (a == .Fit ?4.55: 3.2) }
 	ui.next({width = ui.px(width), height = ui.px(em * TOOL_EM), radius = em * 0.3})
 	sig := ui.button(c.id, text, icon, o = {face = .Ghost, tip = ui.command_tip(c), icon_font = ui.lucide_icons(), disabled = !action_enabled(app, a), lit = action_on(app, a)})
 	ui.act_command(sig.box, c.id)
@@ -119,10 +119,10 @@ tool :: proc(app: ^App, a: Action, em: f32, text: string = "") {
 
 @(private = "file")
 build_title :: proc(app: ^App, em: f32) {
-	width   := app.main.state.window_size.x / em
-	wide    := width >= 40
-	room    := width >= 28
-	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ? 2.75: 3.1
+	width      := app.main.state.window_size.x / em
+	wide       := width >= 40
+	room       := width >= 28
+	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ?2.75: 3.1
 	ui.next({width = ui.fill(), height = ui.px(em * height)})
 	if ui.title_bar("###titlebar") {
 		ui.space(ui.look_space(.Item))
@@ -170,13 +170,13 @@ build_title :: proc(app: ^App, em: f32) {
 photo_tools :: proc(app: ^App, em: f32) {
 	width := app.main.state.window_size.x
 	if bar := ui.prev_box("###photo_tools"); bar != nil { width = bar.size.x }
-	wide := width >= 44 * em
-	room := width >= 12 * em
-	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ? 2.65: 3.55
+	wide       := width >= 44 * em
+	room       := width >= 12 * em
+	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ?2.65: 3.55
 	ui.next({width = ui.fill(), height = ui.px(height * em), axis = .X, cross = .Center})
 	bar := ui.build_box({}, "###photo_tools")
 	if ui.parent(bar) {
-		ui.space(room ? ui.look_space(.Page): ui.look_space(.Item))
+		ui.space(room ?ui.look_space(.Page): ui.look_space(.Item))
 		ui.next({width = ui.fill(), height = ui.pct(1)})
 		ui.look_label(.Heading, fmt.temp("{}###photo_name", path.stem(current_path(app))))
 		if room && !strip_visible(app, false) && app.folder.entries.count > 1 {
@@ -196,14 +196,14 @@ photo_tools :: proc(app: ^App, em: f32) {
 			words := "—"
 			if content, view, ok := zoom_sizes(app); ok {
 				percent := int(math.round(ui.preview_fit(content, view, false) * app.preview.zoom * 100))
-				words = fmt.temp("{}%", percent)
+				words    = fmt.temp("{}%", percent)
 			}
 			ui.next({width = ui.px(3.3 * em), height = ui.pct(1), text_align = .Center})
 			ui.look_label(.Note, fmt.temp("{}###zoom_level", words))
 		}
 		if room { tool(app, .Zoom_In, em) }
 		if wide { tool(app, .Actual, em, "1:1") }
-		tool(app, .Fit, em, wide ? i18n.tr("Fit"): "")
+		tool(app, .Fit, em, wide ?i18n.tr("Fit"): "")
 		ui.space(ui.look_space(.Item))
 	}
 }

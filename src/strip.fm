@@ -11,7 +11,7 @@ ui :: #import "trame:ui"
 @(private = "file") STRIP_BORDER_GAP_PX :: 1
 
 folder_header :: proc(app: ^App, em: f32, filmstrip: bool) {
-	height: f32 = filmstrip ? 2.55: 3.55
+	height: f32 = filmstrip ?2.55: 3.55
 	if filmstrip && app.main.state.window_size.y < SHORT_WINDOW_EM * em { height = TOOL_EM }
 	ui.next({width = ui.fill(), height = ui.px(height * em)})
 	if ui.row(.Center) {
@@ -20,7 +20,7 @@ folder_header :: proc(app: ^App, em: f32, filmstrip: bool) {
 		if ui.tags("weak") { ui.label(lucide.FOLDER + "###folder_icon") }
 		ui.space(ui.look_space(.Item))
 		ui.next({width = ui.fill()})
-		role := filmstrip ? ui.Look_Text_Role.Body: .Heading
+		role := filmstrip ?ui.Look_Text_Role.Body: .Heading
 		ui.look_label(role, fmt.temp("{}###folder_name", path.base_name(app.folder.dir)))
 		if app.index >= 0 {
 			if ui.tags("weak") {
@@ -37,7 +37,7 @@ folder_header :: proc(app: ^App, em: f32, filmstrip: bool) {
 }
 
 strip_build :: proc(app: ^App, em: f32) {
-	height := math.round(em * (app.main.state.window_size.y < SHORT_WINDOW_EM * em ? 3.25: 6.7))
+	height := math.round(em * (app.main.state.window_size.y < SHORT_WINDOW_EM * em ?3.25: 6.7))
 	gap    := math.round(em * 0.46)
 	ui.next({width = ui.fill(), height = ui.px(height + gap)})
 	if ui.row() {
@@ -77,7 +77,7 @@ strip_cell :: proc(app: ^App, em: f32, index: int) {
 		}
 		if selected {
 			ui.next({fixed_x = 0, fixed_y = 0, fixed_w = side, fixed_h = side, .radius,
-				border = ui.color("accent"), border_width = STRIP_BORDER_PX})
+					border = ui.color("accent"), border_width = STRIP_BORDER_PX})
 			_ = ui.build_box({.Draw_Border}, "###strip_selected")
 		}
 	}

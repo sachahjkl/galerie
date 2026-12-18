@@ -37,7 +37,7 @@ settings_keys :: proc(app: ^App) {
 // The pages, their order and their icons: each a group of the registry (a name's first segment). The toolkit adds its
 // own: the licence, the installation, What's new, the diagnostics.
 @(private = "file")
-VIEWER_PREFS := [BACKDROP_PREF, STRIP_PREF, SORT_PREF, REVERSE_PREF, HIDDEN_PREF, WRAP_PREF]
+VIEWER_PREFS    := [BACKDROP_PREF, STRIP_PREF, SORT_PREF, REVERSE_PREF, HIDDEN_PREF, WRAP_PREF]
 SLIDESHOW_PREFS := [SLIDE_PREF]
 
 @(private = "file")
@@ -91,15 +91,15 @@ settings_task :: proc(category, name: string) -> string {
 @(private = "file")
 settings_lead :: proc(user: rawptr, category: string, em: f32) {
 	if category != "view" do return
-	app := (^App)(user)
-	slot := slot_of(app, current_path(app))
+	app    := (^App)(user)
+	slot   := slot_of(app, current_path(app))
 	sample := ui.frame_new(Picture_Draw)
 	sample^ = {}
 	if slot != nil && slot.state == .Ready && slot.texture != 0 {
 		sample^ = {texture = slot.texture, size = {f32(slot.picture.size.x), f32(slot.picture.size.y)}, opaque = slot.picture.opaque, checker = app.checker}
 	}
-	height := app.main.state.window_size.y / em
-	preview_em: f32 = height < SHORT_WINDOW_EM ? 3.8: height < 36 ? 6.5: 17
+	height         := app.main.state.window_size.y / em
+	preview_em: f32 = height < SHORT_WINDOW_EM ?3.8: height < 36 ?6.5: 17
 	ui.next({width = ui.fill(), height = ui.px(em * preview_em), bg = backdrop_color(app), radius = em * 0.3})
 	preview := ui.custom("###backdrop_preview", backdrop_preview, sample, {.Draw_Background, .Clip})
 	ui.a11y_default(preview, {role = .Image, name = i18n.tr("Photo backdrop preview")})

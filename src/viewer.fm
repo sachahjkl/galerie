@@ -26,14 +26,14 @@ OPENING_SHOWN_MS :: 150
 
 // Where the picture lay in the last frame, and what the pointer is on.
 Shown :: struct {
-	path:   string, // the picture (the slot's path, not owned)
-	lo, hi: [2]f32, // its place on the screen, in the screen's pixels, as the view shows it (turned)
-	view:   [2]f32, // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
+	path:    string, // the picture (the slot's path, not owned)
+	lo, hi:  [2]f32, // its place on the screen, in the screen's pixels, as the view shows it (turned)
+	view:    [2]f32, // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
 	content: [2]f32, // the size of the picture as it is shown, after its turn and edits
-	on:     bool, // the pointer is on it
-	at:     [2]int, // the pixel under the pointer, in the picture's own pixels (as its file says it is turned)
-	color:  [4]u8,
-	since:  f64, // ui clock, ms: when the picture shown was asked (for "Opening…")
+	on:      bool, // the pointer is on it
+	at:      [2]int, // the pixel under the pointer, in the picture's own pixels (as its file says it is turned)
+	color:   [4]u8,
+	since:   f64, // ui clock, ms: when the picture shown was asked (for "Opening…")
 }
 
 Picture_Draw :: struct {
@@ -146,9 +146,9 @@ where_it_lies :: proc(app: ^App, res: ui.Preview_Result, content: [2]f32) {
 	pan   := ui.preview_pan_clamp(app.preview.pan, shown, view, margins = true)
 	c     := (r.min + r.max) * 0.5 + pan
 	app.shown.lo, app.shown.hi = c - shown * 0.5, c + shown * 0.5
-	app.shown.view = view
+	app.shown.view    = view
 	app.shown.content = content
-	app.shown.on   = ui.pointer_on(res.box)
+	app.shown.on      = ui.pointer_on(res.box)
 }
 
 // The pixel under the pointer, in the picture's own pixels, and its colour (the frame shown).

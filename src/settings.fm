@@ -45,7 +45,7 @@ BACKDROP_NAMES := [Backdrop]string {.Theme = "theme", .Black = "black", .Grey = 
 standard_defaults :: proc() -> prefs_page.Standard_Defaults {
 	d := prefs_page.STANDARD_DEFAULTS
 	d.theme, d.app_name = "Galerie", APP_TITLE
-	d.mode, d.finish = "dark", "flat"
+	d.mode, d.finish    = "dark", "flat"
 	return d
 }
 

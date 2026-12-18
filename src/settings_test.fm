@@ -16,7 +16,7 @@ settings_open_on_the_viewer_and_preview_the_backdrop :: proc(t: ^testing.T) {
 	preview := session.wait_box(s, "backdrop_preview")
 	session.wait_text(s, "Light table")
 	session.wait_text(s, "Folder navigation")
-	at := preview.rect.min + {8, 8}
+	at     := preview.rect.min + {8, 8}
 	before := session.pixel(session.capture(s), int(at.x), int(at.y))
 	session.click_text(s, "White")
 	session.frames(s, 3)
@@ -39,9 +39,9 @@ the_settings_rail_keeps_search_and_shortcuts :: proc(t: ^testing.T) {
 	s, app := start(t, "", size = {320, 240})
 	session.key(s, .Comma, {.Ctrl})
 	session.wait_box(s, "backdrop_preview")
-	rail := session.wait_box(s, "prefs_rail_search")
-	body := session.get(s, "prefs_share")
-	scroll := session.get(s, "prefs_scroll")
+	rail     := session.wait_box(s, "prefs_rail_search")
+	body     := session.get(s, "prefs_share")
+	scroll   := session.get(s, "prefs_scroll")
 	backdrop := session.get(s, "set_view.backdrop")
 	testing.expect(t, body.rect.max.x <= app.main.state.window_size.x + 0.5, "the settings fit the window")
 	testing.expect(t, rail.rect.max.x <= body.rect.min.x + 0.5, "the search remains on the rail")

@@ -34,7 +34,7 @@ a_thumbnail_click_updates_the_host_title :: proc(t: ^testing.T) {
 	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))
 	session.wait_until(s, app, strip_border_in_view, "the current thumbnail is visible")
-	next := app.index + 1
+	next  := app.index + 1
 	entry := app.folder.entries.data[next]
 	session.click(s, fmt.temp("cell{}", entry.id))
 	testing.expect_value(t, app.index, next)
@@ -157,7 +157,7 @@ strip_border_in_view :: proc(s: ^session.Session, app: ^App) -> bool {
 	border := session.find(s, "strip_selected", within = cell)
 	strip  := session.find(s, "strip")
 	return border != nil && strip != nil && border.rect.min.x >= strip.rect.min.x &&
-		border.rect.max.x <= strip.rect.max.x && border.rect.max.x > border.rect.min.x
+	border.rect.max.x <= strip.rect.max.x && border.rect.max.x > border.rect.min.x
 }
 
 @(private = "file")
@@ -168,7 +168,7 @@ strip_border_pixels :: proc(t: ^testing.T, s: ^session.Session, accent: session.
 	lower  := [2]int {int(rect.min.x + 0.5), int(rect.min.y + 0.5)}
 	upper  := [2]int {int(rect.max.x + 0.5), int(rect.max.y + 0.5)}
 	inset  := (upper - lower) / 4
-	sides  := [4][2][2]int {
+	sides := [4][2][2]int {
 		{{lower.x + inset.x, lower.y + 1}, {upper.x - inset.x, lower.y + 2}},
 		{{lower.x + inset.x, upper.y - 2}, {upper.x - inset.x, upper.y - 1}},
 		{{lower.x + 1, lower.y + inset.y}, {lower.x + 2, upper.y - inset.y}},
@@ -179,7 +179,7 @@ strip_border_pixels :: proc(t: ^testing.T, s: ^session.Session, accent: session.
 
 	for side, index in sides {
 		length := (side[1].x - side[0].x) * (side[1].y - side[0].y)
-		ink := session.count_color(img, side[0], side[1], accent, 40)
+		ink    := session.count_color(img, side[0], side[1], accent, 40)
 		testing.expectf(t, ink * 10 >= length * 9, "the {} edge has {} of {} accent pixels", names[index], ink, length)
 	}
 
