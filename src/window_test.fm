@@ -49,6 +49,8 @@ the_compact_view_keeps_navigation_and_zoom :: proc(t: ^testing.T) {
 	session.key(s, .Right)
 	session.wait_until(s, app, shown_ready, "the next picture is shown")
 	testing.expect_value(t, app.index, 1)
+	session.wait_until(s, app, strip_border_in_view, "the strip follows the selection")
+	strip_border_pixels(t, s, {0xe0, 0xb2, 0x5a, 255})
 	session.key(s, .Equal)
 	testing.expect(t, app.preview.zoom > 1, "the zoom key works in a small window")
 }
@@ -105,38 +107,75 @@ a_thumbnail_drags_its_file_out :: proc(t: ^testing.T) {
 	if len(recorded) == 1 { testing.expect_value(t, recorded[0], e.path) }
 }
 
-// The mark stays visible over the thumbnail and follows keyboard navigation.
+// The border stays clear of the thumbnail and follows keyboard navigation.
 @(test)
-the_strip_marks_the_picture_shown_dark :: proc(t: ^testing.T) {
-	strip_marks_selection(t, {"--pref", "appearance.mode=dark"}, {0xe0, 0xb2, 0x5a, 255})
+the_strip_frames_the_picture_shown_dark :: proc(t: ^testing.T) {
+	strip_frames_selection(t, {"--pref", "appearance.mode=dark"}, {0xe0, 0xb2, 0x5a, 255})
 }
 
 @(test)
-the_strip_marks_the_picture_shown_light :: proc(t: ^testing.T) {
-	strip_marks_selection(t, {"--pref", "appearance.mode=light"}, {0x9a, 0x6a, 0x12, 255})
+the_strip_frames_the_picture_shown_light :: proc(t: ^testing.T) {
+	strip_frames_selection(t, {"--pref", "appearance.mode=light"}, {0x9a, 0x6a, 0x12, 255})
 }
 
 @(private = "file")
-strip_marks_selection :: proc(t: ^testing.T, prefs: []string, accent: session.Color) {
+strip_frames_selection :: proc(t: ^testing.T, prefs: []string, accent: session.Color) {
 	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Glass), prefs = prefs)
-	session.wait_until(s, app, strip_thumbs_ready, "the strip's thumbnails are drawn")
-	session.frames(s, 4)
+	session.wait_until(s, app, strip_border_in_view, "the selected thumbnail and border are visible")
 	entries := collections.to_slice(&app.folder.entries)
 	before  := app.index
-	cell    := session.get(s, fmt.temp("cell{}", entries[before].id))
-	mark    := session.get(s, "strip_selected", within = cell)
-	img     := session.capture(s)
-	r   := mark.rect
-	lo  := [2]int {int(r.min.x), int(r.min.y)}
-	hi  := [2]int {int(r.max.x), int(r.max.y)}
-	ink := session.count_color(img, lo, hi, accent, 40)
-	testing.expect(t, ink * 3 > (hi.x - lo.x) * (hi.y - lo.y), "the selection mark is drawn over the thumbnail")
+	strip_border_pixels(t, s, accent)
 	session.key(s, .Right)
 	session.wait_until(s, app, shown_ready, "the next picture is shown")
 	testing.expect_value(t, app.index, before + 1)
-	cell = session.get(s, fmt.temp("cell{}", entries[before + 1].id))
-	testing.expect(t, session.find(s, "strip_selected", within = cell) != nil, "the selection mark follows the picture")
+	session.wait_until(s, app, strip_border_in_view, "the next thumbnail and border are visible")
+	old := session.get(s, fmt.temp("cell{}", entries[before].id))
+	testing.expect(t, session.find(s, "strip_selected", within = old) == nil, "the previous thumbnail loses the border")
+	strip_border_pixels(t, s, accent)
+}
+
+@(private = "file")
+strip_border_in_view :: proc(s: ^session.Session, app: ^App) -> bool {
+	if !shown_ready(s, app) do return false
+	entry := app.folder.entries.data[app.index]
+	cell  := session.find(s, fmt.temp("cell{}", entry.id))
+	if cell == nil || session.find(s, "thumb", within = cell) == nil do return false
+	border := session.find(s, "strip_selected", within = cell)
+	strip  := session.find(s, "strip")
+	return border != nil && strip != nil && border.rect.min.x >= strip.rect.min.x &&
+		border.rect.max.x <= strip.rect.max.x && border.rect.max.x > border.rect.min.x
+}
+
+@(private = "file")
+strip_border_pixels :: proc(t: ^testing.T, s: ^session.Session, accent: session.Color) {
+	border := session.get(s, "strip_selected")
+	thumb  := session.get(s, "thumb", within = border.parent)
+	rect   := border.rect
+	lower  := [2]int {int(rect.min.x + 0.5), int(rect.min.y + 0.5)}
+	upper  := [2]int {int(rect.max.x + 0.5), int(rect.max.y + 0.5)}
+	inset  := (upper - lower) / 4
+	sides  := [4][2][2]int {
+		{{lower.x + inset.x, lower.y + 1}, {upper.x - inset.x, lower.y + 2}},
+		{{lower.x + inset.x, upper.y - 2}, {upper.x - inset.x, upper.y - 1}},
+		{{lower.x + 1, lower.y + inset.y}, {lower.x + 2, upper.y - inset.y}},
+		{{upper.x - 2, lower.y + inset.y}, {upper.x - 1, upper.y - inset.y}},
+	}
+	names := ["top", "bottom", "left", "right"]
+	img   := session.capture(s)
+
+	for side, index in sides {
+		length := (side[1].x - side[0].x) * (side[1].y - side[0].y)
+		ink := session.count_color(img, side[0], side[1], accent, 40)
+		testing.expectf(t, ink * 10 >= length * 9, "the {} edge has {} of {} accent pixels", names[index], ink, length)
+	}
+
+	testing.expect(t, thumb.rect.min.x - rect.min.x > 2 && rect.max.x - thumb.rect.max.x > 2 &&
+		thumb.rect.min.y - rect.min.y > 2 && rect.max.y - thumb.rect.max.y > 2, "the thumbnail is clear of all four edges")
+	middle := (lower.x + upper.x) / 2
+	gap    := session.pixel(img, middle, lower.y + 2)
+	ground := session.pixel(img, middle, lower.y - 1)
+	testing.expect_value(t, gap, ground)
 }
 
 // Every cell of the strip has its thumbnail.

@@ -2,7 +2,7 @@
 
 ## The strip
 
-- The folder and position sit above a row of square cells. The shown cell uses a filled background and a check mark.
+- The folder and position sit above a row of square cells. A thin accent border marks the shown cell.
   The wheel scrolls the row. A click shows a picture; a right click opens its menu; a drag takes its file out
   to another program (drag-out.md).
 - The row is the toolkit's `ui.cell_row` (it was galerie's own strip, moved to the toolkit): only the cells in view
@@ -12,8 +12,9 @@
 - The wheel over the strip is the strip's, never the picture's zoom: the toolkit gives the wheel to the innermost box
   under the pointer that scrolls, and the row is one. A vertical wheel moves the row across: a mouse has no other.
   The test `the_wheel_over_the_strip_scrolls_it` holds both.
-- The check mark draws over the corner of the thumbnail on a solid background. Its contrast does not depend on
-  the photo. The cell exposes its selection to assistive technology.
+- The toolkit draws the rounded border after the thumbnail. Every thumbnail keeps the same inset so that the
+  border has a clear gap and changing the selection does not resize the thumbnails. The cell exposes its selection
+  to assistive technology.
 - The folder grid is the browser. The filmstrip keeps the photo in view while the person browses nearby pictures.
 - The cell's children are built in `if ui.parent(cell) { ... }`. `if !ui.parent(cell) { return }` ends the parent at
   the end of the `if` (Formula's `deferred_none`): the children went to the row and lay at its left, one over another.

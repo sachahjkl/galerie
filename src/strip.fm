@@ -7,6 +7,9 @@ i18n :: #import "trame:i18n"
 lucide :: #import "trame:lucide"
 ui :: #import "trame:ui"
 
+@(private = "file") STRIP_BORDER_PX :: 2
+@(private = "file") STRIP_BORDER_GAP_PX :: 1
+
 folder_header :: proc(app: ^App, em: f32, filmstrip: bool) {
 	height: f32 = filmstrip ? 2.55: 3.55
 	if filmstrip && app.main.state.window_size.y < SHORT_WINDOW_EM * em { height = TOOL_EM }
@@ -51,9 +54,10 @@ strip_build :: proc(app: ^App, em: f32) {
 strip_cell :: proc(app: ^App, em: f32, index: int) {
 	entry    := app.folder.entries.data[index]
 	selected := index == app.index
+	radius   := em * 0.35
 	ui.cell_row_next(&app.strip, index)
-	ui.next_merge({radius = em * 0.32, bg = selected ? ui.color("selected background"): ui.Color {}})
-	cell := ui.build_box({.Clickable, .Draw_Hot_Effects, .Draw_Background}, fmt.temp("###cell{}", entry.id))
+	ui.next_merge({.radius})
+	cell := ui.build_box({.Clickable, .Draw_Hot_Effects}, fmt.temp("###cell{}", entry.id))
 	ui.a11y_default(cell, {name = entry.name})
 	signal := ui.signal(cell)
 	if signal.clicked { go_to(app, index) }
@@ -61,7 +65,7 @@ strip_cell :: proc(app: ^App, em: f32, index: int) {
 	drag_out_follow(app, cell, signal, entry.path)
 	if ui.parent(cell) {
 		side  := app.strip.cell
-		inset := math.round(em * 0.25)
+		inset := max(math.round(em * 0.25), STRIP_BORDER_PX + STRIP_BORDER_GAP_PX)
 		inner := side - 2 * inset
 		thumb := thumb_of(app, entry, inner * ui.scale())
 		ui.next({fixed_x = inset, fixed_y = inset, fixed_w = inner, fixed_h = inner, width = ui.px(inner), height = ui.px(inner)})
@@ -72,11 +76,9 @@ strip_cell :: proc(app: ^App, em: f32, index: int) {
 			if ui.tags("weak") { ui.label(lucide.IMAGE + "###placeholder") }
 		}
 		if selected {
-			mark := math.round(em * 1.26)
-			at   := side - mark - inset
-			ui.next({fixed_x = at, fixed_y = at, fixed_w = mark, fixed_h = mark, radius = mark / 2, text_pad = 0,
-				bg = ui.color("accent"), fg = ui.color("accent_text"), font = ui.lucide_icons(), font_size = em * 0.87, text_align = .Center})
-			_ = ui.build_box({.Draw_Text, .Draw_Background}, lucide.CHECK + "###strip_selected")
+			ui.next({fixed_x = 0, fixed_y = 0, fixed_w = side, fixed_h = side, .radius,
+				border = ui.color("accent"), border_width = STRIP_BORDER_PX})
+			_ = ui.build_box({.Draw_Border}, "###strip_selected")
 		}
 	}
 }
