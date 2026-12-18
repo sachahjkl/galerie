@@ -497,7 +497,7 @@ picture_changed :: proc(app: ^App) {
 	app.shown     = {}
 	app.slide_due = ui.now_ms() + app.settings.slide_ms
 	loader_follow(app)
-	app_title(app)
+	app_title_follow_picture(app)
 	if s := slot_of(app, current_path(app)); s != nil && s.state != .Asked { picture_arrived(app, s) }
 	host.host_settle(&app.main)
 }
@@ -546,12 +546,11 @@ mime_of :: proc(f: picture.Format) -> string {
 	return "application/octet-stream"
 }
 
-// The window's title: the picture's name.
 @(private = "file")
-app_title :: proc(app: ^App) {
+app_title_follow_picture :: proc(app: ^App) {
 	p     := current_path(app)
 	title := p == "" ?APP_TITLE: strings.concatenate([]string {path.base_name(p), " – ", APP_TITLE}, context.temp_allocator) or_else APP_TITLE
-	platform.set_title(app.main.win, title)
+	host.host_set_title(&app.main, title)
 }
 
 // Shows a message in the status bar for a few seconds.

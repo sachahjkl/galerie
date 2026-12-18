@@ -12,6 +12,9 @@ panel began, and the window's buttons sat beside the panel instead of at the win
 `the_title_bar_spans_the_window_above_the_details` holds the buttons at the window's right edge with the panel open.
 The headless window has the integrated title bar too, so the tests and the screenshots see what a person sees.
 
+Picture navigation asks `host.host_set_title` to apply the latest native title after the build. The build remains
+nonblocking: it does not enter the native title setter.
+
 - **Settings** (Ctrl+,): open on Viewer, with the photo display, folder order and slideshow controls grouped by task.
   The page uses the window width while the photo docks keep their layout. The backdrop preview uses the existing
   texture if a photo is ready, and a neutral tone target otherwise. It reads no file. The registry still drives

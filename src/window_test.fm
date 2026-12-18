@@ -30,6 +30,19 @@ the_title_bar_spans_the_window_above_the_details :: proc(t: ^testing.T) {
 }
 
 @(test)
+a_thumbnail_click_updates_the_host_title :: proc(t: ^testing.T) {
+	dir    := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, strip_border_in_view, "the current thumbnail is visible")
+	next := app.index + 1
+	entry := app.folder.entries.data[next]
+	session.click(s, fmt.temp("cell{}", entry.id))
+	testing.expect_value(t, app.index, next)
+	testing.expect_value(t, app.main.window_title.? or_else "", fmt.temp("{} – {}", entry.name, APP_TITLE))
+	testing.expect(t, !app.main.window_title_pending, "the host consumed the title request")
+}
+
+@(test)
 the_compact_view_keeps_navigation_and_zoom :: proc(t: ^testing.T) {
 	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk), size = {320, 240})
