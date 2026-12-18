@@ -2,8 +2,9 @@
 
 ## The strip
 
-- A row of square cells under the picture, the shown one framed and kept in the middle; the wheel scrolls it, a click
-  shows a picture, a right click opens its menu, a drag takes its file out to another program (drag-out.md).
+- The folder and position sit above a row of square cells. The shown cell uses a filled background and a check mark.
+  The wheel scrolls the row. A click shows a picture; a right click opens its menu; a drag takes its file out
+  to another program (drag-out.md).
 - The row is the toolkit's `ui.cell_row` (it was galerie's own strip, moved to the toolkit): only the cells in view
   are built, each at its own x; a folder of ten thousand pictures builds the same few cells as one of ten. Its state
   machine: following the picture shown, eased; a wheel makes it free, where the person put it, until another picture
@@ -11,14 +12,9 @@
 - The wheel over the strip is the strip's, never the picture's zoom: the toolkit gives the wheel to the innermost box
   under the pointer that scrolls, and the row is one. A vertical wheel moves the row across: a mouse has no other.
   The test `the_wheel_over_the_strip_scrolls_it` holds both.
-- The frame around the picture shown is a box built after the thumbnail, so it is drawn over it; the thumbnail is
-  inset by the frame's width and a pixel. A frame drawn by the cell itself (its custom draw) came before its children:
-  the thumbnail covered it. The pixel test `the_frame_of_the_picture_shown_is_on_every_side_*` reads its colour on the
-  four sides, dark and light.
-- The strip and its rule are a band (`strip_band_build`). The views' frame keeps a gutter of two pixels each side of a
-  side panel's divider, where the rule and the strip's ground stopped short of the divider. The window's frame box draws
-  them on in the gutters, under the views (`strip_band_draw`), up to `ui.view_dock_line`, the rule as `ui.hline` draws
-  it (`ui.machined_groove`).
+- The check mark draws over the corner of the thumbnail on a solid background. Its contrast does not depend on
+  the photo. The cell exposes its selection to assistive technology.
+- The folder grid is the browser. The filmstrip keeps the photo in view while the person browses nearby pictures.
 - The cell's children are built in `if ui.parent(cell) { ... }`. `if !ui.parent(cell) { return }` ends the parent at
   the end of the `if` (Formula's `deferred_none`): the children went to the row and lay at its left, one over another.
 

@@ -105,7 +105,6 @@ App :: struct {
 	size_form:    Size_Form, // the resize and canvas dialogs
 	rename_path:  string, // owned: the picture the rename prompt is for
 	paste_dir:    string, // owned: where the picture pasted goes, while the clipboard's answer comes
-	strip_band:   Strip_Band, // this build's strip band, for the frame's draw
 	turns:        collections.Map(string, int), // quarters a picture is turned in the view only, by path (keys owned)
 
 	// the view of them
@@ -346,6 +345,7 @@ app_free :: proc(app: ^App) {
 app_params :: proc(h: ^host.Host, bp: ^ui.Build_Params) {
 	app    := (^App)(h.user)
 	choice := prefs_page.appearance_choice(app.settings.look)
+	ui.set_app_look(&app.shared.theme, LIGHT_TABLE)
 	if ui.theme_show(&app.shared.theme, collections.to_slice(&app.themes_file.all), choice, &app.theme_shown, render.blend_space(&app.shared.r)) {
 		platform.set_dark_title(h.win, !app.theme_shown.light)
 		h.background = ui.theme_lookup(&app.shared.theme, {}, "background")

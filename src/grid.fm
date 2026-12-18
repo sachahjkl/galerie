@@ -1,7 +1,7 @@
 #module galerie
 
 // The grid: the folder's pictures as cards, rows of them in a virtual list (the toolkit's ui.vlist): only the rows in
-// view are built (src/md/features/grid.md). The arrows move the picture shown card by card, Enter or a double click
+// view are built (src/md/features/strip.md). The arrows move the picture shown card by card, Enter or a double click
 // shows it large; Ctrl and the wheel, or + and -, change the cards' size.
 
 #import "std:collections"
@@ -93,9 +93,9 @@ grid_ids :: proc(g: ^Grid_View, f: ^Folder, cols: int) {
 card :: proc(app: ^App, at: int, side, height, em: f32) {
 	e     := app.folder.entries.data[at]
 	shown := at == app.index
-	ui.next({width = ui.px(side), height = ui.px(height), axis = .Y, radius = em * 0.4, bg = shown ?ui.color("track"): ui.Color {}})
+	ui.next({width = ui.px(side), height = ui.px(height), axis = .Y, radius = em * 0.32, bg = shown ?ui.color("selected background"): ui.Color {}})
 	b := ui.build_box({.Clickable, .Draw_Hot_Effects, .Draw_Background}, fmt.temp("###card{}", e.id))
-	ui.a11y_default(b, {role = .Button, name = e.name})
+	ui.a11y_default(b, {role = .Button, name = e.name, selected = shown})
 	sig := ui.signal(b)
 	if sig.clicked { go_to(app, at) }
 	if sig.double_clicked {

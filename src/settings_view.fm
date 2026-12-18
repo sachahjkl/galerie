@@ -7,14 +7,26 @@
 
 #import "std:collections"
 #import "std:os"
+draw :: #import "trame:draw"
 i18n :: #import "trame:i18n"
 lucide :: #import "trame:lucide"
 prefs_page :: #import "trame:prefs_page"
 ui :: #import "trame:ui"
 
 settings_toggle :: proc(app: ^App) {
-	app.settings_open = !app.settings_open
-	if app.settings_open { prefs_page.focus_search(&app.settings_page) }
+	if app.settings_open {
+		settings_close(app)
+	} else {
+		prefs_page.show(&app.settings_page, &app.prefs, settings_options(app), "view")
+		prefs_page.focus_search(&app.settings_page)
+		app.settings_open = true
+	}
+	ui.wake_within(&app.main.state, 1)
+}
+
+settings_close :: proc(app: ^App) {
+	prefs_page.flush(&app.settings_page)
+	app.settings_open = false
 }
 
 // Escape goes back, unless an editor of a preference has the keyboard (Escape gives it back to the list first).
@@ -25,16 +37,21 @@ settings_keys :: proc(app: ^App) {
 // The pages, their order and their icons: each a group of the registry (a name's first segment). The toolkit adds its
 // own: the licence, the installation, What's new, the diagnostics.
 @(private = "file")
-SETTINGS_PAGES := [10]prefs_page.Page_Info {
-	{category = "general", title = i18n.later("General"), icon = lucide.SETTINGS},
-	{category = "view", title = i18n.later("Pictures"), icon = lucide.IMAGE},
+VIEWER_PREFS := [BACKDROP_PREF, STRIP_PREF, SORT_PREF, REVERSE_PREF, HIDDEN_PREF, WRAP_PREF]
+SLIDESHOW_PREFS := [SLIDE_PREF]
+
+@(private = "file")
+SETTINGS_PAGES := [11]prefs_page.Page_Info {
+	{category = "view", title = i18n.later("Viewer"), icon = lucide.IMAGE, names = VIEWER_PREFS[:], heading = i18n.later("PHOTOS")},
+	{category = "slideshow", title = i18n.later("Slideshow"), icon = lucide.PLAY, names = SLIDESHOW_PREFS[:]},
+	{category = "general", title = i18n.later("General"), icon = lucide.SETTINGS, heading = i18n.later("APPLICATION")},
 	{category = "appearance", title = i18n.later("Appearance"), icon = lucide.PALETTE},
 	{category = "window", title = i18n.later("Window"), icon = lucide.APP_WINDOW},
-	{category = "scrolling", title = i18n.later("Scrolling"), icon = lucide.MOUSE},
+	{category = "keys", title = i18n.later("Keyboard shortcuts"), icon = lucide.COMMAND},
+	{category = "update", title = i18n.later("Updates"), icon = lucide.DOWNLOAD},
+	{category = "scrolling", title = i18n.later("Scrolling"), icon = lucide.MOUSE, heading = i18n.later("ADVANCED")},
 	{category = "input", title = i18n.later("Input"), icon = lucide.KEYBOARD},
 	{category = "timing", title = i18n.later("Delays and menus"), icon = lucide.TIMER},
-	{category = "keys", title = i18n.later("Keys"), icon = lucide.COMMAND},
-	{category = "update", title = i18n.later("Updates"), icon = lucide.DOWNLOAD},
 	{category = "rendering", title = i18n.later("Rendering"), icon = lucide.MONITOR},
 }
 
@@ -48,12 +65,65 @@ settings_build :: proc(app: ^App) {
 settings_options :: proc(app: ^App) -> prefs_page.Page_Options {
 	return {
 		user = app, changed = settings_changed,
+		title_scale = 1.65, page_margin = 1.4, nav_height = 2.15, row_pad = 0.72, value_width = 23,
+		task = settings_task, page_lead = settings_lead,
 		updater = app.updates.updater, restart = proc(user: rawptr) { app_restart((^App)(user)) },
 		pages = SETTINGS_PAGES[:], icon_font = ui.lucide_icons(), search_icon = lucide.SEARCH, reset_icon = lucide.ROTATE_CCW,
 		file    = app.prefs_path,
 		version = APP_TITLE + " " + APP_VERSION,
 		themes = collections.to_slice(&app.themes_file.all), themes_light = app.theme_shown.light, themes_file = &app.themes_file,
 		changelog = &app.changelog, licence = &app.licence, install = &app.install, diagnostics = prefs_page.diagnostics_of(&app.main),
+	}
+}
+
+@(private = "file")
+settings_task :: proc(category, name: string) -> string {
+	if category == "view" {
+		switch name {
+		case BACKDROP_PREF, STRIP_PREF: return i18n.tr("Light table")
+		case SORT_PREF, REVERSE_PREF, HIDDEN_PREF, WRAP_PREF: return i18n.tr("Folder navigation")
+		}
+	}
+	if category == "slideshow" do return i18n.tr("Playback")
+	return ""
+}
+
+@(private = "file")
+settings_lead :: proc(user: rawptr, category: string, em: f32) {
+	if category != "view" do return
+	app := (^App)(user)
+	slot := slot_of(app, current_path(app))
+	sample := ui.frame_new(Picture_Draw)
+	sample^ = {}
+	if slot != nil && slot.state == .Ready && slot.texture != 0 {
+		sample^ = {texture = slot.texture, size = {f32(slot.picture.size.x), f32(slot.picture.size.y)}, opaque = slot.picture.opaque, checker = app.checker}
+	}
+	height := app.main.state.window_size.y / em
+	preview_em: f32 = height < SHORT_WINDOW_EM ? 3.8: height < 36 ? 6.5: 17
+	ui.next({width = ui.fill(), height = ui.px(em * preview_em), bg = backdrop_color(app), radius = em * 0.3})
+	preview := ui.custom("###backdrop_preview", backdrop_preview, sample, {.Draw_Background, .Clip})
+	ui.a11y_default(preview, {role = .Image, name = i18n.tr("Photo backdrop preview")})
+	ui.space(ui.look_space(.Group))
+}
+
+@(private = "file")
+backdrop_preview :: proc(box: ^ui.Box, user: rawptr, dc: ^draw.Context) {
+	sample := (^Picture_Draw)(user)
+	middle := draw.rect_center(box.rect)
+	room   := draw.rect_size(box.rect) * 0.79
+	if sample.texture != 0 {
+		half := sample.size * ui.preview_fit(sample.size, room, false) * 0.5
+		picture_draw(dc, {middle - half, middle + half}, sample)
+		return
+	}
+	// A neutral target makes the background comparable before a photo is opened.
+	tones := [5]draw.Color {{0.04, 0.04, 0.04, 1}, {0.24, 0.24, 0.24, 1}, {0.49, 0.49, 0.49, 1}, {0.73, 0.73, 0.73, 1}, {0.95, 0.95, 0.95, 1}}
+	cell  := min(room.x / f32(len(tones)), room.y * 0.63)
+	start := middle - [2]f32 {cell * f32(len(tones)) * 0.5, cell * 0.5}
+
+	for tone, index in tones {
+		at := start + [2]f32 {cell * f32(index), 0}
+		draw.rect(dc, {at, at + cell}, tone)
 	}
 }
 

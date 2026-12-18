@@ -24,6 +24,16 @@ menu_bar :: proc(app: ^App, em: f32) {
 	if m := ui.menu_bar_button(fmt.temp("{}###mb_image", i18n.tr("Image"))); ui.menu(m, em * MENU_WIDTH_EM) { image_menu(app) }
 }
 
+menu_compact :: proc(app: ^App, em: f32) {
+	menu := ui.menu_bar_button(fmt.temp("{}###mb_compact", i18n.tr("Menu")))
+	if ui.menu(menu, em * MENU_WIDTH_EM) {
+		if ui.menu_submenu(i18n.tr("File")) { file_menu(app) }
+		if ui.menu_submenu(i18n.tr("Edit")) { edit_menu(app) }
+		if ui.menu_submenu(i18n.tr("View")) { view_menu(app) }
+		if ui.menu_submenu(i18n.tr("Image")) { image_menu(app) }
+	}
+}
+
 @(private = "file")
 file_menu :: proc(app: ^App) {
 	item(app, .Open)

@@ -43,15 +43,15 @@ info_toggle :: proc(app: ^App) {
 @(private = "file")
 info_view :: proc(_: ^ui.View, app: ^App) {
 	em := ui.font_size()
-	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
-	scroll := ui.build_box({.Clip, .View_Scroll_Y, .View_Clamp_Y, .Allow_Overflow_Y, .Scrollbar_Left}, "###info_scroll")
+	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y, bg = ui.color("card background")})
+	scroll := ui.build_box({.Draw_Background, .Clip, .View_Scroll_Y, .View_Clamp_Y, .Allow_Overflow_Y}, "###info_scroll")
 	if ui.parent(scroll) {
 		ui.next({width = ui.fill(), height = ui.children_sum()})
 		if ui.row() {
-			ui.space(ui.SPACE_3)
+			ui.space(ui.look_space(.Page))
 			ui.next({width = ui.fill(), height = ui.children_sum(), axis = .Y})
 			if ui.column() { info_body(app, em) }
-			ui.space(ui.SPACE_3)
+			ui.space(ui.look_space(.Page))
 		}
 	}
 }
@@ -66,19 +66,32 @@ info_body :: proc(app: ^App, em: f32) {
 		if ui.tags("weak") { ui.label(fmt.temp("{}###info_none", i18n.tr("No picture is open."))) }
 		return
 	}
+	ready := s != nil && s.state == .Ready
+	if ready {
+		p := &s.picture
+		heading(i18n.tr("Histogram"), em)
+		h := ui.frame_new(Histogram_Draw)
+		h^ = {counts = &p.histogram.counts, most = p.histogram.most}
+		ui.next({width = ui.fill(), height = ui.px(math.round(em * 6.7))})
+		graph := ui.custom("###histogram", histogram_draw, h)
+		ui.a11y_default(graph, {role = .Image, name = i18n.tr("Histogram")})
+		camera(p.meta, em)
+	}
 	heading(i18n.tr("File"), em)
-	field(i18n.tr("Name"), path.base_name(p_path), "name")
-	// (its name: the whole path is a key away, Ctrl+Shift+C)
-	field(i18n.tr("Folder"), path.base_name(path.parent(p_path)), "folder")
+	if app.mode != .Picture || app.edit.crop.on { field(i18n.tr("Name"), path.base_name(p_path), "name") }
+	if ready {
+		p := &s.picture
+		ui.next({width = ui.fill(), height = ui.px(em * 2.15), flags = {.Selectable}})
+		ui.look_label(.Heading, fmt.temp("{} × {}###dimensions", p.source.x, p.source.y))
+		field(i18n.tr("Kind"), fmt.temp("{} · {:.1f} MP", format_name(p.format), f64(p.source.x) * f64(p.source.y) / 1e6), "kind")
+	}
 	if app.index >= 0 && app.index < app.folder.entries.count {
 		e := app.folder.entries.data[app.index]
 		field(i18n.tr("Size"), timefmt.size(e.size), "size")
 		field(i18n.tr("Changed"), timefmt.moment(f64(e.modified), app.frame_wall_ms, timefmt.local_offset_minutes()), "changed")
 	}
-	if s == nil || s.state != .Ready do return
+	if !ready do return
 	p := &s.picture
-	field(i18n.tr("Kind"), format_name(p.format), "kind")
-	field(i18n.tr("Pixels"), fmt.temp("{} × {} ({:.1f} MP)", p.source.x, p.source.y, f64(p.source.x * p.source.y) / 1e6), "pixels")
 	if p.size != p.source { field(i18n.tr("Shown at"), fmt.temp("{} × {}", p.size.x, p.size.y), "reduced") }
 	if len(p.frames) > 1 {
 		total := 0
@@ -88,13 +101,6 @@ info_body :: proc(app: ^App, em: f32) {
 		field(i18n.tr("Animation"), fmt.temp(i18n.tr("{} frames, {:.1f} s"), len(p.frames), f64(total) / 1000), "frames")
 	}
 	if !p.opaque { field(i18n.tr("Transparency"), i18n.tr("yes"), "alpha") }
-	camera(p.meta, em)
-	heading(i18n.tr("Histogram"), em)
-	h := ui.frame_new(Histogram_Draw)
-	h^ = {counts = &p.histogram.counts, most = p.histogram.most}
-	ui.next({width = ui.fill(), height = ui.px(math.round(em * 6)), radius = em * 0.3, bg = ui.color("well")})
-	hb := ui.custom("###histogram", histogram_draw, h, {.Draw_Background})
-	ui.a11y_default(hb, {role = .Image, name = i18n.tr("Histogram")})
 	pixel_field(app, em)
 }
 
@@ -112,14 +118,20 @@ camera :: proc(m: exif.Info, em: f32) {
 		_ = collections.append(&words, f)
 	}
 	if m.bias != 0 { _ = collections.append(&words, fmt.temp("{:+.2g} EV", m.bias)) }
-	device := strings.trim_space(strings.concatenate([]string {m.make, " ", m.model}, context.temp_allocator) or_else "")
-	// (many cameras repeat their make in their model: "Canon Canon EOS R6")
-	if m.make != "" && strings.has_prefix(m.model, m.make) { device = m.model }
-	if device == "" && words.count == 0 && m.taken == "" && !m.gps && m.artist == "" && m.copyright == "" { return }
+	// A manufacturer's legal name can hide the camera model in the inspector.
+	device := strings.trim_space(m.model)
+	if device == "" { device = strings.trim_space(m.make) }
+	if device == "" && m.lens == "" && words.count == 0 && m.taken == "" && !m.gps && m.artist == "" && m.copyright == "" && m.software == "" && m.description == "" && m.flash < 0 { return }
 	heading(i18n.tr("Camera"), em)
-	if device != "" { field(i18n.tr("Camera"), device, "device") }
+	if device != "" {
+		ui.next({width = ui.fill(), font_size = em * 1.3})
+		_ = ui.paragraph(fmt.temp("{}###device", device))
+	}
 	if m.lens != "" { field(i18n.tr("Lens"), m.lens, "lens") }
-	if words.count > 0 { field(i18n.tr("Exposure"), strings.join(collections.to_slice(&words), " · ", context.temp_allocator) or_else "", "exposure") }
+	if words.count > 0 {
+		ui.next({width = ui.fill()})
+		_ = ui.paragraph(fmt.temp("{}###exposure", strings.join(collections.to_slice(&words), " · ", context.temp_allocator) or_else ""))
+	}
 	if m.flash >= 0 { field(i18n.tr("Flash"), m.flash & 1 != 0 ?i18n.tr("fired"): i18n.tr("did not fire"), "flash") }
 	if m.taken != "" { field(i18n.tr("Taken"), taken_words(m.taken), "taken") }
 	if m.software != "" { field(i18n.tr("Software"), m.software, "software") }
@@ -149,16 +161,9 @@ place_words :: proc(lat, lon: f64) -> string {
 pixel_field :: proc(app: ^App, em: f32) {
 	// (only where a pointer can be on the picture's own pixels: not over the grid or the settings, where "Point at the
 	// picture" asked for what cannot be done, nor over an edited picture, whose pixels are the worker's)
-	if app.settings_open || app.mode != .Picture || recipe_edited(app, current_path(app)) { return }
-	heading(i18n.tr("Under the pointer"), em)
 	sh := app.shown
-	if !sh.on {
-		if ui.tags("weak") {
-			ui.next({width = ui.fill()})
-			ui.label(fmt.temp("{}###pixel_none", i18n.tr("Point at the picture")))
-		}
-		return
-	}
+	if !sh.on || app.settings_open || app.mode != .Picture || recipe_edited(app, current_path(app)) { return }
+	heading(i18n.tr("Under the pointer"), em)
 	c := sh.color
 	ui.next({width = ui.fill(), height = ui.px(em * 1.8)})
 	if ui.row(.Center) {
@@ -175,10 +180,10 @@ pixel_field :: proc(app: ^App, em: f32) {
 
 @(private = "file")
 heading :: proc(text: string, em: f32) {
-	ui.space(ui.SPACE_2)
-	ui.next({width = ui.fill(), font_size = em * 0.8})
-	if ui.tags("weak") { ui.label(fmt.temp("{}###h_{}", strings.to_upper(text, context.temp_allocator) or_else text, text)) }
-	ui.space(ui.SPACE_1)
+	ui.space(ui.look_space(.Group))
+	ui.next({width = ui.fill(), height = ui.px(em * 1.65)})
+	if ui.tags("weak") { ui.look_label(.Note, fmt.temp("{}###h_{}", strings.to_upper(text, context.temp_allocator) or_else text, text)) }
+	ui.space(ui.look_space(.Item))
 }
 
 // A line: what it is, and its value (selectable, to copy it).
@@ -187,7 +192,7 @@ field :: proc(label, value, id: string) {
 	em := ui.font_size()
 	ui.next({width = ui.fill(), axis = .X, height = ui.children_sum()})
 	if ui.row() {
-		ui.next({width = ui.px(em * 6.2)})
+		ui.next({width = ui.px(em * 5.2)})
 		if ui.tags("weak") { ui.label(fmt.temp("{}###l_{}", label, id)) }
 		ui.next({width = ui.fill()})
 		_ = ui.paragraph(fmt.temp("{}###v_{}", value, id))

@@ -1,12 +1,11 @@
 #module galerie
 
-// The window, built each frame from the App: the title bar (the window's own, with the menus and the tools), the last
-// crash's bar, then the views' frame around the picture or the grid (or the settings, or the empty view) and the strip
-// under the picture, and the status bar. The details are a panel of the views' frame, between the two bars. Full screen keeps the picture alone. A frame computes
-// nothing in proportion to the folder: the strip and the grid build the cells in view only.
+// The title bar holds navigation. The photo toolbar and the filmstrip sit outside the stage.
+// Full screen keeps the picture alone.
 
 fmt :: #import "std:format"
 #import "std:path"
+#import "std:math"
 crash_bar :: #import "trame:crash_bar"
 host :: #import "trame:host"
 i18n :: #import "trame:i18n"
@@ -15,10 +14,9 @@ prefs_page :: #import "trame:prefs_page"
 ui :: #import "trame:ui"
 
 // The heights of the bars, in ems.
-TOOL_EM :: 2.1
+TOOL_EM :: 2.2
 STATUS_EM :: 1.9
-// Logical pixels past the machined halo's reach before the title bar's rule.
-HALO_ROOM_PX :: 2
+SHORT_WINDOW_EM :: 24
 
 view_build :: proc(h: ^host.Host, _: host.Vec2) {
 	app       := (^App)(h.user)
@@ -35,14 +33,12 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 	if ui.parent(page) {
 		if !full {
 			build_title(app, em)
-			ui.hline(ui.fill())
 			crash_bar.bar(&app.crash_bar, {name = APP_TITLE, version = APP_VERSION, repository = "sachahjkl/galerie"})
 		}
-		ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
-		frame := ui.build_box({}, "###frame")
-		// (the strip's band goes on under the dividers' gutters: drawn from here, under the views)
-		app.strip_band = {}
-		frame.custom, frame.custom_user = strip_band_draw, &app.strip_band
+		// Keep the photo docks mounted so settings do not change the saved workspace.
+		settings := app.settings_open
+		ui.next({width = ui.fill(), height = settings ? ui.px(0): ui.fill(), axis = .Y})
+		frame := ui.build_box(settings ? {.Clip}: {}, "###frame")
 		if ui.parent(frame) {
 			// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
 			if ui.views_frame(&app.views) {
@@ -63,16 +59,21 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 				paste_follow(app)
 				edit_gesture_follow(app)
 				export_follow(app)
-				ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
-				if ui.column() { build_body(app, em, full) }
+				if !settings && !app.settings_open {
+					ui.next({width = ui.fill(), height = ui.fill(), axis = .Y})
+					if ui.column() { build_body(app, em, full) }
+				}
 				menus_build(app, em)
 				about_modal_build(app)
 				// (the install's dialog and the settings' Installation page; headless, nothing is read or offered)
 				install_follow(app)
 			}
 		}
+		if settings && app.settings_open {
+			app.shown.on = false
+			settings_build(app)
+		}
 		if !full {
-			ui.hline(ui.fill())
 			build_status(app, em)
 		}
 	}
@@ -82,72 +83,78 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 @(private = "file")
 build_body :: proc(app: ^App, em: f32, full: bool) {
 	// (the viewer says what the pointer is on; another body has no picture under it)
-	if app.settings_open || app.mode == .Grid { app.shown.on = false }
+	if app.mode == .Grid { app.shown.on = false }
 	switch {
-	case app.settings_open:
-		settings_build(app)
 	case current_path(app) == "" && app.folder.entries.count == 0:
 		empty_view(app)
 	case app.mode == .Grid:
+		if !full { folder_header(app, em, false) }
 		grid_build(app, em)
 	case:
-		viewer_build(app, em, full)
-		if app.settings.strip && !full && app.folder.entries.count > 1 { strip_band_build(app, em) }
+		if !full && !app.edit.crop.on { photo_tools(app, em) }
+		viewer_build(app)
+		if strip_visible(app, full) {
+			folder_header(app, em, true)
+			strip_build(app, em)
+		}
 	}
+}
+
+strip_visible :: proc(app: ^App, full: bool) -> bool {
+	return app.mode == .Picture && app.settings.strip && !full && app.folder.entries.count > 1
 }
 
 // A tool for an action of the table: its glyph, its label and keys as its tip, its act name (the palette's Shift+Enter
 // on the action comes to it), lit while a switch is on.
-@(private = "file")
-tool :: proc(app: ^App, a: Action, em: f32) {
+tool :: proc(app: ^App, a: Action, em: f32, text: string = "") {
 	c := ACTIONS[a]
-	ui.next({width = ui.px(em * TOOL_EM), height = ui.px(em * TOOL_EM), radius = em * 0.4})
-	sig := ui.button(c.id, icon = c.icon, o = {tip = ui.command_tip(c), icon_font = ui.lucide_icons(), disabled = !action_enabled(app, a), lit = action_on(app, a)})
+	icon  := text == "" ? c.icon: ""
+	width := em * TOOL_EM
+	if text != "" { width = em * (a == .Fit ? 4.55: 3.2) }
+	ui.next({width = ui.px(width), height = ui.px(em * TOOL_EM), radius = em * 0.3})
+	sig := ui.button(c.id, text, icon, o = {face = .Ghost, tip = ui.command_tip(c), icon_font = ui.lucide_icons(), disabled = !action_enabled(app, a), lit = action_on(app, a)})
 	ui.act_command(sig.box, c.id)
 	if sig.clicked { action_run(app, a) }
 }
 
 @(private = "file")
 build_title :: proc(app: ^App, em: f32) {
-	ui.next({width = ui.fill(), height = ui.px(ui.dense(em * TOOL_EM) + 2 * (ui.MACHINED_OVERFLOW_PX + HALO_ROOM_PX) * ui.scale())})
+	width   := app.main.state.window_size.x / em
+	wide    := width >= 40
+	room    := width >= 28
+	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ? 2.75: 3.1
+	ui.next({width = ui.fill(), height = ui.px(em * height)})
 	if ui.title_bar("###titlebar") {
-		ui.space(ui.SPACE_2)
+		ui.space(ui.look_space(.Item))
 		ui.logo("###logo", em * 1.3)
-		ui.space(ui.ICON_GAP)
-		if !app.settings_open {
+		if wide && !app.settings_open {
+			ui.next({width = ui.px(em * 4.7), height = ui.pct(1)})
+			ui.look_label(.Body, APP_TITLE + "###brand")
+			ui.space(ui.look_space(.Control))
 			menu_bar(app, em)
-			ui.space(ui.CONTROL_GAP)
-		}
-		// the title: what is shown; its empty part moves the window
-		title := APP_TITLE
-		switch {
-		case app.settings_open: title = i18n.tr("Settings")
-		case current_path(app) != "": title = path.base_name(current_path(app))
-		case app.folder.dir != "": title = path.base_name(app.folder.dir)
+		} else if !app.settings_open {
+			menu_compact(app, em)
 		}
 		ui.next({width = ui.fill(), height = ui.pct(1)})
-		ui.label(fmt.temp("{}###title", title))
+		if app.settings_open {
+			ui.look_label(.Body, fmt.temp("{}###title", i18n.tr("Settings")))
+		} else {
+			_ = ui.build_box({}, "###title_space")
+		}
 		if app.settings_open {
 			ui.next({width = ui.px(em * TOOL_EM), height = ui.px(em * TOOL_EM), radius = em * 0.4})
-			if ui.button("back", icon = lucide.ARROW_LEFT, o = { tip = ui.key_tip(i18n.tr("Back to the pictures"), { .Escape, {} }), icon_font = ui.lucide_icons() }).clicked { app.settings_open = false }
+			if ui.button("back", icon = lucide.ARROW_LEFT, o = { tip = ui.key_tip(i18n.tr("Back to the pictures"), { .Escape, {} }), icon_font = ui.lucide_icons() }).clicked { settings_close(app) }
 		} else {
 			tool(app, .Open, em)
-			if current_path(app) != "" || app.folder.entries.count > 0 {
-				ui.space(ui.CONTROL_GAP)
-				tool(app, .Previous, em)
-				tool(app, .Next, em)
-				ui.space(ui.CONTROL_GAP)
-				tool(app, .Rotate_Left, em)
-				tool(app, .Rotate_Right, em)
-				tool(app, .Crop, em)
-				tool(app, .Adjust, em)
-				tool(app, .Trash, em)
-				ui.space(ui.CONTROL_GAP)
+			if room && (current_path(app) != "" || app.folder.entries.count > 0) {
+				if wide { ui.space(ui.look_space(.Control)) }
 				tool(app, .Grid, em)
 				tool(app, .Info, em)
 			}
-			ui.space(ui.CONTROL_GAP)
-			tool(app, .Settings, em)
+			if room {
+				ui.space(ui.CONTROL_GAP)
+				tool(app, .Settings, em)
+			}
 		}
 		// (the window's own buttons at its edge; the system's title bar has its own, and window_buttons draws nothing then)
 		if app.settings.system_title {
@@ -156,6 +163,48 @@ build_title :: proc(app: ^App, em: f32) {
 			ui.space(ui.TOOL_GAP)
 			ui.window_buttons()
 		}
+	}
+}
+
+@(private = "file")
+photo_tools :: proc(app: ^App, em: f32) {
+	width := app.main.state.window_size.x
+	if bar := ui.prev_box("###photo_tools"); bar != nil { width = bar.size.x }
+	wide := width >= 44 * em
+	room := width >= 12 * em
+	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ? 2.65: 3.55
+	ui.next({width = ui.fill(), height = ui.px(height * em), axis = .X, cross = .Center})
+	bar := ui.build_box({}, "###photo_tools")
+	if ui.parent(bar) {
+		ui.space(room ? ui.look_space(.Page): ui.look_space(.Item))
+		ui.next({width = ui.fill(), height = ui.pct(1)})
+		ui.look_label(.Heading, fmt.temp("{}###photo_name", path.stem(current_path(app))))
+		if room && !strip_visible(app, false) && app.folder.entries.count > 1 {
+			tool(app, .Previous, em)
+			tool(app, .Next, em)
+			ui.space(ui.look_space(.Control))
+		}
+		if wide {
+			tool(app, .Rotate_Left, em)
+			tool(app, .Rotate_Right, em)
+			tool(app, .Crop, em)
+			tool(app, .Adjust, em)
+			ui.space(ui.look_space(.Group))
+		}
+		if room { tool(app, .Zoom_Out, em) }
+		if wide {
+			words := "—"
+			if content, view, ok := zoom_sizes(app); ok {
+				percent := int(math.round(ui.preview_fit(content, view, false) * app.preview.zoom * 100))
+				words = fmt.temp("{}%", percent)
+			}
+			ui.next({width = ui.px(3.3 * em), height = ui.pct(1), text_align = .Center})
+			ui.look_label(.Note, fmt.temp("{}###zoom_level", words))
+		}
+		if room { tool(app, .Zoom_In, em) }
+		if wide { tool(app, .Actual, em, "1:1") }
+		tool(app, .Fit, em, wide ? i18n.tr("Fit"): "")
+		ui.space(ui.look_space(.Item))
 	}
 }
 
@@ -179,7 +228,8 @@ build_status :: proc(app: ^App, em: f32) {
 					switch {
 					case app.settings_open:
 					case app.folder.listing && n == 0: msg = i18n.tr("Reading the folder…")
-					case n > 0 && app.index >= 0: msg = fmt.temp(i18n.tr("{} of {}"), app.index + 1, n)
+					case n > 0 && app.index >= 0 && !strip_visible(app, false) && app.mode != .Grid:
+						msg = fmt.temp(i18n.tr("{} of {}"), app.index + 1, n)
 					}
 					if app.slideshow { msg = fmt.temp(i18n.tr("{} · slideshow"), msg) }
 					if recipe_edited(app, current_path(app)) { msg = fmt.temp(i18n.tr("{} · edited, the file unchanged"), msg) }

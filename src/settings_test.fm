@@ -4,7 +4,57 @@
 fmt :: #import "std:format"
 #import "std:strings"
 #import "std:testing"
+session :: #import "trame:testkit/session"
 ui :: #import "trame:ui"
+
+@(test)
+settings_open_on_the_viewer_and_preview_the_backdrop :: proc(t: ^testing.T) {
+	dir    := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.key(s, .Comma, {.Ctrl})
+	preview := session.wait_box(s, "backdrop_preview")
+	session.wait_text(s, "Light table")
+	session.wait_text(s, "Folder navigation")
+	at := preview.rect.min + {8, 8}
+	before := session.pixel(session.capture(s), int(at.x), int(at.y))
+	session.click_text(s, "White")
+	session.frames(s, 3)
+	after := session.pixel(session.capture(s), int(at.x), int(at.y))
+	testing.expect_value(t, app.settings.backdrop, .White)
+	testing.expect(t, after[0] > before[0] + 100, "the preview updates with the backdrop")
+	session.click(s, "nav1")
+	session.wait_text(s, "Slideshow delay")
+	session.key(s, .Escape)
+	session.wait_box(s, "stage")
+	testing.expect(t, info_shown(app), "the photo panel retains its state")
+	session.key(s, .Comma, {.Ctrl})
+	session.wait_box(s, "backdrop_preview")
+	session.key(s, .F1)
+	session.wait_text(s, "Galerie's keys")
+}
+
+@(test)
+the_settings_rail_keeps_search_and_shortcuts :: proc(t: ^testing.T) {
+	s, app := start(t, "", size = {320, 240})
+	session.key(s, .Comma, {.Ctrl})
+	session.wait_box(s, "backdrop_preview")
+	rail := session.wait_box(s, "prefs_rail_search")
+	body := session.get(s, "prefs_share")
+	scroll := session.get(s, "prefs_scroll")
+	backdrop := session.get(s, "set_view.backdrop")
+	testing.expect(t, body.rect.max.x <= app.main.state.window_size.x + 0.5, "the settings fit the window")
+	testing.expect(t, rail.rect.max.x <= body.rect.min.x + 0.5, "the search remains on the rail")
+	testing.expect(t, backdrop.rect.min.y < scroll.rect.max.y, "the preview leaves space for the backdrop setting")
+	session.click(s, "prefs_rail_search")
+	session.wait_box(s, "prefs_query")
+	session.type_text(s, "slideshow delay")
+	session.wait_text(s, "Slideshow delay")
+	testing.expect(t, session.find(s, "backdrop_preview") == nil, "search keeps only matching settings")
+	session.key(s, .Escape)
+	session.frames(s, 2)
+	testing.expect(t, !app.settings_open, "Escape returns to the viewer")
+}
 
 // Every preference of galerie's own has its line in docs/configuration.md.
 @(test)

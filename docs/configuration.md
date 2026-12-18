@@ -2,9 +2,11 @@
 
 The settings (Ctrl+,) write `$XDG_CONFIG_HOME/FromentSoftware/Galerie/prefs` on Linux and
 `%APPDATA%\FromentSoftware\Galerie\prefs` on Windows. `--pref name=value` sets one for a run only.
+The settings open on Viewer. Its preview shows the selected photo backdrop.
 
 The look, the text, the scrolling, the input, the delays, the rendering, the keys, the updates and the messages are
-trame's standard settings (its docs/settings.md). galerie's own:
+Trame's standard settings (its docs/settings.md). Galerie defaults to dark mode and a flat finish.
+Galerie's own settings:
 
 | Name | Default | What it does |
 |---|---|---|

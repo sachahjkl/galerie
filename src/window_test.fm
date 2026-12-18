@@ -1,7 +1,6 @@
 #module galerie
 
-// The window's frame: the title bar across the whole window above the details' panel, the strip's wheel, the frame
-// around the picture shown in the strip.
+// The title bar over the details, the strip's wheel, and the strip's selection.
 
 #import "std:collections"
 fmt :: #import "std:format"
@@ -28,6 +27,30 @@ the_title_bar_spans_the_window_above_the_details :: proc(t: ^testing.T) {
 	testing.expectf(t, close.rect.max.x >= w - 0.5, "the close button at the window's right edge: {} of {}", close.rect.max.x, w)
 	testing.expectf(t, panel.rect.min.y >= bar.rect.max.y, "the details under the title bar: {} vs {}", panel.rect.min.y, bar.rect.max.y)
 	testing.expectf(t, panel.rect.min.x > close.rect.min.x - 2 * (close.rect.max.x - close.rect.min.x) || panel.rect.max.x >= w - 0.5, "the panel at the right edge: {}..{}", panel.rect.min.x, panel.rect.max.x)
+}
+
+@(test)
+the_compact_view_keeps_navigation_and_zoom :: proc(t: ^testing.T) {
+	dir    := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk), size = {320, 240})
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	session.frames(s, 3)
+	stage := session.get(s, "stage")
+	fit   := session.get(s, "fit")
+	menu  := session.get(s, "mb_compact")
+	close := session.get(s, "wb_close")
+	strip := session.get(s, "strip")
+	testing.expect(t, stage.rect.max.y - stage.rect.min.y >= 48, "the picture has usable height")
+	testing.expectf(t, fit.rect.max.x <= stage.rect.max.x + 0.5,
+		"Fit stays inside the main view: {} <= {}", fit.rect.max.x, stage.rect.max.x)
+	testing.expect(t, menu.rect.max.x < app.main.state.window_size.x, "the menu stays inside the window")
+	testing.expect(t, close.rect.max.x <= app.main.state.window_size.x + 0.5, "Close stays inside the window")
+	testing.expect(t, strip.rect.min.y >= stage.rect.max.y, "the filmstrip stays below the picture")
+	session.key(s, .Right)
+	session.wait_until(s, app, shown_ready, "the next picture is shown")
+	testing.expect_value(t, app.index, 1)
+	session.key(s, .Equal)
+	testing.expect(t, app.preview.zoom > 1, "the zoom key works in a small window")
 }
 
 // A folder of `n` small pictures, for a strip longer than the window.
@@ -82,49 +105,38 @@ a_thumbnail_drags_its_file_out :: proc(t: ^testing.T) {
 	if len(recorded) == 1 { testing.expect_value(t, recorded[0], e.path) }
 }
 
-// The frame of the picture shown is drawn over its thumbnail: its colour on all four sides, dark and light.
+// The mark stays visible over the thumbnail and follows keyboard navigation.
 @(test)
-the_frame_of_the_picture_shown_is_on_every_side_dark :: proc(t: ^testing.T) {
-	// (dark said, never the system's: a CI runner without a desktop setting is light, a developer's desktop may be dark)
-	frame_on_every_side(t, {"--pref", "appearance.mode=dark"}, {0xe0, 0xb2, 0x5a, 255}, "strip_frame_dark.png")
+the_strip_marks_the_picture_shown_dark :: proc(t: ^testing.T) {
+	strip_marks_selection(t, {"--pref", "appearance.mode=dark"}, {0xe0, 0xb2, 0x5a, 255})
 }
 
 @(test)
-the_frame_of_the_picture_shown_is_on_every_side_light :: proc(t: ^testing.T) {
-	frame_on_every_side(t, {"--pref", "appearance.mode=light"}, {0x9a, 0x6a, 0x12, 255}, "strip_frame_light.png")
+the_strip_marks_the_picture_shown_light :: proc(t: ^testing.T) {
+	strip_marks_selection(t, {"--pref", "appearance.mode=light"}, {0x9a, 0x6a, 0x12, 255})
 }
 
 @(private = "file")
-frame_on_every_side :: proc(t: ^testing.T, prefs: []string, accent: session.Color, shot: string) {
+strip_marks_selection :: proc(t: ^testing.T, prefs: []string, accent: session.Color) {
 	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Glass), prefs = prefs)
 	session.wait_until(s, app, strip_thumbs_ready, "the strip's thumbnails are drawn")
 	session.frames(s, 4)
 	entries := collections.to_slice(&app.folder.entries)
-	e       := entries[app.index]
-	cell    := session.get(s, fmt.temp("cell{}", e.id))
+	before  := app.index
+	cell    := session.get(s, fmt.temp("cell{}", entries[before].id))
+	mark    := session.get(s, "strip_selected", within = cell)
 	img     := session.capture(s)
-	session.save_png(s, shot)
-	r    := cell.rect
-	ring := int(ring_px())
-	lo   := [2]int {int(r.min.x + 0.5), int(r.min.y + 0.5)}
-	hi   := [2]int {int(r.max.x + 0.5), int(r.max.y + 0.5)}
-	// (the middle half of each side, half the frame's width inside its edge)
-	w4, h4 := (hi.x - lo.x) / 4, (hi.y - lo.y) / 4
-	at     := ring / 2
-	sides := [4][2][2]int {
-		{{lo.x + w4, lo.y + at}, {hi.x - w4, lo.y + at + 1}},
-		{{lo.x + w4, hi.y - 1 - at}, {hi.x - w4, hi.y - at}},
-		{{lo.x + at, lo.y + h4}, {lo.x + at + 1, hi.y - h4}},
-		{{hi.x - 1 - at, lo.y + h4}, {hi.x - at, hi.y - h4}},
-	}
-	names := ["top", "bottom", "left", "right"]
-
-	for side, i in sides {
-		n   := session.count_color(img, side[0], side[1], accent, 40)
-		all := (side[1].x - side[0].x) * (side[1].y - side[0].y)
-		testing.expectf(t, n * 10 >= all * 9, "the frame's {} side shows {} of {} pixels", names[i], n, all)
-	}
+	r   := mark.rect
+	lo  := [2]int {int(r.min.x), int(r.min.y)}
+	hi  := [2]int {int(r.max.x), int(r.max.y)}
+	ink := session.count_color(img, lo, hi, accent, 40)
+	testing.expect(t, ink * 3 > (hi.x - lo.x) * (hi.y - lo.y), "the selection mark is drawn over the thumbnail")
+	session.key(s, .Right)
+	session.wait_until(s, app, shown_ready, "the next picture is shown")
+	testing.expect_value(t, app.index, before + 1)
+	cell = session.get(s, fmt.temp("cell{}", entries[before + 1].id))
+	testing.expect(t, session.find(s, "strip_selected", within = cell) != nil, "the selection mark follows the picture")
 }
 
 // Every cell of the strip has its thumbnail.

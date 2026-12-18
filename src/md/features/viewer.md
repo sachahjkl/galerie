@@ -3,8 +3,9 @@
 ## The gestures
 
 The toolkit's `ui.image_view` zooms around the pointer. A drag can bring an edge to the centre, even when the picture
-fits. A double click switches between fit and one to one. The bar shows the zoom with
-−, +, 1:1 and Fit. galerie adds its keys (`no_keys`: the arrows go through the folder, not across the picture):
+fits. A double click switches between fit and one to one. The photo toolbar groups zoom and edit commands outside
+the image so they never cover the pixels. When the window narrows, the menus and shortcuts keep the commands that
+leave the toolbar. Galerie adds its keys (`no_keys`: the arrows go through the folder, not across the picture):
 
 - 0 fits; 1 shows one pixel of the picture per pixel of the screen; 2 fills the window (cut at its sides); + and −.
   The toolkit's boxes are in the screen's pixels: one to one is `1 / fit`, as its own 1:1 button, at any scale of the
@@ -21,6 +22,8 @@ A small picture is never blown up to fit: it shows at its pixels, centred.
   looks at pixels. Below, smooth, with mipmaps when reduced.
 - A picture with transparency lies on grey squares (a 2 × 2 texture tiled, drawn sharp), on the backdrop the settings
   choose: the theme's, or a neutral black, grey or white that does not tint what is seen.
+- The default look is a dark light table. The image uses the recessed palette surface; the toolbar and browser use
+  the page surface. The two surfaces separate roles without rules. The palette and the backdrop stay selectable.
 
 ## The pixel under the pointer
 

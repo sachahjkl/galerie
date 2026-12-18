@@ -29,13 +29,13 @@ Shown :: struct {
 	path:   string, // the picture (the slot's path, not owned)
 	lo, hi: [2]f32, // its place on the screen, in the screen's pixels, as the view shows it (turned)
 	view:   [2]f32, // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
+	content: [2]f32, // the size of the picture as it is shown, after its turn and edits
 	on:     bool, // the pointer is on it
 	at:     [2]int, // the pixel under the pointer, in the picture's own pixels (as its file says it is turned)
 	color:  [4]u8,
 	since:  f64, // ui clock, ms: when the picture shown was asked (for "Opening…")
 }
 
-@(private = "file")
 Picture_Draw :: struct {
 	texture:  render.Texture,
 	checker:  render.Texture,
@@ -45,17 +45,17 @@ Picture_Draw :: struct {
 	filter_n: int,
 }
 
-viewer_build :: proc(app: ^App, _: f32, full: bool) {
+viewer_build :: proc(app: ^App) {
 	p := current_path(app)
 	s := slot_of(app, p)
 	if app.shown.path != p { app.shown = { path = p, since = ui.now_ms() } }
 	ui.next({width = ui.fill(), height = ui.fill(), bg = backdrop_color(app), axis = .Y})
 	stage := ui.build_box({.Draw_Background, .Clip}, "###stage")
-	if ui.parent(stage) { stage_build(app, s, p, full) }
+	if ui.parent(stage) { stage_build(app, s, p) }
 }
 
 @(private = "file")
-stage_build :: proc(app: ^App, s: ^Slot, p: string, full: bool) {
+stage_build :: proc(app: ^App, s: ^Slot, p: string) {
 	switch {
 	case s == nil || s.state == .Asked:
 		wait := ui.now_ms() - app.shown.since
@@ -70,12 +70,12 @@ stage_build :: proc(app: ^App, s: ^Slot, p: string, full: bool) {
 		ui.next({width = ui.fill(), height = ui.fill()})
 		_ = ui.empty_state("###failed", e)
 	case:
-		picture_build(app, s, full)
+		picture_build(app, s)
 	}
 }
 
 @(private = "file")
-picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
+picture_build :: proc(app: ^App, s: ^Slot) {
 	tex     := s.texture
 	p       := &s.picture
 	q       := ((s.turn % 4) + 4) % 4
@@ -101,17 +101,17 @@ picture_build :: proc(app: ^App, s: ^Slot, full: bool) {
 	if app.edit.crop.on { crop_bar(app) }
 	ui.next({width = ui.fill(), height = ui.fill()})
 	area := ui.build_box({}, "###picture_area")
-	if ui.parent(area) { picture_area(app, s, d, content, edited, q, full) }
+	if ui.parent(area) { picture_area(app, s, d, content, edited, q) }
 }
 
 // The picture in its area, and what is over it: the crop's frame, the drag of its file, its menu.
 @(private = "file")
-picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edited: bool, q: int, full: bool) {
+picture_area :: proc(app: ^App, s: ^Slot, d: ^Picture_Draw, content: [2]f32, edited: bool, q: int) {
 	ui.next({width = ui.fill(), height = ui.fill()})
 	// The slot owns the turn. Only zoom and pan carry over to the next frame.
 	view := ui.Image_View {preview = app.preview, turns = q}
 	result := ui.image_view("###picture", &view, content, {paint = picture_draw, user = d},
-		o = {buttons = !full && !app.slideshow && !app.edit.crop.on, no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
+		o = {no_keys = true, zoom_max = ZOOM_MOST, shift_wheel_free = true})
 	app.preview = view.preview
 	res        := result.preview
 	where_it_lies(app, res, q % 2 == 1 ? [2]f32 {content.y, content.x}: content)
@@ -147,6 +147,7 @@ where_it_lies :: proc(app: ^App, res: ui.Preview_Result, content: [2]f32) {
 	c     := (r.min + r.max) * 0.5 + pan
 	app.shown.lo, app.shown.hi = c - shown * 0.5, c + shown * 0.5
 	app.shown.view = view
+	app.shown.content = content
 	app.shown.on   = ui.pointer_on(res.box)
 }
 
@@ -175,7 +176,6 @@ pointer_pixel :: proc(app: ^App, s: ^Slot, q: int) {
 	if o + 3 < len(px) { sh.color = { px[o], px[o + 1], px[o + 2], px[o + 3] } }
 }
 
-@(private = "file")
 picture_draw :: proc(dc: ^draw.Context, rect: ui.Rect, user: rawptr) {
 	d := (^Picture_Draw)(user)
 	if d.texture == 0 do return
@@ -197,7 +197,7 @@ picture_draw :: proc(dc: ^draw.Context, rect: ui.Rect, user: rawptr) {
 // The colour behind the picture.
 backdrop_color :: proc(app: ^App) -> Maybe(ui.Color) {
 	switch app.settings.backdrop {
-	case .Theme: return ui.color("background")
+	case .Theme: return ui.color("well")
 	case .Black: return ui.Color {0, 0, 0, 1}
 	case .Grey: return ui.Color {0.18, 0.18, 0.18, 1}
 	case .White: return ui.Color {1, 1, 1, 1}
@@ -240,14 +240,9 @@ zoom_by :: proc(app: ^App, factor: f32) {
 	ui.preview_zoom_to(&app.preview, app.preview.zoom * factor, ui.PREVIEW_ZOOM_MIN, 1e9, {})
 }
 
-@(private = "file")
 zoom_sizes :: proc(app: ^App) -> (content, view: [2]f32, ok: bool) {
-	s := slot_of(app, current_path(app))
-	if s == nil || s.state != .Ready do return
-	p      := s.picture
-	content = {f32(p.source.x), f32(p.source.y)}
-	if ((s.turn % 4) + 4) % 2 == 1 { content = { content.y, content.x } }
-	view = app.shown.view
+	if app.shown.path != current_path(app) do return
+	content, view = app.shown.content, app.shown.view
 	return content, view, view.x > 0 && view.y > 0 && content.x > 0 && content.y > 0
 }
 

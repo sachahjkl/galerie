@@ -12,8 +12,10 @@ panel began, and the window's buttons sat beside the panel instead of at the win
 `the_title_bar_spans_the_window_above_the_details` holds the buttons at the window's right edge with the panel open.
 The headless window has the integrated title bar too, so the tests and the screenshots see what a person sees.
 
-- **Settings** (Ctrl+,): `prefs_page`, the toolkit's standard settings and galerie's (docs/configuration.md); the
-  themes as cards, galerie's own first: a neutral dark that does not tint a picture, a gilded accent.
+- **Settings** (Ctrl+,): open on Viewer, with the photo display, folder order and slideshow controls grouped by task.
+  The page uses the window width while the photo docks keep their layout. The backdrop preview uses the existing
+  texture if a photo is ready, and a neutral tone target otherwise. It reads no file. The registry still drives
+  search, shortcuts and linked settings from the command palette.
 - **The palette** (Ctrl+K): every command and setting; `@` the folder's pictures by name (Ctrl+G).
 - **The keys' sheet** (F1), the context menus, Open with (`ui.Open_With`), the system's shell acts (`ui.Shell_Menu`).
 - **One window per person** (`trame:instance`): a second start hands its path to the first.
