@@ -43,16 +43,32 @@ as the Windows check. Only a native Mac can run the packaged app. CI uses Trame'
 metadata drives both the DMG and its install test. The test uses an ad hoc signature and does not require notarization.
 
 Launch Services delivers documents to the window through the host after it polls AppKit. The same callback handles
-launch-time and later requests. A legacy process serial number in the argument list is launch metadata.
+launch-time and later requests.
+Trame removes one leading LaunchServices process serial number before Galerie reads any options.
+Later arguments stay in the command line. After `--`, Galerie reads the argument as a path.
 The bundle advertises supported image types and folders as an alternate viewer.
 
-Galerie has one picture view. Each Finder request selects its first path, as a drop does, and a newer request can
-replace one still loading. The callback gives the path to the same worker pipeline as File > Open. If a crop is
-active, Galerie holds the request until the user applies or cancels the crop.
+Galerie has one picture view. Trame lends one Finder batch per frame before it checks whether the window is
+occluded. The callback raises a minimized window and gives only the first path to the same worker pipeline as
+File > Open. A newer request can replace one still loading. If a crop is active, Galerie owns a copy of the pending
+path until the user applies or cancels the crop.
 
 On the Mac runner, open two painted PNGs through Launch Services in one instance.
 Use different widths to distinguish the decoded pictures, even when the loader has read both ahead.
 Check the selected path, the finished listing, the texture and the decode thread together.
+
+## File drops
+
+The main window registers as a drop target at startup, including offscreen sessions.
+Galerie accepts file drags only when the source allows Copy, both on hover and on drop.
+Hover checks the offer's file type without reading paths.
+On Linux, the paths can arrive only at the drop.
+
+A poll can deliver a terminal event and the next offer's enter together.
+Ignore a drop event with no offer identifier: zero can select the current offer.
+Take the completed offer by its identifier, pass its first path to the worker pipeline, and release the batch.
+Finder open requests arrive separately and carry no drop offer.
+The macOS test queues the cold request through Trame. The crop test invalidates the borrowed bytes as soon as the callback returns.
 
 ## The README's pictures
 

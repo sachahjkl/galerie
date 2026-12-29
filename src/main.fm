@@ -44,12 +44,12 @@ USAGE :: `galerie: look at your pictures
 `
 }
 
-run :: proc(given: []string) -> cli.Exit {
+run :: proc(raw: []string) -> cli.Exit {
+	args, literal_paths := cli.launch_documents(raw)
 	// (--install, --uninstall and --status: no window; --setup: the window, the install's dialog open)
-	args        := given
 	setup_asked := false
 	#if target.OS != .Darwin {
-		cmd, rest := setup.command_of(given)
+		cmd, rest := setup.command_of(args)
 		if setup.command_alone(cmd) { return setup.command_run(cmd, setup_options(), process.console_write) }
 		args        = collections.to_slice(&rest)
 		setup_asked = cmd == .Setup
@@ -59,9 +59,6 @@ run :: proc(given: []string) -> cli.Exit {
 
 	for i := 0; i < len(args); i += 1 {
 		a := args[i]
-		#if target.OS == .Darwin {
-			if is_finder_launch_argument(a) do continue
-		}
 		switch {
 		case a == "version" || a == "--version":
 			// (the program's name and its version: what the toolkit's console launcher check expects)
@@ -83,10 +80,19 @@ run :: proc(given: []string) -> cli.Exit {
 			_ = os.write_standard_error(USAGE)
 			return .Usage
 		}
-		// (absolute: the workers read it whatever the working folder becomes, and a second start hands it to the
-		// first, which runs in another folder)
-		abs, err := os.absolute_path(a, context.allocator)
-		path      = err == .None ?abs: a
+		path = a
+	}
+
+	if len(literal_paths) > 0 {
+		if path != "" || len(literal_paths) > 1 {
+			_ = os.write_standard_error(USAGE)
+			return .Usage
+		}
+		path = literal_paths[0]
+	}
+	// A second start can hand the path to a process in a different working directory.
+	if path != "" {
+		if absolute, error := os.absolute_path(path, context.allocator); error == .None { path = absolute }
 	}
 
 	// One window per person: a second start hands its picture to the first, which opens it, and ends. Its launcher's

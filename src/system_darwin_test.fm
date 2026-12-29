@@ -2,12 +2,18 @@
 #module galerie
 
 #import "std:testing"
+#import "trame:cli"
 
 @(test)
-finder_launch_metadata_is_distinct_from_arguments :: proc(t: ^testing.T) {
-	testing.expect(t, is_finder_launch_argument("-psn_0_1"), "recognize a two-part process serial number")
-	testing.expect(t, !is_finder_launch_argument("-psn_0_"), "reject a serial number missing its low part")
-	testing.expect(t, !is_finder_launch_argument("-psn_0_2.png"), "keep the CLI's validation of unknown options")
+finder_launch_keeps_arguments_after_the_first :: proc(t: ^testing.T) {
+	// Use a valid serial number after a path to verify that Galerie rejects it as an option.
+	PROCESS_SERIAL_NUMBER :: "-psn_0_1"
+	testing.expect_value(t, run({"sample.png", PROCESS_SERIAL_NUMBER, "--version"}), cli.Exit.Usage)
+	testing.expect_value(t, run({PROCESS_SERIAL_NUMBER, PROCESS_SERIAL_NUMBER, "--version"}), cli.Exit.Usage)
+}
+
+@(test)
+finder_path_keeps_backslash :: proc(t: ^testing.T) {
 	path := "/Pictures/Back\\slash.png"
 	testing.expect_value(t, clean_path(path), path)
 }

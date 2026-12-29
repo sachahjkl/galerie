@@ -212,11 +212,11 @@ app_open :: proc(o: App_Options) -> ^App {
 	h.after_build    = app_after_build
 	h.close_asked    = proc(h: ^host.Host) { (^App)(h.user).quit = true }
 	licence_init(app)
+	platform.drop_target_enable(h.win, true)
+	#if target.OS == .Darwin { platform.drop_target_effects(h.win, { .Copy }) }
 	if !o.headless {
 		// (what each file dialog remembers: read on the chores, written by its own thread)
 		ui.file_dialog_memory(&h.state, file_dialogs_path())
-		platform.drop_target_enable(h.win, true)
-		#if target.OS == .Darwin { platform.drop_target_effects(h.win, { .Copy }) }
 		app.devtools   = devtools.start_from_env(h.win, APP_NAME)
 		h.before_input = proc(h: ^host.Host) { app := (^App)(h.user); devtools.service(app.devtools, &h.state, &app.shared.r) }
 		prefs_page.placement_restore(&app.placement, &app.prefs, h.win)
@@ -599,6 +599,7 @@ STATUS_SHOWN_MS :: 3000
 @(private = "file")
 app_open_documents :: proc(h: ^host.Host, paths: []string) {
 	if len(paths) == 0 do return
+	if platform.is_minimized(h.win) { platform.raise_window(h.win) }
 	open_external_path((^App)(h.user), paths[0])
 }
 
@@ -626,23 +627,29 @@ app_input :: proc(h: ^host.Host, events: []platform.Event) -> []platform.Event {
 
 	for e in events {
 		#partial switch e.kind {
-		case .Drop_Enter, .Drop_Over, .Drop_Leave, .Drop:
-			// (Linux gives a drag's files at its drop only: until then, take it, and look at the drop)
-			effect: Maybe(platform.Drop_Effect) = .Copy
-			if e.kind == .Drop {
-				d := platform.drop_data(h.win)
-				if d != nil && d.files.count > 0 {
+		case .Drop_Enter, .Drop_Over:
+			if e.drop_offer == 0 do continue
+			// Linux can advertise files before their paths arrive.
+			effect: Maybe(platform.Drop_Effect)
+			if .Copy in e.drop_allowed && platform.drop_has_files(h.win, e.drop_offer) { effect = .Copy }
+			platform.drop_set_effect(h.win, effect, e.drop_offer)
+			continue
+		case .Drop_Leave, .Drop:
+			if e.drop_offer == 0 do continue
+			if e.kind == .Drop && .Copy in e.drop_allowed {
+				batch := platform.drop_data_take(h.win, e.drop_offer)
+				if batch.data.files.count > 0 {
+					path := batch.data.files.data[0]
 					#if target.OS == .Darwin {
-						open_external_path(app, d.files.data[0])
+						open_external_path(app, path)
 					} else {
-						open_path(app, d.files.data[0])
+						open_path(app, path)
 					}
-				} else {
-					effect = nil
 				}
+				platform.drop_batch_destroy(&batch)
+			} else {
+				platform.drop_data_release(h.win, e.drop_offer)
 			}
-			platform.drop_set_effect(h.win, effect)
-			if e.kind == .Drop || e.kind == .Drop_Leave { platform.drop_data_release(h.win) }
 			continue
 		}
 		_ = collections.append(&kept, e)

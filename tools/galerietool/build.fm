@@ -102,10 +102,9 @@ galerie_test :: proc(only: []string = nil) -> bool {
 	for t in targets {
 		if !want_pkg(only, t.name, t.pkg) do continue
 		exe  := fmt.temp("{}/{}{}", toolbox.BUILD_DIR, t.exe, toolbox.EXE_SUFFIX)
-		defs := collections.array_make(string, 12, context.temp_allocator)
-		_     = collections.append_slice(&defs, toolbox.project_defines(p, target.OS, linked = false, lucide = lucide))
+		defs := collections.array_make(string, 0, context.temp_allocator)
+		_     = collections.append_slice(&defs, toolbox.program_test_defines(p, target.OS, lucide = lucide, blocking_check = t.blocking_check))
 		_     = collections.append(&defs, "DEBUG=true")
-		if t.blocking_check { _ = collections.append(&defs, "TOOLKIT_BLOCKING_CHECK=true") }
 		opts := toolbox.Formula_Build_Options {
 			pkg         = t.pkg,
 			out         = exe,

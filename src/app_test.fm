@@ -4,6 +4,7 @@
 // paint into their own folders (src/fixture). One interface at a time (galerietool test runs one thread). Every test
 // also checks the day-one rule: no decode ever ran on the interface's thread.
 
+#import "base:target"
 #import "std:collections"
 fmt :: #import "std:format"
 #import "std:memory"
@@ -297,7 +298,11 @@ finder_opens_painted_pictures_and_folders :: proc(t: ^testing.T) {
 	s, app := start(t, "")
 
 	// Deliver the first request before the first frame, as on a Finder launch.
-	app.main.open_documents(&app.main, {glass, dusk})
+	#if target.OS == .Darwin && #config(TRAME_DARWIN_DESKTOP_TEST, false) {
+		if !testing.expect(t, platform.inject_open_batch(app.main.win, { glass, dusk }), "queue the Finder launch") do return
+	} else {
+		app.main.open_documents(&app.main, {glass, dusk})
+	}
 	session.wait_until(s, app, shown_ready, "the first PNG in the launch request is drawn")
 	testing.expect_value(t, current_path(app), glass)
 	slot := slot_of(app, current_path(app))
@@ -306,7 +311,15 @@ finder_opens_painted_pictures_and_folders :: proc(t: ^testing.T) {
 	testing.expect_value(t, int(slot.picture.source.y), fixture.SAMPLE_HEIGHT)
 
 	crop_begin(app)
-	app.main.open_documents(&app.main, {dir})
+	{
+		borrowed := strings.clone(dir, heap) or { testing.expect(t, false, "allocate a borrowed Finder path"); return }
+		defer memory.free(borrowed, heap)
+		app.main.open_documents(&app.main, {borrowed})
+		// Invalidate the borrowed bytes as Trame does after the callback returns.
+		borrowed_bytes   := transmute([]u8) borrowed
+		borrowed_bytes[0] = 0
+		testing.expect_value(t, app.pending_document, dir)
+	}
 	testing.expect_value(t, current_path(app), glass)
 	session.key(s, .Escape)
 	session.wait_until(s, Index {app, int(fixture.Sample.Dusk)}, shown_at, "the folder's first PNG is drawn after Escape")
@@ -342,11 +355,83 @@ a_dropped_folder_opens :: proc(t: ^testing.T) {
 	data.files = collections.array_make(string, 1, context.allocator)
 	_ = collections.append(&data.files, dir)
 	defer collections.destroy(&data.files)
-	platform.drop_inject(app.main.win, .Drop_Enter, {100, 100}, &data)
-	platform.drop_inject(app.main.win, .Drop, {100, 100})
+	if !testing.expect(t, platform.drop_inject(app.main.win, .Drop_Enter, { 100, 100 }, &data)) do return
+	if !testing.expect(t, platform.drop_inject(app.main.win, .Drop, { 100, 100 })) do return
 	session.wait_until(s, Index {app, 0}, shown_at, "the folder's first picture is shown")
 	entries := collections.to_slice(&app.folder.entries)
 	testing.expect_value(t, entries[0].name, fixture.SAMPLE_NAMES[.Dusk])
+}
+
+@(test)
+drop_offer_terminal_uses_its_own_files :: proc(t: ^testing.T) {
+	dir    := samples(t)
+	glass  := sample_path(dir, .Glass)
+	s, app := start(t, "")
+	session.wait_text(s, "Open a picture or a folder")
+	win := app.main.win
+	data: platform.Drag_Data
+	data.files = collections.array_make(string, 1, context.allocator)
+	defer collections.destroy(&data.files)
+	_ = collections.append(&data.files, dir)
+
+	if !testing.expect(t, platform.drop_inject(win, .Drop_Enter, {}, &data)) do return
+	first_offer := platform.drop_data(win).offer
+	if !testing.expect(t, platform.drop_inject(win, .Drop, {})) do return
+	data.files.data[0] = glass
+	if !testing.expect(t, platform.drop_inject(win, .Drop_Enter, {}, &data)) do return
+	next_offer := platform.drop_data(win).offer
+	session.frame(s)
+	testing.expect(t, platform.drop_data(win, first_offer) == nil, "the terminal offer is released in its frame")
+	testing.expect(t, platform.drop_active(win, next_offer) && platform.drop_has_files(win, next_offer), "the next offer survives")
+	session.wait_until(s, app, shown_ready, "the first drop opens its folder")
+	testing.expect_value(t, current_path(app), sample_path(dir, .Dusk))
+
+	if !testing.expect(t, platform.drop_inject(win, .Drop, {})) do return
+	session.frame(s)
+	session.wait_until(s, app, shown_ready, "the next drop opens its picture")
+	testing.expect_value(t, current_path(app), glass)
+}
+
+@(test)
+drop_offer_requires_copy_and_ignores_zero :: proc(t: ^testing.T) {
+	s, app := start(t, "")
+	session.wait_text(s, "Open a picture or a folder")
+	dir   := samples(t)
+	heap  := os.heap_allocator()
+	glass := strings.clone(sample_path(dir, .Glass), heap) or { testing.expect(t, false, "allocate the Copy path"); return }
+	defer memory.free(glass, heap)
+	win := app.main.win
+	data: platform.Drag_Data
+	data.files = collections.array_make(string, 1, context.allocator)
+	defer collections.destroy(&data.files)
+	_ = collections.append(&data.files, sample_path(dir, .Dusk))
+
+	if !testing.expect(t, platform.drop_inject(win, .Drop_Enter, {}, &data, allowed = { .Move })) do return
+	move_offer := platform.drop_data(win).offer
+	if !testing.expect(t, platform.drop_inject(win, .Drop, {}, allowed = { .Move })) do return
+	data.files.data[0] = glass
+	if !testing.expect(t, platform.drop_inject(win, .Drop_Enter, {}, &data, allowed = { .Copy })) do return
+	copy_offer := platform.drop_data(win).offer
+	session.frame(s)
+	testing.expect(t, current_path(app) == "", "the move-only drop does not open a picture")
+	testing.expect(t, platform.drop_data(win, move_offer) == nil, "the refused offer is released")
+
+	// No identifier ties this stale release to the active Copy offer.
+	platform.inject_event(win, platform.Event {kind = .Drop, drop_allowed = {.Copy}})
+	session.frame(s)
+	testing.expect(t, current_path(app) == "", "a zero-id drop does not open the active offer's picture")
+	testing.expect(t, platform.drop_active(win, copy_offer) && platform.drop_has_files(win, copy_offer), "the Copy offer remains active")
+
+	// The zero-id leave must also leave the completed Copy offer available in this poll.
+	listing_before_copy := app.folder.ticket
+	platform.inject_event(win, platform.Event {kind = .Drop_Leave})
+	if !testing.expect(t, platform.drop_inject(win, .Drop, {}, allowed = { .Copy })) do return
+	session.frame(s)
+	testing.expect(t, app.folder.ticket == listing_before_copy + 1, "the valid Copy drop requests one listing")
+	testing.expect(t, current_path(app) == glass, "the valid Copy drop opens its picture")
+	testing.expect(t, !platform.drop_has_files(win, copy_offer), "the completed Copy offer is consumed")
+	if current_path(app) != glass do return
+	session.wait_until(s, app, shown_ready, "the picture from the Copy drop is drawn")
 }
 
 // The order of the settings: by size, the largest first; the picture shown keeps its place.
