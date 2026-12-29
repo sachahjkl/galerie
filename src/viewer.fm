@@ -26,7 +26,6 @@ OPENING_SHOWN_MS :: 150
 
 // Where the picture lay in the last frame, and what the pointer is on.
 Shown :: struct {
-	path:    string, // the picture (the slot's path, not owned)
 	lo, hi:  [2]f32, // its place on the screen, in the screen's pixels, as the view shows it (turned)
 	view:    [2]f32, // the preview's box, in the screen's pixels (the zoom keys' fit and fill)
 	content: [2]f32, // the size of the picture as it is shown, after its turn and edits
@@ -48,7 +47,6 @@ Picture_Draw :: struct {
 viewer_build :: proc(app: ^App) {
 	p := current_path(app)
 	s := slot_of(app, p)
-	if app.shown.path != p { app.shown = { path = p, since = ui.now_ms() } }
 	ui.next({width = ui.fill(), height = ui.fill(), bg = backdrop_color(app), axis = .Y})
 	stage := ui.build_box({.Draw_Background, .Clip}, "###stage")
 	if ui.parent(stage) { stage_build(app, s, p) }
@@ -241,7 +239,6 @@ zoom_by :: proc(app: ^App, factor: f32) {
 }
 
 zoom_sizes :: proc(app: ^App) -> (content, view: [2]f32, ok: bool) {
-	if app.shown.path != current_path(app) do return
 	content, view = app.shown.content, app.shown.view
 	return content, view, view.x > 0 && view.y > 0 && content.x > 0 && content.y > 0
 }

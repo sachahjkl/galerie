@@ -38,22 +38,25 @@ Folder :: struct {
 	ticket:   u64, // the listing asked last: an older answer is dropped
 	listing:  bool, // a listing is on its way
 	failed:   bool, // the folder could not be read
+	retired:  ^Listing, // disposal requests waiting for room in the lister's queue
 }
 
 // One listing, carried to the task and back. Its memory is the heap's: it crosses threads.
 @(private = "file")
 Listing :: struct {
 	app:     ^App,
+	next:    ^Listing,
 	ticket:  u64,
 	path:    string, // what was opened: a picture or a folder (owned)
 	sort:    Sort,
 	reverse: bool,
 	hidden:  bool, // the names that start with a dot are listed too
 	// the answer
-	dir:     string, // owned
-	entries: []Entry, // owned, each string too
-	index:   int, // where the picture opened is (0 for a folder; -1: not in it)
-	ok:      bool,
+	dir:       string, // owned
+	entries:   collections.Array(Entry), // owned, each string too
+	index:     int, // where the picture opened is (0 for a non-empty folder; -1: no match)
+	directory: bool,
+	ok:        bool,
 }
 
 // Lists the folder of `target_path` (a picture: its folder, and where it is in it; a folder: its pictures from the first).
@@ -68,7 +71,24 @@ folder_list :: proc(app: ^App, target_path: string) {
 }
 
 // When the program ends: what waits is let go.
-folder_stop :: proc(app: ^App) { tasks.stop(&app.lister, proc(data: rawptr) { listing_free((^Listing)(data)) }) }
+folder_stop :: proc(app: ^App) {
+	tasks.stop(&app.lister, listing_dispose)
+
+	for app.folder.retired != nil {
+		listing := app.folder.retired
+		app.folder.retired = listing.next
+		listing_free(listing)
+	}
+}
+
+// Retry a rejected disposal without walking or freeing a folder in the frame.
+folder_dispose_retired :: proc(app: ^App) {
+	listing := app.folder.retired
+	if listing == nil do return
+	next := listing.next
+	if tasks.submit(&app.lister, listing_dispose, listing) { app.folder.retired = next }
+	if app.folder.retired != nil { host.host_settle(&app.main) }
+}
 
 // The settings' order changed: the folder is listed again around the picture shown.
 folder_sort_again :: proc(app: ^App) {
@@ -82,10 +102,11 @@ listing_work :: proc(data: rawptr) {
 	defer if !ui.post(&l.app.main.state, listing_done, l) { listing_free(l) }
 	heap := os.heap_allocator()
 	base.blocking("galerie.listing")
-	dir     := l.path
-	opened  := ""
-	kind, _ := fsx.stat_follow(l.path)
-	if kind != .Directory {
+	dir        := l.path
+	opened     := ""
+	kind, _    := fsx.stat_follow(l.path)
+	l.directory = kind == .Directory
+	if !l.directory {
 		dir    = path.parent(l.path)
 		opened = l.path
 	}
@@ -108,17 +129,16 @@ listing_work :: proc(data: rawptr) {
 
 	entries := collections.to_slice(&list)
 	entries_sort(entries, l.sort, l.reverse)
-	l.index = opened == "" ?0: -1
+	l.index = l.directory && len(entries) > 0 ?0: -1
 
 	// (the listing's form wins: on Windows the same file may be named with another case or a short 8.3 folder,
 	// which desktop.same_path settles, reading the disk: here, never on the interface's thread)
 	for e, i in entries { if opened != "" && (e.path == opened || desktop.same_path(e.path, opened)) { l.index = i; break } }
 
-	l.dir   = strings.clone(dir, heap) or_else ""
-	out, _ := memory.make_slice(Entry, len(entries), heap)
-	copy(out, entries)
-	collections.destroy(&list)
-	l.entries = out
+	// The folder only keeps the image entries, even if most files were skipped.
+	_         = collections.array_shrink(&list)
+	l.dir     = strings.clone(dir, heap) or_else ""
+	l.entries = list
 	l.ok      = true
 }
 
@@ -140,7 +160,11 @@ entries_sort :: proc(list: []Entry, sort: Sort, reverse: bool) {
 listing_done :: proc(data: rawptr, _: u64) {
 	l   := (^Listing)(data)
 	app := l.app
-	defer listing_free(l)
+	defer {
+		l.next = app.folder.retired
+		app.folder.retired = l
+		folder_dispose_retired(app)
+	}
 	f := &app.folder
 	if l.ticket != f.ticket do return
 	f.listing = false
@@ -150,24 +174,22 @@ listing_done :: proc(data: rawptr, _: u64) {
 		host.host_settle(&app.main)
 		return
 	}
-	folder_clear(f)
-	f.failed     = false
-	f.dir, l.dir = l.dir, ""
-	_ = collections.append_slice(&f.entries, l.entries)
-	memory.free(l.entries, os.heap_allocator())
-	l.entries   = nil
+	previous_path := current_path(app)
+	f.failed       = false
+	f.dir, l.dir   = l.dir, f.dir
+	f.entries, l.entries = l.entries, f.entries
 	f.revision += 1
 	switch {
 	case l.index >= 0:
 		// (the picture opened, named in another form than the listing's: its slot takes the listing's name, so that it
 		// is not decoded again)
-		if app.index < 0 && app.opening != "" && app.opening != f.entries.data[l.index].path {
+		if !l.directory && app.index < 0 && app.opening != "" && app.opening != f.entries.data[l.index].path {
 			loader_rename(app, app.opening, f.entries.data[l.index].path)
 		}
-		go_to(app, l.index)
+		go_to(app, l.index, previous_path)
 	case f.entries.count > 0:
 		// (the picture opened is not one of the folder's: the first)
-		go_to(app, 0)
+		go_to(app, 0, previous_path)
 	case:
 		go_to(app, -1)
 	}
@@ -175,14 +197,17 @@ listing_done :: proc(data: rawptr, _: u64) {
 }
 
 @(private = "file")
+listing_dispose :: proc(data: rawptr) { listing_free((^Listing)(data)) }
+
+@(private = "file")
 listing_free :: proc(l: ^Listing) {
 	heap := os.heap_allocator()
 	memory.free(l.path, heap)
 	memory.free(l.dir, heap)
 
-	for e in l.entries { entry_free(e) }
+	for e in collections.to_slice(&l.entries) { entry_free(e) }
 
-	memory.free(l.entries, heap)
+	collections.destroy(&l.entries)
 	memory.free(l, heap)
 }
 

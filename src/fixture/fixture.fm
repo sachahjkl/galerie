@@ -21,6 +21,10 @@ SAMPLE_NAMES := [Sample]string {
 	.Drawing = "05 Plan.svg", .Glass = "06 Glass.png", .Field = "10 Field.bmp",
 }
 
+// Base canvas size before the screenshot scale is applied.
+SAMPLE_WIDTH :: 480
+SAMPLE_HEIGHT :: 300
+
 // The samples written into `dir`, `scale` times their small size (1: 480 pixels wide; the screenshots ask more).
 // A WebP needs the program built with WebP: without it, its file is not written. True when every file is written.
 write_samples :: proc(dir: string, scale: int = 1) -> bool {
@@ -29,7 +33,7 @@ write_samples :: proc(dir: string, scale: int = 1) -> bool {
 	ctx.allocator = context.temp_allocator
 	context       = ctx
 	ok   := true
-	w, h := 480 * scale, 300 * scale
+	w, h := SAMPLE_WIDTH * scale, SAMPLE_HEIGHT * scale
 
 	for s in Sample {
 		path := fmt.temp("{}/{}", dir, SAMPLE_NAMES[s])
@@ -210,21 +214,21 @@ tiff_degrees :: proc(b: ^collections.Array(u8), v: f64) {
 camera_tiff :: proc() -> []u8 {
 	b := collections.array_make(u8, 256, context.temp_allocator)
 	// the values that do not fit in an entry go after the directories: their offsets are counted here
-	ifd0        := 8
-	ifd0_n      := 5
-	exif_at     := ifd0 + 2 + 12 * ifd0_n + 4
-	exif_n      := 6
-	gps_at      := exif_at + 2 + 12 * exif_n + 4
-	gps_n       := 4
-	data_at     := gps_at + 2 + 12 * gps_n + 4
-	make_at     := data_at
-	model_at    := make_at + len(CAMERA_MAKE) + 1
-	exposure_at := model_at + len(CAMERA_MODEL) + 1
-	fnumber_at  := exposure_at + 8
-	date_at     := fnumber_at + 8
-	focal_at    := date_at + 20
-	lat_at      := focal_at + 8
-	lon_at      := lat_at + 24
+	ifd0    := 8
+	ifd0_n  := 5
+	exif_at := ifd0 + 2 + 12 * ifd0_n + 4
+	exif_n  := 6
+	gps_at  := exif_at + 2 + 12 * exif_n + 4
+	gps_n   := 4
+	data\     _at := gps_at + 2 + 12 * gps_n + 4
+	make\     _at := data_at
+	model\    _at := make_at + len(CAMERA_MAKE) + 1
+	exposure\ _at := model_at + len(CAMERA_MODEL) + 1
+	fnumber\  _at := exposure_at + 8
+	date\     _at := fnumber_at + 8
+	focal\    _at := date_at + 20
+	lat\      _at := focal_at + 8
+	lon\      _at := lat_at + 24
 	_ = collections.append_slice(&b, []u8 {'M', 'M', 0, 42})
 	put_u32be(&b, ifd0)
 	put_u16be(&b, ifd0_n)

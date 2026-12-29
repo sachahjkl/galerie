@@ -1,5 +1,7 @@
 #module galerie
 
+#import "base:target"
+
 // The title bar holds navigation. The photo toolbar and the filmstrip sit outside the stage.
 // Full screen keeps the picture alone.
 
@@ -14,8 +16,8 @@ prefs_page :: #import "trame:prefs_page"
 ui :: #import "trame:ui"
 
 // The heights of the bars, in ems.
-TOOL_EM :: 2.2
-STATUS_EM :: 1.9
+TOOL\       _EM :: 2.2
+STATUS\     _EM :: 1.9
 SHORT_WINDOW_EM :: 24
 
 view_build :: proc(h: ^host.Host, _: host.Vec2) {
@@ -66,7 +68,7 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 				menus_build(app, em)
 				about_modal_build(app)
 				// (the install's dialog and the settings' Installation page; headless, nothing is read or offered)
-				install_follow(app)
+				#if target.OS != .Darwin { install_follow(app) }
 			}
 		}
 		if settings && app.settings_open {

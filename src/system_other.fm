@@ -1,4 +1,5 @@
 #+build !windows
+#+build !darwin
 #module galerie
 
 // (Linux: `galerie --install` integrates the copy where it is, and Nix installs it: no Setup at the start)

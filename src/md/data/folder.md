@@ -6,9 +6,12 @@ A picture opened brings its folder: the person goes through the pictures beside 
 
 - A task reads the folder (its entries' names, sizes and dates in one pass of the system's directory reading), keeps
   what galerie shows (by extension: a file named `.jpg` that is not a JPEG fails at its decode, and says so), sorts it
-  and finds the picture opened. The interface's thread receives a list ready to show.
+  and finds the picture opened. The interface takes ownership of the list and sends the previous list back to the
+  lister for disposal. Replacing the list does not copy or free its entries on the interface thread.
 - Each listing has a ticket. Only the newest listing asked replaces the folder: a slow folder read after a fast one
   never puts an old list back.
+- The lister identifies folders by their file type. A folder with an image extension still opens at its first
+  picture. It cannot give that picture the speculative decode of the folder itself.
 - Another order (the settings) lists the folder again around the picture shown. Sorting on the interface's thread was
   refused: a folder of fifty thousand pictures would hold a frame.
 - An entry's identity is its path's hash: the grid's rows and the strip's cells keep their state through a new listing.
@@ -29,4 +32,7 @@ A picture opened brings its folder: the person goes through the pictures beside 
   a short 8.3 folder name: it reads the disk, so on the listing's thread), and its slot takes the listing's name
   (`loader_rename`): the picture keeps its place and is not decoded again.
 - A picture that leaves (the trash) hands its place to the next one, or the last.
+- On a new listing, compare the selected paths before releasing the old listing or the opening path.
+  Keep the view geometry if the paths match. The geometry cannot borrow either path across frames.
+  While a folder opens, keep the current picture until the worker selects its replacement.
 - Going round (the settings, on by default): after the last comes the first. The loader's read-ahead goes round too.

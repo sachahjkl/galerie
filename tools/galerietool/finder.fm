@@ -1,0 +1,53 @@
+#module galerietool
+
+fixture :: #import "../../src/fixture"
+fmt :: #import "std:format"
+#import "std:memory"
+#import "std:slice"
+time :: #import "std:temporal"
+cdp :: #import "trame:cdp"
+
+// Pure primaries survive resampling and expose a channel swap during Metal readback.
+@(private = "file") FINDER_RED :: [4]u8 {255, 0, 0, 255}
+@(private = "file") FINDER_BLUE :: [4]u8 {0, 0, 255, 255}
+
+prepare_finder :: proc(directory: string) -> (cold, warm, why: string) {
+	cold = fmt.temp("{}/Champ rouge.png", directory)
+	warm = fmt.temp("{}/Carré bleu.png", directory)
+	width, height := fixture.SAMPLE_WIDTH, fixture.SAMPLE_HEIGHT
+	pixels        := memory.make_slice([4]u8, width * height, context.temp_allocator) or { return "", "", "cannot allocate the Finder test pictures" }
+	slice.fill(pixels, FINDER_RED)
+	if !cdp.png_write(cold, { width, height, slice.to_bytes(pixels) }) {
+		return "", "", "cannot write the red PNG"
+	}
+	square := pixels[:height * height]
+	slice.fill(square, FINDER_BLUE)
+	if !cdp.png_write(warm, { height, height, slice.to_bytes(square) }) {
+		return "", "", "cannot write the blue PNG"
+	}
+	return
+}
+
+validate_finder :: proc(c: ^cdp.Client, path: string, warm: bool) -> string {
+	// Allow the first directory listing, decode and texture upload on the runner.
+	PICTURE_LIMIT :: 10 * time.Second
+	width := fixture.SAMPLE_HEIGHT if warm else fixture.SAMPLE_WIDTH
+	if why := cdp.wait_watches(c, {
+			{"Galerie/Folder/shown", path},
+			{"Galerie/Folder/listing", "false"},
+			{"Galerie/Loader/state", "Ready"},
+			{"Galerie/Loader/frames", "1"},
+			{"Galerie/Loader/source width", fmt.temp("{}", width)},
+			{"Galerie/Loader/texture ready", "true"},
+			{"Galerie/Loader/decodes on the interface's thread", "0"},
+		}, PICTURE_LIMIT); why != "" do return why
+
+	data  := cdp.screenshot(c, allocator = context.temp_allocator) or { return fmt.temp("cannot capture Galerie: {}", c.failure) }
+	frame := cdp.png_decode(data, context.temp_allocator) or { return "Galerie returned an invalid screenshot" }
+	if frame.width <= 0 || frame.height <= 0 do return "Galerie returned an empty screenshot"
+	pixels   := slice.from_bytes([4]u8, frame.pixels)
+	centre   := pixels[(frame.height / 2) * frame.width + frame.width / 2]
+	expected := FINDER_BLUE if warm else FINDER_RED
+	if centre != expected do return fmt.temp("expected {} at the centre of Galerie, got {}", expected, centre)
+	return ""
+}

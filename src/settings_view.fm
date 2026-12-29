@@ -1,5 +1,7 @@
 #module galerie
 
+#import "base:target"
+
 // The settings: trame's page of the preferences (trame:prefs_page), in place of the pictures. The gear of the title
 // bar or Ctrl+, opens it; the arrow, Escape or Ctrl+, again goes back. Each change is applied at once: the toolkit's
 // standard settings by prefs_page.standard_watch, galerie's by settings_changed. The writer saves the file off the
@@ -37,7 +39,7 @@ settings_keys :: proc(app: ^App) {
 // The pages, their order and their icons: each a group of the registry (a name's first segment). The toolkit adds its
 // own: the licence, the installation, What's new, the diagnostics.
 @(private = "file")
-VIEWER_PREFS    := [BACKDROP_PREF, STRIP_PREF, SORT_PREF, REVERSE_PREF, HIDDEN_PREF, WRAP_PREF]
+VIEWER\  _PREFS := [BACKDROP_PREF, STRIP_PREF, SORT_PREF, REVERSE_PREF, HIDDEN_PREF, WRAP_PREF]
 SLIDESHOW_PREFS := [SLIDE_PREF]
 
 @(private = "file")
@@ -63,6 +65,8 @@ settings_build :: proc(app: ^App) {
 
 // What the page is given; the palette lists the settings by it too.
 settings_options :: proc(app: ^App) -> prefs_page.Page_Options {
+	install: ^prefs_page.Install
+	#if target.OS != .Darwin { install = &app.install }
 	return {
 		user = app, changed = settings_changed,
 		title_scale = 1.65, page_margin = 1.4, nav_height = 2.15, row_pad = 0.72, value_width = 23,
@@ -72,7 +76,7 @@ settings_options :: proc(app: ^App) -> prefs_page.Page_Options {
 		file    = app.prefs_path,
 		version = APP_TITLE + " " + APP_VERSION,
 		themes = collections.to_slice(&app.themes_file.all), themes_light = app.theme_shown.light, themes_file = &app.themes_file,
-		changelog = &app.changelog, licence = &app.licence, install = &app.install, diagnostics = prefs_page.diagnostics_of(&app.main),
+		changelog = &app.changelog, licence = &app.licence, .install, diagnostics = prefs_page.diagnostics_of(&app.main),
 	}
 }
 

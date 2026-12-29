@@ -30,6 +30,27 @@ nonblocking: it does not enter the native title setter.
   drop the pictures.
 - **DevTools** (`trame:devtools`, from the environment): the live test drives the real program.
 
+## Finder and distribution on macOS
+
+The DMG installs the bundle on macOS 13 or later. Galerie links to the releases page for a new DMG.
+The installer and in-place updater belong to the Windows and Linux distributions.
+
+The Apple Silicon build uses Trame's native archive and SDK link plan. Linux runs Trame's Darwin source check as well
+as the Windows check. Only a native Mac can run the packaged app. CI uses Trame's packaging action so the same bundle
+metadata drives both the DMG and its install test. The test uses an ad hoc signature and does not require notarization.
+
+Launch Services delivers documents to the window through the host after it polls AppKit. The same callback handles
+launch-time and later requests. A legacy process serial number in the argument list is launch metadata.
+The bundle advertises supported image types and folders as an alternate viewer.
+
+Galerie has one picture view. Each Finder request selects its first path, as a drop does, and a newer request can
+replace one still loading. The callback gives the path to the same worker pipeline as File > Open. If a crop is
+active, Galerie holds the request until the user applies or cancels the crop.
+
+On the Mac runner, open two painted PNGs through Launch Services in one instance.
+Use different widths to distinguish the decoded pictures, even when the loader has read both ahead.
+Check the selected path, the finished listing, the texture and the decode thread together.
+
 ## The README's pictures
 
 `galerietool shots` runs `src/shots_test.fm` in the program's headless session: the program's own frames, on the

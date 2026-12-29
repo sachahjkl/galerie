@@ -20,6 +20,7 @@ testkit :: #import "trame:testkit"
 session :: #import "trame:testkit/session"
 ui :: #import "trame:ui"
 fixture :: #import "fixture"
+picture :: #import "picture"
 
 // The program on `path`, in a session that ends with the test.
 start :: proc(t: ^testing.T, path: string, size := [2]int { 1000, 700 }, prefs: []string = nil, loc := #caller_location) -> (s: ^session.Session, app: ^App) {
@@ -50,13 +51,16 @@ test_prefs :: proc(prefs: []string) -> []string {
 }
 
 // A folder of the samples, in the test's own folder.
-samples :: proc(t: ^testing.T) -> string {
+samples :: proc(t: ^testing.T, child_folder: string = "") -> string {
 	// (in the system's form: the test folder may come with a "/" on Windows)
 	dir := clean_path(testkit.temp_folder(t, "galerie"), context.temp_allocator)
-	Write :: struct { dir: string, ok: bool }
-	write := Write {.dir}
+	create_child := child_folder != ""
+	if create_child { dir = fsx.path_join(dir, child_folder) }
+	Write :: struct { dir: string, create_child, ok: bool }
+	write := Write {.dir, .create_child}
 	if testkit.run_worker(t, proc(data: rawptr) {
-			write   := (^Write)(data)
+			write := (^Write)(data)
+			if write.create_child && os.make_directory_all(write.dir) != .None do return
 			write.ok = fixture.write_samples(write.dir)
 		}, &write) {
 		testing.expect(t, write.ok, "the samples are written")
@@ -279,6 +283,53 @@ a_jpeg_turns_without_touching_its_pixels :: proc(t: ^testing.T) {
 	restored := testkit.read_fixture(t, path)
 	defer memory.free(restored, heap)
 	testing.expect_value(t, exif.read(restored, context.temp_allocator).orientation, 6)
+}
+
+@(test)
+finder_opens_painted_pictures_and_folders :: proc(t: ^testing.T) {
+	// The folder's image suffix must not give its failed decode to the first picture.
+	dir  := samples(t, "Album.png")
+	heap := os.heap_allocator()
+	dusk := strings.clone(sample_path(dir, .Dusk), heap) or_else ""
+	defer memory.free(dusk, heap)
+	glass := strings.clone(sample_path(dir, .Glass), heap) or_else ""
+	defer memory.free(glass, heap)
+	s, app := start(t, "")
+
+	// Deliver the first request before the first frame, as on a Finder launch.
+	app.main.open_documents(&app.main, {glass, dusk})
+	session.wait_until(s, app, shown_ready, "the first PNG in the launch request is drawn")
+	testing.expect_value(t, current_path(app), glass)
+	slot := slot_of(app, current_path(app))
+	testing.expect_value(t, slot.picture.format, picture.Format.Png)
+	testing.expect_value(t, int(slot.picture.source.x), fixture.SAMPLE_HEIGHT)
+	testing.expect_value(t, int(slot.picture.source.y), fixture.SAMPLE_HEIGHT)
+
+	crop_begin(app)
+	app.main.open_documents(&app.main, {dir})
+	testing.expect_value(t, current_path(app), glass)
+	session.key(s, .Escape)
+	session.wait_until(s, Index {app, int(fixture.Sample.Dusk)}, shown_at, "the folder's first PNG is drawn after Escape")
+	testing.expect_value(t, current_path(app), dusk)
+	slot = slot_of(app, current_path(app))
+	testing.expect_value(t, slot.picture.format, picture.Format.Png)
+	testing.expect_value(t, int(slot.picture.source.x), fixture.SAMPLE_WIDTH)
+	testing.expect_value(t, int(slot.picture.source.y), fixture.SAMPLE_HEIGHT)
+}
+
+@(test)
+finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testing.T) {
+	heap := os.heap_allocator()
+	dir  := strings.clone(samples(t), heap) or_else ""
+	defer memory.free(dir, heap)
+	s, app := start(t, "")
+	glass  := sample_path(dir, .Glass)
+	app.main.open_documents(&app.main, {glass})
+	// No frame has delivered either listing yet. The folder has no selection of its own.
+	app.main.open_documents(&app.main, {dir})
+	testing.expect_value(t, current_path(app), glass)
+	session.wait_until(s, Index {app, int(fixture.Sample.Dusk)}, shown_at, "the current listing replaces the opening picture")
+	testing.expect_value(t, current_path(app), sample_path(dir, .Dusk))
 }
 
 // A folder dropped on the window opens at its first picture.

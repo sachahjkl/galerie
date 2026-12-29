@@ -34,6 +34,8 @@ debug_panel :: proc(app: ^App) {
 			debug.watch("read ms", s.read_ms)
 			debug.watch("decode ms", s.decode_ms)
 			debug.watch("frames", len(s.picture.frames))
+			debug.watch("source width", s.picture.source.x)
+			debug.watch("texture ready", s.texture != 0)
 			debug.watch("turn", s.turn)
 		}
 		if debug.act("Drop the pictures") {

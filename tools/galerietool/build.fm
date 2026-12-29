@@ -13,15 +13,6 @@ changelog :: #import "trame:changelog"
 cli :: #import "trame:cli"
 toolbox :: #import "trame:toolbox"
 
-@(private)
-lucide_subset_abs :: proc() -> string {
-	if !os.exists(toolbox.LUCIDE_SUBSET_FILE) do return ""
-	abs, err := os.absolute_path(toolbox.LUCIDE_SUBSET_FILE, context.temp_allocator)
-	if err != .None do return ""
-	slashed, _ := strings.replace_all(abs, "\\", "/", context.temp_allocator)
-	return slashed
-}
-
 galerie_build_commands :: proc() -> [3]toolbox.Command {
 	return {
 		{
@@ -36,7 +27,7 @@ galerie_build_commands :: proc() -> [3]toolbox.Command {
 		},
 		{
 			name  = "check",
-			usage = ": the changelog and roadmap, scopes, catalogues, flake pin, formula check for Linux and Windows and this tool, tests, release build",
+			usage = ": changelog and roadmap, scopes, catalogues, flake pin, source checks (including Windows and Darwin from Linux), tool check, tests, release build",
 			run = check_cmd, checked = true,
 		},
 	}
@@ -63,56 +54,7 @@ check_cmd :: proc(_: []string) -> cli.Exit {
 }
 
 galerie_build :: proc(release: bool = false, debug: bool = false) -> bool {
-	p    := project()
-	mode := release ?toolbox.Build_Mode.Release: toolbox.Build_Mode.Debug
-	_     = debug
-	if !toolbox.build_native(p, mode == .Release) do return false
-	lucide := lucide_subset_abs()
-	if .Lucide_Subset in p.features && lucide == "" {
-		_ = os.write_standard_error(fmt.temp("build: the Lucide subset ({}) is not there\n", toolbox.LUCIDE_SUBSET_FILE))
-		return false
-	}
-	defs := collections.array_make(string, 12, context.temp_allocator)
-	_     = collections.append_slice(&defs, toolbox.project_defines(p, target.OS, linked = true, lucide = lucide))
-	if mode == .Debug { _ = collections.append(&defs, "DEBUG=true") }
-	if mode == .Release {
-		for d in collections.to_slice(&defs) {
-			if strings.contains(d, "TRAME_ELEVATED_UNRESTRICTED") {
-				_ = os.write_standard_error("build: a release never carries TRAME_ELEVATED_UNRESTRICTED\n")
-				return false
-			}
-		}
-	}
-	win_id: toolbox.Windows_Identity
-	#if target.OS == .Windows {
-		why: string
-		win_id, why = toolbox.windows_identity(p)
-		if why != "" {
-			fmt.eprintln("{}: {}", p.name, why)
-			return false
-		}
-	}
-	opts := toolbox.Formula_Build_Options {
-		pkg         = "src",
-		out         = PROGRAM,
-		root        = toolbox.toolkit_dir(p),
-		collections = toolbox.project_collections(p),
-		defines     = collections.to_slice(&defs),
-		release     = mode == .Release,
-		link_native = true,
-		link_fontconfig  = target.OS == .Linux,
-		windows_gui      = mode != .Debug && target.OS == .Windows,
-		windows_system32 = target.OS == .Windows,
-		windows_identity = win_id,
-	}
-	if !toolbox.formula_build_exe(opts, { echo = true }) do return false
-	mode_file := fmt.temp("{}{}", PROGRAM, toolbox.MODE_SUFFIX)
-	if !toolbox.write_if_changed(mode_file, toolbox.build_mode_name(mode)) {
-		_ = os.write_standard_error(fmt.temp("build: {} cannot be written\n", mode_file))
-		return false
-	}
-	_ = os.write_standard_output(fmt.temp("built {}, {}\n", PROGRAM, toolbox.build_mode_name(mode)))
-	return true
+	return toolbox.program_build({project = project(), iterate = .Debug}, release, debug)
 }
 
 @(private)
@@ -148,7 +90,7 @@ galerie_test :: proc(only: []string = nil) -> bool {
 	env    := test_env()
 	cols   := toolbox.project_collections(p)
 	gt     := toolbox.toolkit_dir(p)
-	lucide := lucide_subset_abs()
+	lucide := toolbox.lucide_subset_path()
 
 	Test_Target :: struct { name, pkg, exe: string, blocking_check: bool }
 	targets := [3]Test_Target {
@@ -233,9 +175,12 @@ galerie_check :: proc() -> bool {
 	if !toolbox.formula_check({ pkg = "src", collections = cols, defines = defs }, { echo = true }) { return false }
 	if !toolbox.formula_check({ pkg = "src/picture", collections = cols, defines = defs }, { echo = true }) { return false }
 	if !toolbox.formula_check({ pkg = "src/develop", collections = cols, defines = defs }, { echo = true }) { return false }
-	// 6. formula check for Windows from non-Windows
+	// 6. Cross-target checks use Trame's Windows and Darwin options.
 	#if target.OS != .Windows {
 		if !toolbox.check_windows(p) do return false
+	}
+	#if target.OS == .Linux {
+		if !toolbox.check_darwin(p) do return false
 	}
 	// 7. formula check of galerietool
 	if !toolbox.formula_check({ pkg = "tools/galerietool", collections = cols }, { echo = true }) { return false }

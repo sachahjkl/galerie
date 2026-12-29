@@ -1,0 +1,13 @@
+#+build darwin
+#module galerie
+
+#import "std:testing"
+
+@(test)
+finder_launch_metadata_is_distinct_from_arguments :: proc(t: ^testing.T) {
+	testing.expect(t, is_finder_launch_argument("-psn_0_1"), "recognize a two-part process serial number")
+	testing.expect(t, !is_finder_launch_argument("-psn_0_"), "reject a serial number missing its low part")
+	testing.expect(t, !is_finder_launch_argument("-psn_0_2.png"), "keep the CLI's validation of unknown options")
+	path := "/Pictures/Back\\slash.png"
+	testing.expect_value(t, clean_path(path), path)
+}

@@ -16,6 +16,11 @@ A small picture is never blown up to fit: it shows at its pixels, centred.
 
 ## Drawing
 
+The Mac test opens two PNGs in the same window. Give them different widths and solid red and blue pixels.
+The loader can report a new path and size while the canvas still shows the previous texture.
+Read the centre of the frame back from Metal after each open. The centre lies inside either image at both backing scales.
+The solid colours also expose a red and blue channel swap without depending on resampling.
+
 - Only the preview persists between frames. The slot owns the turn because a JPEG can move it into its metadata.
   Trame turns the layer around its centre. A developed texture already includes the turn, so it gets zero turns.
 - From three screen pixels per pixel of the picture, its pixels are squares (`Pixelated`): a person zoomed that far

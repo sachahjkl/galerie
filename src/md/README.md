@@ -7,7 +7,7 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
 
 ## Overview
 
-- Formula on Trame for Windows and Linux. The flake reads the same revision as `ext/trame` directly from the Nix store.
+- Formula on Trame for Windows, Linux and Apple Silicon Macs. The flake reads the same revision as `ext/trame` directly from the Nix store.
   All generated files belong in the application's `build/` directory so several builds can share a read-only toolkit.
 - What is slow never runs on the interface's thread: the folder is listed on a task, the pictures are read and
   decoded on the loader's threads, the thumbnails on their own, the files changed on the edits' thread. The interface
