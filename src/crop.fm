@@ -239,14 +239,14 @@ crop_dragged :: proc(app: ^App, from: [4]f32, g: Crop_Grab, d: [2]f32) -> [4]f32
 		by_width := g == .Left || g == .Right || ((g != .Top && g != .Bottom) && abs(d.x) >= abs(d.y) * want)
 		if !by_width { w = h * want }
 		// (bound w and h together from the anchor so hitting an image border keeps the ratio and never shifts the anchor)
-		left_fixed := g != .Left && g != .Top_Left && g != .Bottom_Left
-		top_fixed  := g != .Top && g != .Top_Left && g != .Top_Right
-		max_w      := f32(1)
+		left\ _fixed := g != .Left && g != .Top_Left && g != .Bottom_Left
+		top\  _fixed := g != .Top && g != .Top_Left && g != .Top_Right
+		max_w        := f32(1)
 		if g != .Top && g != .Bottom { max_w = left_fixed ? (1 - from.x): (from.x + from.z) }
 		max_h := f32(1)
 		if g != .Left && g != .Right { max_h = top_fixed ? (1 - from.y): (from.y + from.w) }
 		limit_w := min(max_w, max_h * want)
-		min_w   := min(limit_w, max(f32(CROP_LEAST), f32(CROP_LEAST) * want))
+		min\ _w := min(limit_w, max(f32(CROP_LEAST), f32(CROP_LEAST) * want))
 		w        = clamp(w, min_w, limit_w)
 		h        = w / want
 		if g == .Top || g == .Bottom { x0 = from.x + (from.z - w) / 2 } else if !left_fixed { x0 = from.x + from.z - w } else { x0 = from.x }

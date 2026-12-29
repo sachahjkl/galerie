@@ -21,7 +21,7 @@ LOGO_DRAW_SIZE :: 512
 // The frame: its margin from the square's edge, its width, its corners.
 FRAME_MARGIN :: 22.0
 FRAME_WIDTH :: 54.0
-FRAME_RADIUS :: 64.0
+FRAME\ _RADIUS :: 64.0
 PICTURE_RADIUS :: 18.0
 
 // The colours: the frame's gold from its lit corner to its shaded one, the bevel's light, the sky, the sun, the hills.

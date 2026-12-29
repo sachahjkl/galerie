@@ -13,8 +13,8 @@ ui :: #import "trame:ui"
 
 // The cards' sides the zoom goes through, in ems; the first one at the start.
 CARD_SIDES := [6]f32 {9, 6, 7.5, 12, 15, 19}
-CARD_GAP_EM :: 0.5
-CARD_NAME_EM :: 1.5
+CARD_GAP\  _EM :: 0.5
+CARD_NAME\ _EM :: 1.5
 
 Grid_View :: struct {
 	vl:  ui.Virtual_List,

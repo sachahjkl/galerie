@@ -50,7 +50,10 @@ jobs:
         timeout-minutes: 10
         env:
           FORMULA_TEST_FILTER: finder_
-        run: ./build/galerietool test src
+        run: |
+          set -euo pipefail
+          ./build/galerietool test src 2>&1 | tee "$RUNNER_TEMP/finder.log"
+          grep -Fx 'PASS 3 FAIL 0 TOTAL 3' "$RUNNER_TEMP/finder.log"
       - uses: ./ext/trame/.github/actions/package-darwin
         timeout-minutes: 20
         with:

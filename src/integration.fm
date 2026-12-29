@@ -99,7 +99,7 @@ setup_options :: proc() -> setup.Setup_Options {
 
 // The boxes of the install's dialog, by index.
 SETUP_PATH :: 0
-SETUP_OPEN_IMAGES :: 1 // in the file managers' Open with
+SETUP_OPEN\  _IMAGES :: 1 // in the file managers' Open with
 SETUP_DEFAULT_IMAGES :: 2 // the pictures' application (Windows: its Default apps page opens, the person chooses there)
 
 // Each box is tied to its part: with an install there, it shows what the system has, and what is ticked is what

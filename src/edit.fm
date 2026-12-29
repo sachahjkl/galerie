@@ -26,7 +26,7 @@ DEVELOP_PREVIEW_SIDE :: 1280
 UNDO_JOIN_MS :: 800
 // What a filter's key sets; the edit panel's sliders set any amount.
 SHARPEN_DEFAULT :: 0.6
-BLUR_DEFAULT :: 3.0
+BLUR\  _DEFAULT :: 3.0
 DENOISE_DEFAULT :: 0.5
 
 // A picture's pixels for its edits, decoded once by the first job and shared by count with the jobs after it.

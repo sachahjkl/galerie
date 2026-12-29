@@ -43,7 +43,7 @@ Slot :: struct {
 	turn:      int, // quarters the view adds (a turn the file does not hold)
 	ticket:    ^Load_Ticket, // Asked: its job's
 	file_size: i64,
-	read_ms:   f64,
+	read\ _ms: f64,
 	decode_ms: f64,
 }
 
@@ -83,7 +83,7 @@ Load_Job :: struct {
 	failure:   Load_Failure,
 	file_size: i64,
 	thread:    int,
-	read_ms:   f64,
+	read\ _ms: f64,
 	decode_ms: f64,
 	ran:       bool,
 }

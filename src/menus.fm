@@ -10,7 +10,7 @@ fmt :: #import "std:format"
 i18n :: #import "trame:i18n"
 ui :: #import "trame:ui"
 
-PICTURE_MENU :: "galerie_picture_menu"
+PICTURE\ _MENU :: "galerie_picture_menu"
 OPEN_WITH_MENU :: "galerie_open_with_menu"
 
 // The menus' least width, in ems.

@@ -19,7 +19,7 @@ ui :: #import "trame:ui"
 update :: #import "trame:update"
 galerie_licence :: #import "licence"
 
-SITE_URL :: "https://galerie.froment.software/"
+SITE\     _URL :: "https://galerie.froment.software/"
 REPOSITORY_URL :: "https://github.com/sachahjkl/galerie"
 
 ////////////////////////////////
