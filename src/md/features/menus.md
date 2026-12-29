@@ -23,6 +23,19 @@ Preview do), and the bar's empty part still moves the window.
 A menu's lines are the table's: their keys are shown at their right, a line that cannot act now is greyed (not
 hidden: the person learns where an act lives). A switch shows its check.
 
+On macOS, each main window supplies its commands to AppKit. AppKit keeps its standard application, editing and
+window commands. Galerie uses the same actions for the native File, Edit, View, Go and Help menus. Trame maps
+the current shortcuts and reserves AppKit's shortcuts. Recent pictures stay in a compact title bar menu because
+the native groups contain commands, not paths.
+
+Draw on a copy stays in the context menu and command palette. Trame's mark editor copies all pixels on the
+interface thread when it opens. The native menu can add this action when Trame can take pixels prepared by a worker.
+
+The window keeps its Trame menu until Trame accepts its native menu model. The model changes only when its
+commands or their target change. Each choice carries the version of the model that issued it. After the event poll,
+Galerie rejects a choice from an old picture, another view, a modal operation or a closing window. Finder and drop
+requests go through the existing picture loader.
+
 ## The context menus
 
 A right click on the picture, a cell of the strip or a card of the grid shows that picture and opens its menu: copy,

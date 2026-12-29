@@ -655,14 +655,14 @@ fr {} ne peut pas être affiché dans son dossier
 en No window could be started
 fr Aucune fenêtre n'a pu démarrer
 
+en Recent pictures
+fr Images récentes
+
 en Edit
 fr Édition
 
 en Menu
 fr Menu
-
-en Recent pictures
-fr Images récentes
 
 en Open with
 fr Ouvrir avec

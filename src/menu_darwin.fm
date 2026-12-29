@@ -1,0 +1,183 @@
+#+build darwin
+#module galerie
+
+fmt :: #import "std:format"
+#import "std:strings"
+#import "trame:i18n"
+#import "trame:lucide"
+#import "trame:platform"
+#import "trame:ui"
+
+Darwin_Menu_Entry :: struct {
+	group:  platform.Menu_Group,
+	action: Action,
+}
+
+// AppKit supplies the standard Edit, Window and application commands.
+DARWIN_MENU := Darwin_Menu_Entry.[
+	{.Application, .Settings},
+	{.File, .New_Window},
+	{.File, .Open},
+	{.File, .Open_Folder},
+	{.File, .Save_As},
+	{.File, .Export},
+	{.File, .Open_With},
+	{.File, .Reveal},
+	{.File, .Trash},
+	{.Edit, .Copy_Path},
+	{.Edit, .Rename},
+	{.Edit, .Rotate_Left},
+	{.Edit, .Rotate_Right},
+	{.Edit, .Flip_Across},
+	{.Edit, .Flip_Down},
+	{.Edit, .Crop},
+	{.Edit, .Resize},
+	{.Edit, .Canvas},
+	{.Edit, .Auto_Levels},
+	{.Edit, .Grayscale},
+	{.Edit, .Invert},
+	{.Edit, .Sharpen},
+	{.Edit, .Blur},
+	{.Edit, .Denoise},
+	{.Edit, .Revert},
+	{.View, .Zoom_In},
+	{.View, .Zoom_Out},
+	{.View, .Fit},
+	{.View, .Fill},
+	{.View, .Actual},
+	{.View, .Full_Screen},
+	{.View, .Slideshow},
+	{.View, .Play},
+	{.View, .Grid},
+	{.View, .Strip},
+	{.View, .Info},
+	{.View, .Adjust},
+	{.View, .Backdrop_Theme},
+	{.View, .Backdrop_Black},
+	{.View, .Backdrop_Grey},
+	{.View, .Backdrop_White},
+	{.View, .Sort_Name},
+	{.View, .Sort_Date},
+	{.View, .Sort_Size},
+	{.View, .Sort_Reverse},
+	{.View, .Show_Hidden},
+	{.Go, .Previous},
+	{.Go, .Next},
+	{.Go, .First},
+	{.Go, .Last},
+	{.Go, .Go_To},
+	{.Help, .Shortcuts},
+	{.Help, .Website},
+	{.Help, .Report},
+	{.Help, .Changelog},
+]
+
+Darwin_Menu_Scope :: struct {
+	picture, folder: u64,
+	mode: Mode,
+	settings, blocked: bool,
+}
+
+Darwin_Menu :: struct {
+	items:   [len(DARWIN_MENU)]platform.Menu_Command,
+	scope:   Darwin_Menu_Scope,
+	picture: u64,
+	version: u64,
+	ready:   bool,
+}
+
+darwin_menu_scope :: proc(app: ^App) -> Darwin_Menu_Scope {
+	return {
+		picture  = app.native_menu.picture,
+		folder   = app.folder.revision,
+		mode     = app.mode,
+		settings = app.settings_open,
+		blocked  = app.quit || app.edit.crop.on || app.about_open || app.pending_document != "" ||
+		ui.file_dialog_shown(&app.main.state) || ui.mark_editor_dialog_shown(&app.main.state) ||
+		ui.view_is_open(&app.views, RENAME_PROMPT) || ui.view_is_open(&app.views, RESIZE_VIEW) ||
+		ui.view_is_open(&app.views, CANVAS_VIEW) || ui.view_is_open(&app.views, EXPORT_VIEW),
+	}
+}
+
+darwin_menu_items :: proc(app: ^App, scope: Darwin_Menu_Scope) -> (items: [len(DARWIN_MENU)]platform.Menu_Command) {
+	for entry, index in DARWIN_MENU {
+		command := ACTIONS[entry.action]
+		item := platform.Menu_Command {
+			menu     = entry.group,
+			title    = i18n.tr(command.label),
+			command  = command.id,
+			checked  = command.toggle && action_on(app, entry.action),
+			disabled = scope.blocked || !action_enabled(app, entry.action),
+		}
+		item.key, item.mods = ui.command_menu_key(command, &app.keymap)
+		items[index]        = item
+	}
+
+	return
+}
+
+darwin_menu_publish :: proc(app: ^App) {
+	window := app.main.win
+	if app.quit || platform.is_offscreen(window) do return
+	menu  := &app.native_menu
+	scope := darwin_menu_scope(app)
+	items := darwin_menu_items(app, scope)
+	if menu.ready && menu.scope == scope && menu.items == items do return
+
+	// A choice queued by an old model must not act on the new picture or after a modal closes.
+	version := menu.version + 1
+	model   := items
+
+	for &item in model { item.command = fmt.temp("{}:{}", version, item.command) }
+
+	menu.ready = platform.set_menu_commands(window, model)
+	if menu.ready { menu.scope, menu.items, menu.version = scope, items, version }
+}
+
+darwin_menu_choose :: proc(app: ^App, choice: string) -> bool {
+	menu  := &app.native_menu
+	scope := darwin_menu_scope(app)
+	if !menu.ready || scope.blocked || scope != menu.scope do return false
+	version, id, valid := strings.cut_byte(choice, ':')
+	if !valid || version != fmt.temp("{}", menu.version) do return false
+
+	for entry, index in DARWIN_MENU {
+		item := menu.items[index]
+		if item.command != id do continue
+		if item.disabled || !action_enabled(app, entry.action) do return false
+		action_run(app, entry.action)
+		return true
+	}
+
+	return false
+}
+
+darwin_menu_input :: proc(app: ^App) {
+	if platform.is_offscreen(app.main.win) do return
+	chosen := false
+
+	for {
+		choice := platform.take_menu_command(app.main.win, context.temp_allocator)
+		if choice == "" do break
+		// One choice can ask AppKit to open a panel on its next poll. Drain the batch before that panel opens.
+		if !chosen { chosen = darwin_menu_choose(app, choice) }
+	}
+}
+
+darwin_recent_menu :: proc(app: ^App, em: f32) {
+	RECENT_MENU :: "galerie_recent"
+	if app.settings.recent.count == 0 || darwin_menu_scope(app).blocked {
+		if ui.menu_is_open(RECENT_MENU) { ui.menu_close() }
+		return
+	}
+	ui.next({width = ui.px(em * TOOL_EM), height = ui.px(em * TOOL_EM)})
+	button := ui.button("recent_pictures", icon = lucide.HISTORY, o = {
+			face = .Ghost, tip = i18n.tr("Recent pictures"), icon_font = ui.lucide_icons(),
+		})
+	if button.clicked {
+		if ui.menu_is_open(RECENT_MENU) { ui.menu_close() } else {
+			ui.menu_open(RECENT_MENU, button.box.rect, button.box.key, from_keyboard = !button.pointer_clicked)
+		}
+	}
+	if ui.menu(RECENT_MENU, em * MENU_WIDTH_EM) { recent_menu_items(app) }
+}

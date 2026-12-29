@@ -42,6 +42,8 @@ Mode :: enum u8 {
 	Grid, // the folder's pictures as cards
 }
 
+#if target.OS != .Darwin { Darwin_Menu :: struct {} }
+
 App :: struct {
 	shared:   host.Shared,
 	main:     host.Host,
@@ -86,6 +88,7 @@ App :: struct {
 	open_with:     ui.Open_With, // the applications that open the picture, with their icons
 	shell_menu:    ui.Shell_Menu, // the system's shell actions for the picture
 	menu_was_open: bool,
+	native_menu:   Darwin_Menu,
 
 	// the pictures
 	folder:  Folder,
@@ -167,7 +170,8 @@ app_open :: proc(o: App_Options) -> ^App {
 	// (before the first window: Wayland and the taskbar group the windows by it)
 	if !o.headless { platform.set_app_id(APP_NAME) }
 	size := o.size != [2]int {}?o.size: app.settings.size
-	if !host.host_open(&app.main, &app.shared, { title = APP_TITLE, .size, integrated_title = !o.headless && !app.settings.system_title, headless = o.headless }, view_build, app) {
+	// Metal has no software device. Offscreen tests still use a separate window without AppKit controls.
+	if !host.host_open(&app.main, &app.shared, { title = APP_TITLE, .size, integrated_title = !o.headless && !app.settings.system_title, headless = o.headless, headless_gpu = o.headless && target.OS == .Darwin }, view_build, app) {
 		app_free(app)
 		return nil
 	}
@@ -212,6 +216,7 @@ app_open :: proc(o: App_Options) -> ^App {
 		// (what each file dialog remembers: read on the chores, written by its own thread)
 		ui.file_dialog_memory(&h.state, file_dialogs_path())
 		platform.drop_target_enable(h.win, true)
+		#if target.OS == .Darwin { platform.drop_target_effects(h.win, { .Copy }) }
 		app.devtools   = devtools.start_from_env(h.win, APP_NAME)
 		h.before_input = proc(h: ^host.Host) { app := (^App)(h.user); devtools.service(app.devtools, &h.state, &app.shared.r) }
 		prefs_page.placement_restore(&app.placement, &app.prefs, h.win)
@@ -233,6 +238,7 @@ app_open :: proc(o: App_Options) -> ^App {
 	thumbs_start(app)
 	debug_panel_register(app)
 	if o.path != "" { open_path(app, o.path) }
+	#if target.OS == .Darwin { darwin_menu_publish(app) }
 	return app
 }
 
@@ -257,6 +263,8 @@ app_frame :: proc(app: ^App) {
 @(private = "file")
 app_after_build :: proc(h: ^host.Host) {
 	app := (^App)(h.user)
+	if app.quit do return
+	defer { #if target.OS == .Darwin { darwin_menu_publish(app) } }
 	if !app.edit.crop.on && app.pending_document != "" {
 		document := app.pending_document
 		app.pending_document = ""
@@ -468,6 +476,9 @@ open_path :: proc(app: ^App, given: string) {
 		app.index   = -1
 		app.mode    = .Picture
 		picture_changed(app)
+	} else {
+		// Invalidate the previous folder's choices while the new listing is still pending.
+		#if target.OS == .Darwin { app.native_menu.picture += 1 }
 	}
 	folder_list(app, p)
 	host.host_settle(&app.main)
@@ -512,6 +523,7 @@ step :: proc(app: ^App, by: int) -> bool {
 // Another picture is shown: it fits the window, the loader reads around it, the title names it.
 @(private = "file")
 picture_changed :: proc(app: ^App) {
+	#if target.OS == .Darwin { app.native_menu.picture += 1 }
 	ui.preview_reset(&app.preview)
 	app.shown     = {since = ui.now_ms()}
 	app.slide_due = app.shown.since + app.settings.slide_ms
@@ -608,7 +620,8 @@ open_external_path :: proc(app: ^App, document: string) {
 // A picture or a folder dropped on the window opens.
 @(private = "file")
 app_input :: proc(h: ^host.Host, events: []platform.Event) -> []platform.Event {
-	app  := (^App)(h.user)
+	app := (^App)(h.user)
+	if app.quit do return nil
 	kept := collections.array_make(platform.Event, len(events), context.temp_allocator)
 
 	for e in events {

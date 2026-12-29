@@ -13,12 +13,17 @@ host :: #import "trame:host"
 i18n :: #import "trame:i18n"
 lucide :: #import "trame:lucide"
 prefs_page :: #import "trame:prefs_page"
+platform :: #import "trame:platform"
 ui :: #import "trame:ui"
 
 // The heights of the bars, in ems.
 TOOL\       _EM :: 2.2
 STATUS\     _EM :: 1.9
 SHORT_WINDOW_EM :: 24
+
+// The wide title fits the brand and full menu; the middle width fits the extra tools.
+TITLE_WIDE\  _EM :: 40
+TITLE_TOOLS\ _EM :: 28
 
 view_build :: proc(h: ^host.Host, _: host.Vec2) {
 	app       := (^App)(h.user)
@@ -44,6 +49,7 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 		if ui.parent(frame) {
 			// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
 			if ui.views_frame(&app.views) {
+				#if target.OS == .Darwin { darwin_menu_input(app) }
 				window_keys(app)
 				switch {
 				case app.settings_open: settings_keys(app)
@@ -56,7 +62,7 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 					actions_keys(app)
 				}
 				actions_build(app)
-				slideshow_follow(app)
+				if target.OS != .Darwin || !app.edit.crop.on { slideshow_follow(app) }
 				rename_follow(app)
 				paste_follow(app)
 				edit_gesture_follow(app)
@@ -121,21 +127,30 @@ tool :: proc(app: ^App, a: Action, em: f32, text: string = "") {
 
 @(private = "file")
 build_title :: proc(app: ^App, em: f32) {
-	width      := app.main.state.window_size.x / em
-	wide       := width >= 40
-	room       := width >= 28
+	width := app.main.state.window_size.x
+	native_caption, native_menu := false, false
+	#if target.OS == .Darwin {
+		native_caption = !app.settings.system_title && platform.darwin_has_native_caption(app.main.win)
+		native_menu    = !platform.is_offscreen(app.main.win) && app.native_menu.ready
+		if native_caption { width -= platform.darwin_caption_left_width(app.main.win) }
+	}
+	wide       := width >= TITLE_WIDE_EM * em
+	room       := width >= TITLE_TOOLS_EM * em
 	height: f32 = app.main.state.window_size.y < SHORT_WINDOW_EM * em ?2.75: 3.1
 	ui.next({width = ui.fill(), height = ui.px(em * height)})
 	if ui.title_bar("###titlebar") {
-		ui.space(ui.look_space(.Item))
+		if native_caption { ui.space(ui.SPACE_2) } else { ui.space(ui.look_space(.Item)) }
 		ui.logo("###logo", em * 1.3)
 		if wide && !app.settings_open {
 			ui.next({width = ui.px(em * 4.7), height = ui.pct(1)})
 			ui.look_label(.Body, APP_TITLE + "###brand")
 			ui.space(ui.look_space(.Control))
-			menu_bar(app, em)
+			if !native_menu { menu_bar(app, em) }
 		} else if !app.settings_open {
-			menu_compact(app, em)
+			if !native_menu { menu_compact(app, em) }
+		}
+		#if target.OS == .Darwin {
+			if native_menu && !app.settings_open { darwin_recent_menu(app, em) }
 		}
 		ui.next({width = ui.fill(), height = ui.pct(1)})
 		if app.settings_open {

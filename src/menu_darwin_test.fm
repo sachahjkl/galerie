@@ -1,0 +1,117 @@
+#+build darwin
+#module galerie
+
+#import "std:collections"
+fmt :: #import "std:format"
+#import "std:memory"
+#import "std:os"
+#import "std:strings"
+#import "std:testing"
+#import "trame:i18n"
+#import "trame:platform"
+#import "trame:render"
+session :: #import "trame:testkit/session"
+#import "trame:ui"
+#import "picture"
+
+@(test)
+darwin_menu_uses_the_action_table :: proc(t: ^testing.T) {
+	app   := App {index = -1}
+	items := darwin_menu_items(&app, darwin_menu_scope(&app))
+	seen: bit_set[Action]
+
+	for entry, index in DARWIN_MENU {
+		item      := items[index]
+		command   := ACTIONS[entry.action]
+		key, mods := ui.command_menu_key(command, &app.keymap)
+		testing.expect(t, entry.action not_in seen, "each action appears once")
+		seen += {entry.action}
+		testing.expect_value(t, item.menu, entry.group)
+		testing.expect_value(t, item.command, command.id)
+		testing.expect_value(t, item.title, i18n.tr(command.label))
+		testing.expect_value(t, item.key, key)
+		testing.expect_value(t, item.mods, mods)
+		testing.expect_value(t, item.disabled, !action_enabled(&app, entry.action))
+	}
+
+	testing.expect(t, {.Open, .Next, .Crop, .Play} <= seen, "include open, navigation, crop and playback")
+	standard: bit_set[Action] = {.About, .Quit, .Copy, .Paste, .Undo, .Redo, .Minimize, .Maximize}
+	testing.expect(t, (standard & seen) == {}, "leave standard commands to AppKit")
+}
+
+@(test)
+darwin_menu_tracks_playback_without_a_native_window :: proc(t: ^testing.T) {
+	FILE :: "animation.gif"
+	// Two frames are the smallest animation that can play.
+	ANIMATION_FRAME_COUNT :: 2
+	frames := [ANIMATION_FRAME_COUNT]picture.Frame {}
+	slot   := Slot {path = FILE, state = .Ready}
+	slot.picture.frames = frames[:]
+	app := App {index = -1, opening = FILE, playing = true}
+	app.loader.slots = collections.map_make(string, ^Slot)
+	defer collections.destroy(&app.loader.slots)
+	_     = collections.set(&app.loader.slots, FILE, &slot)
+	menu := &app.native_menu
+	menu.ready = true
+	menu.scope = darwin_menu_scope(&app)
+	menu.items = darwin_menu_items(&app, menu.scope)
+	choice    := fmt.temp("{}:{}", menu.version, ACTIONS[.Play].id)
+	testing.expect(t, darwin_menu_choose(&app, choice), "playback acts without a focused native window")
+	testing.expect(t, !app.playing, "the command pauses playback")
+
+	for entry, index in DARWIN_MENU {
+		if entry.action != .Play do continue
+		before := menu.items[index]
+		items  := darwin_menu_items(&app, menu.scope)
+		testing.expect(t, before.checked && !before.disabled, "a playing animation is checked and enabled")
+		testing.expect(t, !items[index].checked && !items[index].disabled, "the paused animation remains enabled")
+	}
+}
+
+@(test)
+darwin_menu_discards_choices_after_crop_navigation_and_close :: proc(t: ^testing.T) {
+	directory := samples(t)
+	heap      := os.heap_allocator()
+	first     := strings.clone(sample_path(directory, .Dusk), heap) or_else ""
+	second    := strings.clone(sample_path(directory, .Glass), heap) or_else ""
+	defer memory.free(first, heap)
+	defer memory.free(second, heap)
+	s, app := start(t, first)
+	session.wait_until(s, app, shown_ready, "the first picture is ready")
+	testing.expect_value(t, app.shared.r.backend, render.Backend.Metal)
+	testing.expect(t, platform.is_offscreen(app.main.win) && !app.native_menu.ready, "an offscreen window has no native menu")
+	testing.expect(t, session.find(s, "wb_close") != nil, "the offscreen window keeps its Trame close button")
+
+	menu := &app.native_menu
+	// Record a model as accepted without opening an AppKit window.
+	accept :: proc(app: ^App) {
+		menu         := &app.native_menu
+		menu.ready    = true
+		menu.scope    = darwin_menu_scope(app)
+		menu.items    = darwin_menu_items(app, menu.scope)
+		menu.version += 1
+	}
+	accept(app)
+	first_version := menu.version
+	crop := fmt.temp("{}:{}", first_version, ACTIONS[.Crop].id)
+	grid := fmt.temp("{}:{}", first_version, ACTIONS[.Grid].id)
+	testing.expect(t, darwin_menu_choose(app, crop) && app.edit.crop.on, "the crop command starts the current crop")
+	testing.expect(t, !darwin_menu_choose(app, grid), "a crop rejects choices queued from before the crop")
+	app.main.open_documents(&app.main, {second})
+	testing.expect_value(t, current_path(app), first)
+	session.key(s, .Escape)
+	Picture_Request :: struct { app: ^App, path: string }
+	session.wait_until(s, Picture_Request { app, second }, proc(s: ^session.Session, request: Picture_Request) -> bool {
+			return current_path(request.app) == request.path && shown_ready(s, request.app)
+		}, "the Finder picture replaces the first picture after the crop")
+	testing.expect_value(t, current_path(app), second)
+	crop = fmt.temp("{}:{}", first_version, ACTIONS[.Crop].id)
+	grid = fmt.temp("{}:{}", first_version, ACTIONS[.Grid].id)
+	testing.expect(t, !darwin_menu_choose(app, crop), "the old crop choice cannot crop the Finder picture")
+	accept(app)
+	testing.expect(t, !darwin_menu_choose(app, grid), "the new model also rejects the old choice")
+
+	next_grid := fmt.temp("{}:{}", menu.version, ACTIONS[.Grid].id)
+	app.main.close_asked(&app.main)
+	testing.expect(t, !darwin_menu_choose(app, next_grid) && app.mode == .Picture, "closing rejects a current choice")
+}

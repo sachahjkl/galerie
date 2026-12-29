@@ -12,6 +12,9 @@ panel began, and the window's buttons sat beside the panel instead of at the win
 `the_title_bar_spans_the_window_above_the_details` holds the buttons at the window's right edge with the panel open.
 The headless window has the integrated title bar too, so the tests and the screenshots see what a person sees.
 
+On macOS, Trame reserves space on the left and aligns the native buttons with the title row. The separate title
+bar setting still uses the system title bar. An offscreen window keeps the Trame buttons and draws on Metal.
+
 Picture navigation asks `host.host_set_title` to apply the latest native title after the build. The build remains
 nonblocking: it does not enter the native title setter.
 

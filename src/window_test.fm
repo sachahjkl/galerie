@@ -42,10 +42,13 @@ a_thumbnail_click_updates_the_host_title :: proc(t: ^testing.T) {
 	testing.expect(t, !app.main.window_title_pending, "the host consumed the title request")
 }
 
+// A small window that uses the compact title bar.
+@(private = "file") COMPACT_TEST_WINDOW :: [320, 240]
+
 @(test)
 the_compact_view_keeps_navigation_and_zoom :: proc(t: ^testing.T) {
 	dir    := samples(t)
-	s, app := start(t, sample_path(dir, .Dusk), size = {320, 240})
+	s, app := start(t, sample_path(dir, .Dusk), size = COMPACT_TEST_WINDOW)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.frames(s, 3)
 	stage := session.get(s, "stage")
@@ -66,6 +69,18 @@ the_compact_view_keeps_navigation_and_zoom :: proc(t: ^testing.T) {
 	strip_border_pixels(t, s, {0xe0, 0xb2, 0x5a, 255})
 	session.key(s, .Equal)
 	testing.expect(t, app.preview.zoom > 1, "the zoom key works in a small window")
+}
+
+@(test)
+animation_playback_in_the_compact_view :: proc(t: ^testing.T) {
+	directory := samples(t)
+	s, app    := start(t, sample_path(directory, .Bubbles), size = COMPACT_TEST_WINDOW)
+	session.wait_until(s, app, shown_ready, "the animation is shown")
+	testing.expect(t, action_enabled(app, .Play) && app.playing, "the animation starts playing")
+	session.key(s, .P)
+	testing.expect(t, !app.playing, "the playback shortcut pauses the animation")
+	session.key(s, .P)
+	testing.expect(t, app.playing, "the playback shortcut resumes the animation")
 }
 
 // A folder of `n` small pictures, for a strip longer than the window.

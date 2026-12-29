@@ -39,9 +39,7 @@ file_menu :: proc(app: ^App) {
 	item(app, .Open)
 	item(app, .Open_Folder)
 	if ui.menu_submenu(i18n.tr("Recent pictures"), icon = ACTIONS[.Open].icon, disabled = app.settings.recent.count == 0) {
-		for p, i in collections.to_slice(&app.settings.recent) {
-			if ui.menu_item(fmt.temp("{}###recent{}", path.base_name(p), i)).clicked { open_path(app, p) }
-		}
+		recent_menu_items(app)
 	}
 	ui.menu_separator()
 	item(app, .Save_As)
@@ -59,6 +57,12 @@ file_menu :: proc(app: ^App) {
 	ui.menu_separator()
 	item(app, .Settings)
 	item(app, .Quit)
+}
+
+recent_menu_items :: proc(app: ^App) {
+	for p, i in collections.to_slice(&app.settings.recent) {
+		if ui.menu_item(fmt.temp("{}###recent{}", path.base_name(p), i)).clicked { open_path(app, p) }
+	}
 }
 
 @(private = "file")
