@@ -29,6 +29,9 @@ and `draw.filter_lut` previews the same table on the graphics card.
   saturation (`draw.filter_saturate`), hue (`draw.filter_hue_rotate`), grayscale (the same BT.601 matrix as
   `image.grayscale`), and invert (`draw.filter_invert`). Dragging exposure, brightness, contrast, gamma, levels,
   saturation, or hue on a 50 MP picture never runs the CPU worker; the file written uses the same table and matrices.
+  On macOS, Metal must apply those effects to the picture before it composites the controls.
+  A submitted texture alone does not prove that the renderer used the recipe. Check the displayed pixels after
+  changing exposure and again after switching to grayscale.
 - **Geometry, auto levels, and spatial filters on the develop pool.** A change to the CPU portion of the recipe (or to
   the full recipe when `denoise`, `blur`, or `sharpen` is active, because those depend on colour-adjusted neighbours)
   asks the develop pool (one thread, the newest first) for the edited picture. Its first job for a picture decodes the

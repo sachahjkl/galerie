@@ -349,6 +349,17 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 }
 
 #if target.OS != .Windows {
+	@(private = "file")
+	rename_sample :: proc(t: ^testing.T, source, destination: string) -> bool {
+		Rename :: struct { source, destination: string, ok: bool }
+		job := Rename {.source, .destination}
+		if !testkit.run_worker(t, proc(data: rawptr) {
+				job   := (^Rename)(data)
+				job.ok = os.rename(job.source, job.destination) == .None
+			}, &job) do return false
+		return testing.expect(t, job.ok, "rename the sample picture")
+	}
+
 	@(test)
 	finder_backslash_name_stays_in_its_album :: proc(t: ^testing.T) {
 		heap := os.heap_allocator()
@@ -360,14 +371,18 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 		defer memory.free(original, heap)
 		destination := fsx.path_join(dir, renamed, allocator = heap)
 		defer memory.free(destination, heap)
-		if !testing.expect(t, os.rename(sample_path(dir, .Glass), original) == .None, "write the backslash fixture") do return
+		if !rename_sample(t, sample_path(dir, .Glass), original) do return
 		s, app := start(t, "")
+		before := app.folder.ticket
 		#if target.OS == .Darwin && #config(TRAME_DARWIN_DESKTOP_TEST, false) {
 			if !testing.expect(t, platform.inject_open_batch(app.main.win, { original }), "queue the Finder launch") do return
 		} else {
 			app.main.open_documents(&app.main, {original})
 		}
-		session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return !app.folder.listing }, "the album listing finishes")
+		session.wait_until(s, before, proc(s: ^session.Session, before: u64) -> bool {
+				app := (^App)(s.user)
+				return app.folder.ticket != before && !app.folder.listing
+			}, "the Finder request starts and finishes the album listing")
 		if !testing.expect(t, !app.folder.failed && app.folder.dir == dir, "Finder opens the picture's album") do return
 		session.wait_until(s, app, strip_thumbs_ready, "the album thumbnails are ready")
 		index := app.index
@@ -393,7 +408,13 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 				return !result.app.folder.listing && current_path(result.app) == result.path
 			}, "the renamed picture is selected in the same album")
 		testing.expect_value(t, app.folder.dir, dir)
-		testing.expect(t, os.exists(destination) && !os.exists(original), "rename changes only the album entry")
+		Paths :: struct { original, destination: string, moved: bool }
+		paths := Paths {.original, .destination}
+		if !testkit.run_worker(t, proc(data: rawptr) {
+				paths      := (^Paths)(data)
+				paths.moved = os.exists(paths.destination) && !os.exists(paths.original)
+			}, &paths) do return
+		testing.expect(t, paths.moved, "rename changes only the album entry")
 	}
 
 	@(test)
@@ -405,8 +426,8 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 		other := fsx.path_join(dir, ".other.png", allocator = heap)
 		defer memory.free(other, heap)
 		visible := sample_path(dir, .Dusk)
-		if !testing.expect(t, os.rename(sample_path(dir, .Glass), selected) == .None) do return
-		if !testing.expect(t, os.rename(sample_path(dir, .Bubbles), other) == .None) do return
+		if !rename_sample(t, sample_path(dir, .Glass), selected) do return
+		if !rename_sample(t, sample_path(dir, .Bubbles), other) do return
 		profile := fsx.path_join(dir, "preferences.txt", allocator = heap)
 		defer memory.free(profile, heap)
 

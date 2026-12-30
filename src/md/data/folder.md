@@ -10,6 +10,8 @@ A picture opened brings its folder: the person goes through the pictures beside 
   lister for disposal. Replacing the list does not copy or free its entries on the interface thread.
 - Each listing has a ticket. Only the newest listing asked replaces the folder: a slow folder read after a fast one
   never puts an old list back.
+- Finder queues documents before the host polls for events. The folder can still be idle at that point.
+  Wait for the ticket to change and for that listing to finish before checking the selected entry.
 - The lister identifies folders by their file type. A folder with an image extension still opens at its first
   picture. It cannot give that picture the speculative decode of the folder itself.
 - Another order (the settings) lists the folder again around the picture shown. Sorting on the interface's thread was
