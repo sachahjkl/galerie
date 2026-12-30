@@ -94,11 +94,8 @@ menu_scope :: proc(app: ^App) -> Native_Menu_Scope {
 		folder   = app.folder.revision,
 		mode     = app.mode,
 		settings = app.settings_open,
-		blocked  = app.quit || app.edit.crop.on || app.about_open || app.pending_document != "" ||
-		ui.file_dialog_shown(&app.main.state) || ui.mark_editor_dialog_shown(&app.main.state) ||
-		ui.palette_is_open(&app.palette, &app.views) ||
-		ui.view_is_open(&app.views, RENAME_PROMPT) || ui.view_is_open(&app.views, RESIZE_VIEW) ||
-		ui.view_is_open(&app.views, CANVAS_VIEW) || ui.view_is_open(&app.views, EXPORT_VIEW),
+		blocked  = app.quit || app.edit.crop.on || app.pending_document != "" ||
+		command_modal_open(app) || ui.palette_is_open(&app.palette, &app.views),
 	}
 }
 

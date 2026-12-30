@@ -12,6 +12,7 @@ time :: #import "std:temporal"
 #import "trame:png"
 #import "trame:tasks"
 #import "trame:testkit"
+#import "trame:ui"
 session :: #import "trame:testkit/session"
 #import "fixture"
 
@@ -54,6 +55,8 @@ print_palette_sends_the_edited_picture :: proc(t: ^testing.T) {
 	session.key(s, .K, {.Ctrl})
 	session.type_text(s, "Print")
 	session.wait_text(s, i18n.tr("Print…"))
+	if !testing.expect(t, ui.palette_is_open(&app.palette, &app.views) && !app.palette_state.disabled[.Print],
+		"Print is enabled while the command palette is open") do return
 	session.key(s, .Return)
 	session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 || app.status != "" }, "the print completes")
 	testing.expect_value(t, app.status, "")

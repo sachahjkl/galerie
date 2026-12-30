@@ -36,6 +36,10 @@ Choosing Export must never change the next primary action. Both paths use the sa
 File > Print and the command palette use the same action. Its default shortcut is Command+P on macOS and Ctrl+P
 elsewhere. One print or export can use the export worker at a time.
 
+On macOS, the palette must keep Print available while it owns keyboard focus. Opening the palette blocks
+the AppKit menu and the window's Print shortcut. The palette's own choice still checks the picture, modal
+and worker state when it runs.
+
 Print captures the path, recipe and displayed orientation when the user asks. A JPEG turn can reach the file before
 or after the worker reads it. Compare the captured orientation with the orientation of the fresh decode to apply
 the turn exactly once. Print uses the first frame of an animation and ignores viewer zoom and the backdrop.

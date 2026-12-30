@@ -390,21 +390,51 @@ save_as_and_print :: proc(t: ^testing.T) {
 // F2 renames the picture; Ctrl+Z gives it its name back.
 @(test)
 a_picture_is_renamed_and_back :: proc(t: ^testing.T) {
-	dir    := samples(t)
-	p      := sample_path(dir, .Dusk)
-	s, app := start(t, p)
+	renamed_name :: "Evening.png" // Give the Dusk fixture a new stem and keep its PNG extension.
+	dir      := samples(t)
+	original := sample_path(dir, .Dusk)
+	renamed  := fsx.path_join(dir, renamed_name, allocator = context.temp_allocator)
+	bytes    := testkit.read_fixture(t, original)
+	defer memory.free(bytes, os.heap_allocator())
+
+	Listing_Wait :: struct { app: ^App, target_path: string, previous_revision: u64 }
+	listing_finished :: proc(s: ^session.Session, wait: Listing_Wait) -> bool {
+		app := wait.app
+		// Only a successful edit reply starts a new listing. The revision changes when the listing is applied.
+		return app.status != "" || app.folder.failed ||
+		(app.folder.revision != wait.previous_revision && shown_ready(s, app) && current_path(app) == wait.target_path)
+	}
+
+	check_files :: proc(t: ^testing.T, shown_path, removed_path: string, original_bytes: []u8) {
+		Probe :: struct { shown_path, removed_path: string, original_bytes: []u8, matches: bool, removed_error: os.Error }
+		probe := Probe {.shown_path, .removed_path, .original_bytes}
+		if !testkit.run_worker(t, proc(data: rawptr) {
+				probe        := (^Probe)(data)
+				bytes, read  := fsx.read_all(probe.shown_path, context.temp_allocator)
+				probe.matches = read && string(bytes) == string(probe.original_bytes)
+				_, probe.removed_error = os.lstat(probe.removed_path, Allocator {})
+			}, &probe) do return
+		testing.expectf(t, probe.matches, "{} contains the original bytes", shown_path)
+		testing.expectf(t, probe.removed_error == .Not_Found, "the old name is gone: {} ({})", removed_path, probe.removed_error)
+	}
+
+	s, app := start(t, original)
 	session.wait_until(s, app, shown_ready, "the picture is shown")
 	session.key(s, .F2)
 	session.wait_text(s, "Rename the picture")
 	session.key(s, .A, {.Ctrl})
-	session.type_text(s, "Evening.png")
+	session.type_text(s, renamed_name)
+	revision := app.folder.revision
 	session.key(s, .Return)
-	to := fsx.path_join(dir, "Evening.png", allocator = context.temp_allocator)
-	session.wait_until(s, to, proc(s: ^session.Session, to: string) -> bool { return os.exists(to) }, "renamed")
-	testing.expect(t, !os.exists(p), "the old name is gone")
-	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !app.folder.listing && strings.has_suffix(current_path(app), "Evening.png") }, "shown under its new name")
+	session.wait_until(s, Listing_Wait {app, renamed, revision}, listing_finished, "shown under its new name")
+	if !testing.expectf(t, app.status == "" && !app.folder.failed, "rename and listing succeeded: {}", app.status) do return
+	check_files(t, renamed, original, bytes)
+
+	revision = app.folder.revision
 	session.key(s, .Z, {.Ctrl})
-	session.wait_until(s, p, proc(s: ^session.Session, orig: string) -> bool { return os.exists(orig) }, "its name back")
+	session.wait_until(s, Listing_Wait {app, original, revision}, listing_finished, "shown under its original name")
+	if !testing.expectf(t, app.status == "" && !app.folder.failed, "undo and listing succeeded: {}", app.status) do return
+	check_files(t, original, renamed, bytes)
 }
 
 // A right click on the picture opens its menu with the edits, the copies and Set as wallpaper.

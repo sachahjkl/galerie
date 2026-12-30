@@ -91,8 +91,23 @@ darwin_menu_print_uses_file_menu_and_rejects_stale_choices :: proc(t: ^testing.T
 	choice       := fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
 	menu.version += 1
 	testing.expect(t, !menu_choose(app, choice), "an earlier model cannot print")
+
+	session.key(s, .K, {.Ctrl})
+	if !testing.expect(t, ui.palette_is_open(&app.palette, &app.views), "the palette opens") do return
+	testing.expect(t, action_enabled(app, .Print), "the palette can offer Print")
+	blocked_items := menu_items(app, menu_scope(app))
+
+	for item in blocked_items { testing.expect(t, item.disabled, "the palette blocks the native menu") }
+
 	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
-	testing.expect(t, menu_choose(app, choice), "File > Print dispatches the current picture")
+	testing.expect(t, !menu_choose(app, choice), "the palette rejects a queued native Print choice")
+	session.key(s, .P, {.Ctrl})
+	testing.expect(t, !export_running(app) && app.export.printed == 0, "the window shortcut cannot print behind the palette")
+	session.key(s, .Escape)
+	if !testing.expect(t, !ui.palette_is_open(&app.palette, &app.views), "the palette closes") do return
+
+	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
+	if !testing.expect(t, menu_choose(app, choice), "File > Print dispatches the current picture") do return
 	testing.expect(t, !menu_choose(app, choice), "a second choice cannot queue another print")
 	session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 }, "headless print completes")
 	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
