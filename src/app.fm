@@ -104,6 +104,7 @@ App :: struct {
 	thumbs:       ui.Thumb_Cache,
 	thumb_pool:   tasks.Pool,
 	edits:        tasks.Pool, // the file's own changes, one at a time, in their order
+	copies:       Copy_State,
 	lister:       tasks.Pool, // the folder's listings, the newest first
 	undo:         collections.Array(Undo), // what Ctrl+Z puts back
 	redo:         collections.Array(Undo), // what Ctrl+Y does again
@@ -358,6 +359,7 @@ app_free_state :: proc(app: ^App, storage: ^ui.Storage_Close = nil) {
 	undo_clear(app)
 	collections.destroy(&app.undo)
 	collections.destroy(&app.redo)
+	copy_forget_replies(app)
 	ui.line_edit_destroy(&app.rename_field)
 	memory.free(app.rename_path, heap)
 	memory.free(app.paste_dir, heap)
@@ -587,6 +589,8 @@ app_input :: proc(h: ^host.Host, events: []platform.Event) -> []platform.Event {
 
 	for e in events {
 		#partial switch e.kind {
+		case .Clipboard_Data:
+			if h == &app.main && !platform.is_closed(h.win) && copy_reply(app, e.clipboard) do continue
 		case .Drop_Enter, .Drop_Over:
 			if e.drop_offer == 0 do continue
 			// Linux can advertise files before their paths arrive.

@@ -400,6 +400,12 @@ fr Recadrer
 en Crop the picture
 fr Recadrer l'image
 
+en The picture is copied
+fr L'image est copiée
+
+en {} cannot be copied
+fr {} ne peut pas être copiée
+
 en Draw on a copy
 fr Dessiner sur une copie
 
@@ -432,12 +438,6 @@ fr {} est revenue
 
 en {} cannot be written: it is turned in the view only
 fr {} ne peut pas être écrite : elle est tournée à l'affichage seulement
-
-en {} cannot be copied
-fr {} ne peut pas être copiée
-
-en The picture is copied
-fr L'image est copiée
 
 en {} cannot be renamed: the name is taken or the folder refuses
 fr {} ne peut pas être renommée : le nom est pris ou le dossier refuse

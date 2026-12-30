@@ -2,8 +2,8 @@
 
 // What galerie changes on the disk, one change at a time on the edits' thread, in the order asked
 // (src/md/features/edits.md): a picture to the trash and back, a turn written in a JPEG's metadata (its pixels never
-// touched), the picture on the clipboard, a copy drawn on. Each answer comes back with ui.post; Ctrl+Z undoes the last
-// change that has an undo.
+// touched), the picture on the clipboard, a copy drawn on. The worker replies through ui.post. The window receives
+// clipboard write results as events. Ctrl+Z undoes the last change that has an undo.
 
 #import "std:collections"
 fmt :: #import "std:format"
@@ -42,6 +42,11 @@ Undo :: struct {
 @(private = "file")
 Edit_Kind :: enum u8 { Trash, Put_Back, Turn, Copy, Save_Drawn, Rename, Paste }
 
+Copy_State :: struct {
+	pending:  ^Edit_Job, // the window owns only the request ID and original path
+	rejected: Atomic(^Edit_Job), // the edits worker takes preparations that Trame refused
+}
+
 @(private = "file")
 Edit_Job :: struct {
 	app:      ^App,
@@ -53,15 +58,18 @@ Edit_Job :: struct {
 	undoing:  bool, // an undo: it is not put on the list again
 	redoing:  bool, // a redo: its undo keeps the redo list
 	to:       string, // owned: Rename's new path; Paste's folder
-	rgba:     []u8, // owned: Save_Drawn's picture; Copy's answer; Paste's file as the clipboard held it
+	rgba:     []u8, // owned: Save_Drawn's picture; Paste's file as the clipboard held it
 	mime:     string, // owned: Paste's file's type
 	size:     [2]int,
 	// the answers
 	ok:     bool,
 	turned: exif.Write_Result,
 	file:   [2]i64, // the file after the change: its size, its date (ms)
-	png:    []u8, // owned: Copy's
 	out:    string, // owned: Save_Drawn's file
+	// Copy alone uses these fields.
+	write:    ^platform.Clipboard_Write, // owned until Trame accepts it
+	write_id: u64,
+	next:     ^Edit_Job,
 }
 
 @(private = "file")
@@ -82,10 +90,19 @@ edit_submit :: proc(j: ^Edit_Job) {
 	if j.reply == nil || !tasks.submit(&j.app.edits, edit_work, j) { edit_free(j) }
 }
 
-edit_lost :: proc(data: rawptr) { edit_free((^Edit_Job)(data)) }
+edit_lost :: proc(data: rawptr) {
+	j := (^Edit_Job)(data)
+	if j.write != nil {
+		base.blocking("galerie.copy.destroy_preparation")
+		platform.clipboard_write_destroy(j.write)
+		j.write = nil
+	}
+	edit_free(j)
+}
 
 @(private = "file")
 edit_free :: proc(j: ^Edit_Job) {
+	assert(j.write == nil, "the edits worker must destroy the prepared clipboard write")
 	heap := os.heap_allocator()
 	if j.reply != nil { ui.task_reply_release(j.reply) }
 	memory.free(j.path, heap)
@@ -93,7 +110,6 @@ edit_free :: proc(j: ^Edit_Job) {
 	memory.free(j.to, heap)
 	memory.free(j.mime, heap)
 	memory.free(j.rgba, heap)
-	memory.free(j.png, heap)
 	memory.free(j.out, heap)
 	memory.free(j, heap)
 }
@@ -152,6 +168,59 @@ view_turn :: proc(app: ^App, target_path: string, quarters: int) {
 // may be reduced, and stay the interface's).
 copy_current :: proc(app: ^App) {
 	if p := current_path(app); p != "" { edit(app, { kind = .Copy, path = p }) }
+}
+
+@(private = "file")
+copy_retire :: proc(app: ^App, job: ^Edit_Job) {
+	head := app.copies.rejected.load(.Acquire)
+
+	for {
+		job.next = head
+		previous, published := app.copies.rejected.compare_exchange(head, job, .Acq_Rel, .Acquire)
+		if published do break
+		head = previous
+	}
+
+	// If ingress is full, a queued edit or reclamation task will drain the list.
+	_ = tasks.submit(&app.edits, copy_reclaim, app, {on_drop = copy_reclaim})
+}
+
+copy_reclaim :: proc(data: rawptr) {
+	app := (^App)(data)
+	job := app.copies.rejected.exchange(nil, .Acq_Rel)
+
+	for job != nil {
+		next := job.next
+		edit_lost(job)
+		job = next
+	}
+}
+
+copy_reply :: proc(app: ^App, reply: platform.Clipboard_Reply) -> bool {
+	if !reply.write || reply.id == 0 do return false
+
+	for link := &app.copies.pending; link^ != nil; link = &link^.next {
+		job := link^
+		if job.write_id != reply.id do continue
+		link^ = job.next
+		defer edit_free(job)
+		if reply.ok {
+			ui.announce(&app.announcer, .Good, i18n.tr("The picture is copied"))
+		} else {
+			say(app, i18n.tr("{} cannot be copied"), native_path.base_name(job.path))
+		}
+		return true
+	}
+
+	return false
+}
+
+copy_forget_replies :: proc(app: ^App) {
+	for app.copies.pending != nil {
+		job := app.copies.pending
+		app.copies.pending = job.next
+		edit_free(job)
+	}
 }
 
 // The picture shown in the toolkit's mark editor; Done saves a copy beside it, "<name> (drawn).png".
@@ -309,6 +378,7 @@ edit_work :: proc(data: rawptr) {
 	j.reply = nil
 	defer _ = ui.task_reply_post(reply, edit_done, j, edit_lost)
 	base.blocking("galerie.edit")
+	copy_reclaim(j.app)
 	switch j.kind {
 	case .Trash:
 		j.in_trash, j.ok = platform.move_to_trash(j.path, heap)
@@ -335,11 +405,7 @@ edit_work :: proc(data: rawptr) {
 		p, failure := picture.decode(bytes, {still = true}, heap)
 		if failure != .None do return
 		defer picture.destroy(&p, heap)
-		j.rgba = p.frames[0].pixels
-		p.frames[0].pixels = nil
-		j.size = p.size
-		j.png  = png.encode(j.rgba, j.size.x, j.size.y, .Fast, heap)
-		j.ok   = true
+		j.write = platform.clipboard_write_prepare({image = {rgba = p.frames[0].pixels, size = p.size}})
 	case .Rename:
 		// (never over another file: the new name is claimed first, then the picture renamed over that empty file; a
 		// name taken is refused. os.exists then a rename let a file made between the two be written over)
@@ -415,7 +481,7 @@ write_new :: proc(target_path: string, data: []u8, allocator: Allocator, word: s
 edit_done :: proc(data: rawptr, _: u64) {
 	j   := (^Edit_Job)(data)
 	app := j.app
-	defer edit_free(j)
+	defer if j != nil { edit_free(j) }
 	defer host.host_settle(&app.main)
 	name := native_path.base_name(j.path)
 	switch j.kind {
@@ -455,11 +521,21 @@ edit_done :: proc(data: rawptr, _: u64) {
 		}
 		if !j.undoing { undo_push(app, { kind = .Turn, path = j.path, quarters = j.quarters }, j.redoing) }
 	case .Copy:
-		if !j.ok || !platform.clipboard_set_later(app.main.win, { image = { rgba = j.rgba, size = j.size, png = j.png } }) {
-			say(app, i18n.tr("{} cannot be copied"), name)
+		if app.quit {
+			if j.write != nil { copy_retire(app, j); j = nil }
 			return
 		}
-		ui.announce(&app.announcer, .Good, i18n.tr("The picture is copied"))
+		if j.write == nil { say(app, i18n.tr("{} cannot be copied"), name); return }
+		j.write_id = platform.clipboard_write_submit(app.main.win, j.write)
+		if j.write_id == 0 {
+			say(app, i18n.tr("{} cannot be copied"), name)
+			copy_retire(app, j)
+		} else {
+			j.write = nil
+			j.next  = app.copies.pending
+			app.copies.pending = j
+		}
+		j = nil
 	case .Rename:
 		if !j.ok { say(app, i18n.tr("{} cannot be renamed: the name is taken or the folder refuses"), name); return }
 		edit_renamed(app, j.path, j.to)

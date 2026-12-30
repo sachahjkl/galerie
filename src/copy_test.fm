@@ -1,0 +1,132 @@
+#module galerie
+
+#import "std:strings"
+#import "std:testing"
+time :: #import "std:temporal"
+#import "native_path"
+base :: #import "trame:base"
+host :: #import "trame:host"
+platform :: #import "trame:platform"
+session :: #import "trame:testkit/session"
+tasks :: #import "trame:tasks"
+ui :: #import "trame:ui"
+
+// Allow slow debug runners to finish preparation without polling the window for clipboard replies.
+@(private = "file") COPY_WORKER_BOUND :: 10 * time.Second
+
+@(test)
+copy_picture_confirms_publication :: proc(t: ^testing.T) {
+	original    := sample_path(samples(t), .Dusk)
+	window, app := start(t, original)
+	session.wait_until(window, app, shown_ready, "the picture is shown")
+	app.announcer.mode = .Window
+	before := app.main.state.toast_serial
+	size   := slot_of(app, original).picture.source
+
+	copy_current(app)
+	if !testing.expect(t, tasks.wait_rest(&app.edits, COPY_WORKER_BOUND), "the edit worker prepared the picture") do return
+	_ = ui.drain_posts(&app.main.state)
+	testing.expect_value(t, app.main.state.toast_serial, before)
+
+	session.wait_text(window, "The picture is copied")
+	testing.expect_value(t, app.main.state.toast_serial, before + 1)
+
+	// The offscreen clipboard is private on all three platforms. Exercise the normal paste route.
+	session.key(window, .V, {.Ctrl})
+	session.wait_until(window, app, proc(window: ^session.Session, app: ^App) -> bool {
+			return shown_ready(window, app) && strings.has_prefix(native_path.base_name(current_path(app)), "Pasted ")
+		}, "the copied picture is pasted")
+	testing.expect_value(t, slot_of(app, current_path(app)).picture.source, size)
+}
+
+@(test)
+copy_picture_matches_window_direction_and_id :: proc(t: ^testing.T) {
+	dir         := samples(t)
+	original    := sample_path(dir, .Dusk)
+	next        := sample_path(dir, .Harbour)
+	window, app := start(t, original)
+	session.wait_until(window, app, shown_ready, "the picture is shown")
+	app.announcer.mode = .Window
+	before := app.main.state.toast_serial
+	copy_current(app)
+	go_to(app, entry_index(app, next))
+	testing.expect_value(t, current_path(app), next)
+	copy_current(app)
+	if !testing.expect(t, tasks.wait_rest(&app.edits, COPY_WORKER_BOUND), "both preparations are ready") do return
+	_       = ui.drain_posts(&app.main.state)
+	latest := app.copies.pending
+	if !testing.expect(t, latest != nil && latest.next != nil, "both writes await replies") do return
+	first_id, second_id := latest.next.write_id, latest.write_id
+	testing.expect(t, first_id != 0 && second_id != 0 && first_id != second_id)
+	testing.expect_value(t, app.main.state.toast_serial, before)
+
+	// A real read allocates a different ID. Deliver synthetic results before the native poll can reply.
+	read_id := platform.clipboard_request(app.main.win, .Image)
+	testing.expect(t, read_id != 0 && read_id != first_id && read_id != second_id)
+	other := host.Host {user = app}
+	clipboard_event :: proc(id: u64, write, ok: bool) -> platform.Event {
+		return {kind = .Clipboard_Data, clipboard = {.id, .write, .ok}}
+	}
+	good := [clipboard_event(second_id, true, true)]
+	testing.expect_value(t, len(app.main.input(&other, good[:])), 1)
+	unrelated := [clipboard_event(first_id, false, false), clipboard_event(first_id, false, true), clipboard_event(read_id, true, true)]
+	testing.expect_value(t, len(app.main.input(&app.main, unrelated[:])), len(unrelated))
+	testing.expect_value(t, app.main.state.toast_serial, before)
+	testing.expect_value(t, app.status, "")
+
+	testing.expect_value(t, len(app.main.input(&app.main, good[:])), 0)
+	testing.expect_value(t, app.main.state.toast_serial, before + 1)
+	stale := [good[0], clipboard_event(second_id, true, false)]
+	testing.expect_value(t, len(app.main.input(&app.main, stale[:])), len(stale))
+	testing.expect_value(t, app.status, "")
+	failed := [clipboard_event(first_id, true, false)]
+	testing.expect_value(t, len(app.main.input(&app.main, failed[:])), 0)
+	testing.expect_value(t, app.status, "01 Dusk.png cannot be copied")
+	testing.expect_value(t, app.main.state.toast_serial, before + 1)
+	testing.expect(t, app.copies.pending == nil)
+}
+
+@(test)
+copy_picture_refusal_retires_preparation_on_worker :: proc(t: ^testing.T) {
+	window, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(window, app, shown_ready, "the picture is shown")
+	app.announcer.mode = .Window
+	before   := app.main.state.toast_serial
+	blocking := base.blocking_count_here()
+	copy_current(app)
+	if !testing.expect(t, tasks.wait_rest(&app.edits, COPY_WORKER_BOUND), "the preparation was posted") do return
+
+	{
+		// Trame rejects a closed owner with ID zero, without taking the preparation.
+		app.main.win.closed = true
+		defer app.main.win.closed = false
+		_ = ui.drain_posts(&app.main.state)
+	}
+	if !testing.expect(t, tasks.wait_rest(&app.edits, COPY_WORKER_BOUND), "the worker reclaimed the preparation") do return
+	testing.expect(t, app.copies.rejected.load(.Acquire) == nil && app.copies.pending == nil)
+	testing.expect_value(t, app.status, "01 Dusk.png cannot be copied")
+	testing.expect_value(t, app.main.state.toast_serial, before)
+	testing.expect_value(t, base.blocking_count_here(), blocking)
+}
+
+@(test)
+copy_picture_closes_with_both_owners :: proc(t: ^testing.T) {
+	window, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(window, app, shown_ready, "the picture is shown")
+	app.announcer.mode = .Window
+	before := app.main.state.toast_serial
+	copy_current(app)
+	if !testing.expect(t, tasks.wait_rest(&app.edits, COPY_WORKER_BOUND), "the first preparation was posted") do return
+	_        = ui.drain_posts(&app.main.state)
+	pending := app.copies.pending
+	if !testing.expect(t, pending != nil && pending.write == nil, "Trame owns the first preparation") do return
+
+	copy_current(app)
+	if !testing.expect(t, tasks.wait_rest(&app.edits, COPY_WORKER_BOUND), "the second preparation was posted") do return
+	testing.expect(t, ui.posts_pending(&app.main.state), "Galerie still owns the second preparation")
+	app.quit = true
+	reply   := [platform.Event {kind = .Clipboard_Data, clipboard = {id = pending.write_id, write = true, ok = true}}]
+	_        = app.main.input(&app.main, reply[:])
+	testing.expect_value(t, app.main.state.toast_serial, before)
+	// The session closes the app without building again. Shutdown discards the queued preparation on its worker.
+}

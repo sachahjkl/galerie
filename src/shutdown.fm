@@ -43,6 +43,7 @@ app_join_workers :: proc(data: rawptr) {
 	thumbs_join(app)
 	folder_stop(app)
 	tasks.stop(&app.edits, edit_lost)
+	copy_reclaim(app)
 	tasks.stop(&app.pool, launch_lost)
 	#if target.OS != .Darwin { prefs_page.updates_stop(&app.updates) }
 	chores_bound := ui.CHORES_STOP_BOUND
