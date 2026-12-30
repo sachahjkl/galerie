@@ -132,7 +132,7 @@ run :: proc(raw: []string) -> cli.Exit {
 			if outcome == .First { instance.owner_stop(&owner) }
 		}
 		_ = os.write_standard_error("galerie: no window could be opened\n")
-		#if target.OS == .Darwin { darwin_end_program(&p) }
+		#if target.OS == .Darwin { end_program(&p) }
 		else { host.program_end(&p) }
 		return .Failed
 	}

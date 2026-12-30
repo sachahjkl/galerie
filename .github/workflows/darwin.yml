@@ -74,7 +74,7 @@ jobs:
           summary_pattern='^PASS [0-9]+ FAIL [0-9]+ TOTAL [0-9]+$'
           ./build/galerietool test 2>&1 | tee "$profile/all.log"
           # The tool runs src, picture and develop in that order.
-          app_tests=71
+          app_tests=72
           picture_tests=8
           develop_tests=7
           expected="$(for count in "$app_tests" "$picture_tests" "$develop_tests"; do
@@ -93,7 +93,7 @@ jobs:
           }
           check_suite ./build/test_src drop_offer_ 2
           check_suite ./build/test_src finder_ 5
-          check_suite ./build/test_src darwin_menu_ 4
+          check_suite ./build/test_src darwin_menu_ 5
           # Shared print tests, Darwin owner tests and the native File > Print route.
           check_suite ./build/test_src print 9
           check_suite ./build/test_src darwin_close_ 2

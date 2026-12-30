@@ -205,7 +205,7 @@ action_enabled :: proc(app: ^App, a: Action) -> bool {
 	case .Save_As: return ready
 	case .Print:
 		if !ready || app.quit || app.edit.crop.on || export_running(app) do return false
-		#if target.OS == .Darwin { return !darwin_menu_scope(app).blocked }
+		#if target.OS == .Darwin { return !menu_scope(app).blocked }
 		return true
 	case .Export: return app.export.print == nil && viewing && (ready || app.folder.entries.count > 0)
 	case .Flip_Across, .Flip_Down, .Crop, .Resize, .Canvas, .Auto_Levels, .Grayscale, .Invert, .Sharpen, .Blur, .Denoise:

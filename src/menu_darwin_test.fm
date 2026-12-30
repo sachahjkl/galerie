@@ -18,10 +18,10 @@ session :: #import "trame:testkit/session"
 @(test)
 darwin_menu_uses_the_action_table :: proc(t: ^testing.T) {
 	app   := App {index = -1}
-	items := darwin_menu_items(&app, darwin_menu_scope(&app))
+	items := menu_items(&app, menu_scope(&app))
 	seen: bit_set[Action]
 
-	for entry, index in DARWIN_MENU {
+	for entry, index in NATIVE_MENU {
 		item      := items[index]
 		command   := ACTIONS[entry.action]
 		key, mods := ui.command_menu_key(command, &app.keymap)
@@ -54,16 +54,16 @@ darwin_menu_tracks_playback_without_a_native_window :: proc(t: ^testing.T) {
 	_     = collections.set(&app.loader.slots, FILE, &slot)
 	menu := &app.native_menu
 	menu.ready = true
-	menu.scope = darwin_menu_scope(&app)
-	menu.items = darwin_menu_items(&app, menu.scope)
+	menu.scope = menu_scope(&app)
+	menu.items = menu_items(&app, menu.scope)
 	choice    := fmt.temp("{}:{}", menu.version, ACTIONS[.Play].id)
-	testing.expect(t, darwin_menu_choose(&app, choice), "playback acts without a focused native window")
+	testing.expect(t, menu_choose(&app, choice), "playback acts without a focused native window")
 	testing.expect(t, !app.playing, "the command pauses playback")
 
-	for entry, index in DARWIN_MENU {
+	for entry, index in NATIVE_MENU {
 		if entry.action != .Play do continue
 		before := menu.items[index]
-		items  := darwin_menu_items(&app, menu.scope)
+		items  := menu_items(&app, menu.scope)
 		testing.expect(t, before.checked && !before.disabled, "a playing animation is checked and enabled")
 		testing.expect(t, !items[index].checked && !items[index].disabled, "the paused animation remains enabled")
 	}
@@ -76,10 +76,10 @@ darwin_menu_print_uses_file_menu_and_rejects_stale_choices :: proc(t: ^testing.T
 	menu := &app.native_menu
 	// Accept the model without opening an AppKit window.
 	menu.ready = true
-	menu.scope = darwin_menu_scope(app)
-	menu.items = darwin_menu_items(app, menu.scope)
+	menu.scope = menu_scope(app)
+	menu.items = menu_items(app, menu.scope)
 
-	for entry, index in DARWIN_MENU {
+	for entry, index in NATIVE_MENU {
 		if entry.action != .Print do continue
 		item := menu.items[index]
 		testing.expect_value(t, item.menu, platform.Menu_Group.File)
@@ -90,18 +90,18 @@ darwin_menu_print_uses_file_menu_and_rejects_stale_choices :: proc(t: ^testing.T
 
 	choice       := fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
 	menu.version += 1
-	testing.expect(t, !darwin_menu_choose(app, choice), "an earlier model cannot print")
+	testing.expect(t, !menu_choose(app, choice), "an earlier model cannot print")
 	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
-	testing.expect(t, darwin_menu_choose(app, choice), "File > Print dispatches the current picture")
-	testing.expect(t, !darwin_menu_choose(app, choice), "a second choice cannot queue another print")
+	testing.expect(t, menu_choose(app, choice), "File > Print dispatches the current picture")
+	testing.expect(t, !menu_choose(app, choice), "a second choice cannot queue another print")
 	session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 }, "headless print completes")
 	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
-	testing.expect(t, darwin_menu_choose(app, choice), "printing is enabled again")
+	testing.expect(t, menu_choose(app, choice), "printing is enabled again")
 	// Leave the completion in the post queue when the application closes.
 	testing.expect(t, tasks.wait_rest(&app.export.pool, PRINT_TEST_BOUND))
 	testing.expect(t, app.export.print != nil, "the completion has not reached the interface")
 	app.main.close_asked(&app.main)
-	testing.expect(t, !darwin_menu_choose(app, choice), "a closing owner cannot accept a print choice")
+	testing.expect(t, !menu_choose(app, choice), "a closing owner cannot accept a print choice")
 }
 
 @(test)
@@ -123,16 +123,16 @@ darwin_menu_discards_choices_after_crop_navigation_and_close :: proc(t: ^testing
 	accept :: proc(app: ^App) {
 		menu         := &app.native_menu
 		menu.ready    = true
-		menu.scope    = darwin_menu_scope(app)
-		menu.items    = darwin_menu_items(app, menu.scope)
+		menu.scope    = menu_scope(app)
+		menu.items    = menu_items(app, menu.scope)
 		menu.version += 1
 	}
 	accept(app)
 	first_version := menu.version
 	crop := fmt.temp("{}:{}", first_version, ACTIONS[.Crop].id)
 	grid := fmt.temp("{}:{}", first_version, ACTIONS[.Grid].id)
-	testing.expect(t, darwin_menu_choose(app, crop) && app.edit.crop.on, "the crop command starts the current crop")
-	testing.expect(t, !darwin_menu_choose(app, grid), "a crop rejects choices queued from before the crop")
+	testing.expect(t, menu_choose(app, crop) && app.edit.crop.on, "the crop command starts the current crop")
+	testing.expect(t, !menu_choose(app, grid), "a crop rejects choices queued from before the crop")
 	app.main.open_documents(&app.main, {second})
 	testing.expect_value(t, current_path(app), first)
 	session.key(s, .Escape)
@@ -143,11 +143,64 @@ darwin_menu_discards_choices_after_crop_navigation_and_close :: proc(t: ^testing
 	testing.expect_value(t, current_path(app), second)
 	crop = fmt.temp("{}:{}", first_version, ACTIONS[.Crop].id)
 	grid = fmt.temp("{}:{}", first_version, ACTIONS[.Grid].id)
-	testing.expect(t, !darwin_menu_choose(app, crop), "the old crop choice cannot crop the Finder picture")
+	testing.expect(t, !menu_choose(app, crop), "the old crop choice cannot crop the Finder picture")
 	accept(app)
-	testing.expect(t, !darwin_menu_choose(app, grid), "the new model also rejects the old choice")
+	testing.expect(t, !menu_choose(app, grid), "the new model also rejects the old choice")
 
 	next_grid := fmt.temp("{}:{}", menu.version, ACTIONS[.Grid].id)
 	app.main.close_asked(&app.main)
-	testing.expect(t, !darwin_menu_choose(app, next_grid) && app.mode == .Picture, "closing rejects a current choice")
+	testing.expect(t, !menu_choose(app, next_grid) && app.mode == .Picture, "closing rejects a current choice")
+}
+
+#if #config(TRAME_DARWIN_DESKTOP_TEST, false) {
+	@(test)
+	darwin_menu_runs_between_input_and_stops_at_close :: proc(t: ^testing.T) {
+		s, app := start(t, sample_path(samples(t), .Dusk))
+		session.wait_until(s, app, shown_ready, "the first picture is ready")
+		_, other := start(t, "")
+		// AppKit has no menu for offscreen hosts. Record the scope of each accepted fixture menu.
+		accept :: proc(app: ^App) {
+			menu      := &app.native_menu
+			menu.ready = true
+			menu.scope = menu_scope(app)
+		}
+		accept(app)
+		accept(other)
+		win     := app.main.win
+		version := app.native_menu.version
+		// Run the choices after the strip shortcut and before Escape.
+		AFTER_PREFIX :: 1
+		platform.inject_event(win, {kind = .Key_Press, key = .B, mods = {.Ctrl}})
+		if !testing.expect(t, platform.inject_menu_command(win, "unknown", AFTER_PREFIX)) do return
+		if !testing.expect(t, platform.inject_menu_command(win, fmt.temp("{}:{}", version, ACTIONS[.Strip].id), AFTER_PREFIX)) do return
+		if !testing.expect(t, platform.inject_menu_command(win, fmt.temp("{}:{}", version, ACTIONS[.Grid].id), AFTER_PREFIX)) do return
+		platform.inject_event(win, {kind = .Key_Press, key = .Escape})
+		initial_strip := app.settings.strip
+		app_frame(app)
+		testing.expect_value(t, app.settings.strip, initial_strip)
+		testing.expect(t, app.grid.focus && app.mode == .Picture, "the menu opens the grid before Escape returns to the picture")
+
+		path := current_path(app)
+		platform.inject_event(win, {kind = .Key_Press, key = .Right})
+		if !testing.expect(t, platform.inject_menu_command(win, fmt.temp("{}:{}", version, ACTIONS[.Grid].id), AFTER_PREFIX)) do return
+		app_frame(app)
+		testing.expect(t, current_path(app) != path, "the prefix selects another picture")
+		testing.expect(t, app.mode == .Picture, "the old menu cannot switch the new picture to the grid")
+
+		accept(app)
+		open     := fmt.temp("{}:{}", app.native_menu.version, ACTIONS[.Open].id)
+		settings := fmt.temp("{}:{}", other.native_menu.version, ACTIONS[.Settings].id)
+		// The second window has a command and no input in its poll.
+		NO_INPUT :: 0
+		if !testing.expect(t, platform.inject_menu_command(other.main.win, settings, NO_INPUT)) do return
+		platform.inject_event(win, {kind = .Key_Press, key = .Q, mods = {.Ctrl}})
+		if !testing.expect(t, platform.inject_menu_command(win, open, AFTER_PREFIX)) do return
+		if !testing.expect(t, platform.inject_menu_command(win, open, AFTER_PREFIX)) do return
+		app_frame(app)
+		testing.expect(t, app.quit && app.main.win == win, "Quit stops delivery and leaves teardown to the app loop")
+		testing.expect(t, !ui.file_dialog_shown(&app.main.state) && !other.settings_open, "the closed window opens nothing and does not drain the second queue")
+		testing.expect(t, !app.main.menu_command(&app.main, open), "an accepted close ends menu delivery")
+		app_frame(other)
+		testing.expect(t, other.settings_open && !other.quit, "the second window delivers its own command")
+	}
 }

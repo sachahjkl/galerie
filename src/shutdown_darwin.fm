@@ -55,7 +55,7 @@ Darwin_View_Close :: struct {
 	discarded: bool,
 }
 
-darwin_view_close :: proc(user, handle: rawptr) {
+view_close :: proc(user, handle: rawptr) {
 	view := (^host.View_Window)(handle)
 	app  := (^App)(view.host.user)
 	darwin_close_host_begin(&view.host)
@@ -82,7 +82,7 @@ darwin_view_close :: proc(user, handle: rawptr) {
 	}
 }
 
-darwin_end_program :: proc(program: ^host.Program_Start) {
+end_program :: proc(program: ^host.Program_Start) {
 	if !platform.run_shutdown(proc(data: rawptr) { host.program_end((^host.Program_Start)(data)) }, program, DARWIN_SHUTDOWN_BOUND) {
 		log.error("galerie: the program shutdown worker could not start")
 	}

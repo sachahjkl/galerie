@@ -3,18 +3,19 @@
 
 fmt :: #import "std:format"
 #import "std:strings"
+#import "trame:host"
 #import "trame:i18n"
 #import "trame:lucide"
 #import "trame:platform"
 #import "trame:ui"
 
-Darwin_Menu_Entry :: struct {
+Native_Menu_Entry :: struct {
 	group:  platform.Menu_Group,
 	action: Action,
 }
 
 // AppKit supplies the standard Edit, Window and application commands.
-DARWIN_MENU := Darwin_Menu_Entry.[
+NATIVE_MENU := Native_Menu_Entry.[
 	{.Application, .Settings},
 	{.File, .New_Window},
 	{.File, .Open},
@@ -73,21 +74,21 @@ DARWIN_MENU := Darwin_Menu_Entry.[
 	{.Help, .Changelog},
 ]
 
-Darwin_Menu_Scope :: struct {
+Native_Menu_Scope :: struct {
 	picture, folder: u64,
 	mode: Mode,
 	settings, blocked: bool,
 }
 
-Darwin_Menu :: struct {
-	items:   [len(DARWIN_MENU)]platform.Menu_Command,
-	scope:   Darwin_Menu_Scope,
+Native_Menu :: struct {
+	items:   [len(NATIVE_MENU)]platform.Menu_Command,
+	scope:   Native_Menu_Scope,
 	picture: u64,
 	version: u64,
 	ready:   bool,
 }
 
-darwin_menu_scope :: proc(app: ^App) -> Darwin_Menu_Scope {
+menu_scope :: proc(app: ^App) -> Native_Menu_Scope {
 	return {
 		picture  = app.native_menu.picture,
 		folder   = app.folder.revision,
@@ -95,13 +96,14 @@ darwin_menu_scope :: proc(app: ^App) -> Darwin_Menu_Scope {
 		settings = app.settings_open,
 		blocked  = app.quit || app.edit.crop.on || app.about_open || app.pending_document != "" ||
 		ui.file_dialog_shown(&app.main.state) || ui.mark_editor_dialog_shown(&app.main.state) ||
+		ui.palette_is_open(&app.palette, &app.views) ||
 		ui.view_is_open(&app.views, RENAME_PROMPT) || ui.view_is_open(&app.views, RESIZE_VIEW) ||
 		ui.view_is_open(&app.views, CANVAS_VIEW) || ui.view_is_open(&app.views, EXPORT_VIEW),
 	}
 }
 
-darwin_menu_items :: proc(app: ^App, scope: Darwin_Menu_Scope) -> (items: [len(DARWIN_MENU)]platform.Menu_Command) {
-	for entry, index in DARWIN_MENU {
+menu_items :: proc(app: ^App, scope: Native_Menu_Scope) -> (items: [len(NATIVE_MENU)]platform.Menu_Command) {
+	for entry, index in NATIVE_MENU {
 		command := ACTIONS[entry.action]
 		item := platform.Menu_Command {
 			menu     = entry.group,
@@ -117,17 +119,18 @@ darwin_menu_items :: proc(app: ^App, scope: Darwin_Menu_Scope) -> (items: [len(D
 	return
 }
 
-darwin_menu_publish :: proc(app: ^App) {
+menu_publish :: proc(app: ^App) {
 	window := app.main.win
 	if app.quit || platform.is_offscreen(window) do return
 	menu  := &app.native_menu
-	scope := darwin_menu_scope(app)
-	items := darwin_menu_items(app, scope)
+	scope := menu_scope(app)
+	items := menu_items(app, scope)
 	if menu.ready && menu.scope == scope && menu.items == items do return
 
-	// A choice queued by an old model must not act on the new picture or after a modal closes.
-	version := menu.version + 1
-	model   := items
+	// A controls update does not retarget choices already queued for this scope.
+	version := menu.version
+	if !menu.ready || menu.scope != scope { version += 1 }
+	model := items
 
 	for &item in model { item.command = fmt.temp("{}:{}", version, item.command) }
 
@@ -135,17 +138,16 @@ darwin_menu_publish :: proc(app: ^App) {
 	if menu.ready { menu.scope, menu.items, menu.version = scope, items, version }
 }
 
-darwin_menu_choose :: proc(app: ^App, choice: string) -> bool {
+menu_choose :: proc(app: ^App, choice: string) -> bool {
 	menu  := &app.native_menu
-	scope := darwin_menu_scope(app)
+	scope := menu_scope(app)
 	if !menu.ready || scope.blocked || scope != menu.scope do return false
 	version, id, valid := strings.cut_byte(choice, ':')
 	if !valid || version != fmt.temp("{}", menu.version) do return false
 
-	for entry, index in DARWIN_MENU {
-		item := menu.items[index]
-		if item.command != id do continue
-		if item.disabled || !action_enabled(app, entry.action) do return false
+	for entry in NATIVE_MENU {
+		if ACTIONS[entry.action].id != id do continue
+		if !action_enabled(app, entry.action) do return false
 		action_run(app, entry.action)
 		return true
 	}
@@ -153,21 +155,17 @@ darwin_menu_choose :: proc(app: ^App, choice: string) -> bool {
 	return false
 }
 
-darwin_menu_input :: proc(app: ^App) {
-	if platform.is_offscreen(app.main.win) do return
-	chosen := false
-
-	for {
-		choice := platform.take_menu_command(app.main.win, context.temp_allocator)
-		if choice == "" do break
-		// One choice can ask AppKit to open a panel on its next poll. Drain the batch before that panel opens.
-		if !chosen { chosen = darwin_menu_choose(app, choice) }
-	}
+@(private)
+menu_command :: proc(h: ^host.Host, token: string) -> bool {
+	app := (^App)(h.user)
+	if h != &app.main || platform.is_closed(h.win) || app.quit do return false
+	if !ui.dialog_open() { _ = menu_choose(app, token) }
+	return !app.quit && !platform.is_closed(h.win)
 }
 
-darwin_recent_menu :: proc(app: ^App, em: f32) {
+recent_menu :: proc(app: ^App, em: f32) {
 	RECENT_MENU :: "galerie_recent"
-	if app.settings.recent.count == 0 || darwin_menu_scope(app).blocked {
+	if app.settings.recent.count == 0 || menu_scope(app).blocked {
 		if ui.menu_is_open(RECENT_MENU) { ui.menu_close() }
 		return
 	}

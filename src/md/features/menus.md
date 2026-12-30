@@ -31,10 +31,11 @@ the native groups contain commands, not paths.
 Draw on a copy stays in the context menu and command palette. Trame's mark editor copies all pixels on the
 interface thread when it opens. The native menu can add this action when Trame can take pixels prepared by a worker.
 
-The window keeps its Trame menu until Trame accepts its native menu model. The model changes only when its
-commands or their target change. Each choice carries the version of the model that issued it. After the event poll,
-Galerie rejects a choice from an old picture, another view, a modal operation or a closing window. Finder and drop
-requests go through the existing picture loader.
+The window keeps its Trame menu until Trame accepts its native menu model. Each choice carries the version of
+its target: the picture, folder, view and modal state. Updating only checks, shortcuts or enabled items keeps that version.
+Trame calls Galerie between complete builds, after the input that preceded each choice in the poll. Galerie checks
+the target and action state on each delivery. A refusal leaves the next choice in the window's queue; accepting
+close ends delivery before teardown. Finder and drop requests go through the existing picture loader.
 
 ## The context menus
 

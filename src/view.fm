@@ -26,7 +26,8 @@ TITLE_WIDE\  _EM :: 40
 TITLE_TOOLS\ _EM :: 28
 
 view_build :: proc(h: ^host.Host, _: host.Vec2) {
-	app       := (^App)(h.user)
+	app := (^App)(h.user)
+	if app.quit do return
 	app.frame += 1
 	em        := ui.font_size()
 	// (the user's themes file: a task looks at it now and then; app_params shows what it read)
@@ -49,8 +50,8 @@ view_build :: proc(h: ^host.Host, _: host.Vec2) {
 		if ui.parent(frame) {
 			// (the dialogs and the views: the details' panel, the palette, the keys' sheet, around and over the pictures)
 			if ui.views_frame(&app.views) {
-				#if target.OS == .Darwin { darwin_menu_input(app) }
 				window_keys(app)
+				if app.quit do return
 				switch {
 				case app.settings_open: settings_keys(app)
 				case app.edit.crop.on:
@@ -150,7 +151,7 @@ build_title :: proc(app: ^App, em: f32) {
 			if !native_menu { menu_compact(app, em) }
 		}
 		#if target.OS == .Darwin {
-			if native_menu && !app.settings_open { darwin_recent_menu(app, em) }
+			if native_menu && !app.settings_open { recent_menu(app, em) }
 		}
 		ui.next({width = ui.fill(), height = ui.pct(1)})
 		if app.settings_open {
