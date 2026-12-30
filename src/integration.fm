@@ -136,10 +136,10 @@ app_instance_name :: proc() -> string {
 }
 
 // Whether a galerie runs and answers (--status: setup.Setup_Options.running).
-app_running :: proc() -> bool { return instance.running({ name = app_instance_name() }) }
+app_running :: proc(_: rawptr) -> bool { return instance.running({ name = app_instance_name() }) }
 
 // Asks the galerie that runs to end as its Quit does (--quit: setup.Setup_Options.quit); true when it took the request.
-app_quit :: proc() -> bool { return instance.quit({ name = app_instance_name() }) }
+app_quit :: proc(_: rawptr) -> bool { return instance.quit({ name = app_instance_name() }) }
 
 app_message_make :: proc(token, path: string, setup_asked: bool) -> string {
 	b := strings.builder_make(0, context.temp_allocator)
