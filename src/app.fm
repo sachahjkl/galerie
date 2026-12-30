@@ -11,7 +11,6 @@ fmt :: #import "std:format"
 log :: #import "std:log"
 #import "std:memory"
 #import "std:os"
-#import "std:path"
 #import "std:slice"
 #import "std:strings"
 time :: #import "std:temporal"
@@ -26,11 +25,12 @@ platform :: #import "trame:platform"
 prefs_page :: #import "trame:prefs_page"
 process :: #import "trame:process"
 render :: #import "trame:render"
-setup :: #import "trame:setup"
+instance :: #import "trame:instance"
 tasks :: #import "trame:tasks"
 timefmt :: #import "trame:timefmt"
 ui :: #import "trame:ui"
 picture :: #import "picture"
+#import "native_path"
 
 // galerie's own texts in each language it speaks besides English (the toolkit's are the toolkit's).
 PROGRAM_CATALOGUES := [1]i18n.Catalog {{"fr", #load("../i18n/fr.txt", string)}}
@@ -52,9 +52,13 @@ App :: struct {
 	frame_wall_ms: f64,
 	quit:         bool,
 	launch_after: string, // the program started again once this one ends (an update, Restart); owned
-	exe:      string, // this program's file, read once at the start (an update puts a new one in its place); owned
-	pool:     tasks.Pool, // what waits on the system: the launches, the applications of "Open with"
-	install:  prefs_page.Install, // the install: its offer, its dialog, the settings' page
+	restart_document: string, // the selected picture to reopen on macOS; owned
+	exe:     string, // this program's file, read once at the start (an update puts a new one in its place); owned
+	pool:    tasks.Pool, // what waits on the system: the launches, the applications of "Open with"
+	replies: ^ui.Task_Box,
+	shutdown_storage: ui.Storage_Close,
+	install: prefs_page.Install, // the install: its offer, its dialog, the settings' page
+	install_requested: bool, // open the dialog in the next build
 	opened:   collections.Array(string), // headless: what a launch would have started (owned)
 	drag_out: ui.Drag_Out, // drag out module
 
@@ -132,16 +136,35 @@ App_Options :: struct {
 	last_crash: string, // the last session's crash report ("": none)
 }
 
-app_open :: proc(o: App_Options) -> ^App {
+App_Preparation :: struct {
+	chores_ready: bool,
+	server:       ^devtools.Server,
+}
+
+app_prepare :: proc(data: rawptr) {
+	preparation := (^App_Preparation)(data)
+	if ui.chores() == nil do return
+	preparation.chores_ready = true
+	preparation.server, _    = devtools.start_prepare(APP_NAME)
+}
+
+// The prepared server never had a window or a submitted job.
+app_discard_prepared :: proc(data: rawptr) {
+	devtools.stop_finish((^devtools.Server)(data))
+	if !ui.chores_stop() { log.error("galerie: startup chores did not stop") }
+}
+
+// Take ownership of the prepared server only after the host opens.
+app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 	heap := os.heap_allocator()
 	ctx  := context
 	ctx.allocator = heap
 	context       = ctx
-	app, _       := memory.new(App, heap)
-	app.headless  = o.headless
-	app.index     = -1
-	app.playing   = true
-	app.opened    = collections.array_make(string, 0, heap)
+	app         := memory.new(App, heap) or { return nil }
+	app.headless = o.headless
+	app.index    = -1
+	app.playing  = true
+	app.opened   = collections.array_make(string, 0, heap)
 	app.folder.entries = collections.array_make(Entry, 0, heap)
 	app.undo     = collections.array_make(Undo, 0, heap)
 	app.redo     = collections.array_make(Undo, 0, heap)
@@ -157,13 +180,8 @@ app_open :: proc(o: App_Options) -> ^App {
 	if !o.headless {
 		prefs_page.language_start(&app.prefs, PROGRAM_CATALOGUES)
 		app.prefs_path = prefs_file(heap)
-		config.user_writer_start(&app.prefs_writer, &app.prefs, app.prefs_path)
 	}
 	prefs_page.themes_file_init(&app.themes_file, o.headless ?"": themes_file(), themes())
-	// (the announcer is set up with the window: the install says through it when the desktop refuses a setting)
-	#if target.OS != .Darwin {
-		prefs_page.install_init(&app.install, &app.prefs, setup_options(), &app.announcer)
-	}
 	// (the tests read none of the person's associations: no application)
 	if o.headless { app.open_with.handlers_of = proc(_: string, _: Allocator) -> []desktop.Handler { return nil } }
 
@@ -176,6 +194,15 @@ app_open :: proc(o: App_Options) -> ^App {
 		return nil
 	}
 	h := &app.main
+	app.devtools = server
+	// A refused window has no preferences writer to join during startup cleanup.
+	if !o.headless { config.user_writer_start(&app.prefs_writer, &app.prefs, app.prefs_path) }
+	app.replies = ui.task_link(&h.state)
+	if app.replies == nil {
+		log.error("galerie: the window's reply link could not be allocated")
+		app.quit = true
+		return app
+	}
 	// (headless too: the tests and the screenshots see the title bar a person sees, its window buttons at its end)
 	if o.headless { platform.set_integrated_title(h.win, !app.settings.system_title) }
 	// (offered where the system can draw a title bar: Windows, X11, a Wayland compositor with server-side ones)
@@ -183,7 +210,10 @@ app_open :: proc(o: App_Options) -> ^App {
 		config.entry(&app.prefs, r).def.hidden = !platform.system_title_available(h.win)
 	}
 	// (the vendor signs the install's dialog and page; a texture of this window's renderer)
-	#if target.OS != .Darwin { prefs_page.install_vendor_mark(&app.install, &app.shared.r, VENDOR_MARK_PNG) }
+	#if target.OS != .Darwin {
+		prefs_page.install_init(&app.install, &app.prefs, setup_options(), &app.announcer)
+		prefs_page.install_vendor_mark(&app.install, &app.shared.r, VENDOR_MARK_PNG)
+	}
 	// (the person's emoji font, read at the start: the tests' fonts are compiled in)
 	if !o.headless {
 		if ep := config.string_of(&app.prefs, prefs_page.EMOJI_FONT_PREF); ep != "" { font.set_emoji_source(&app.shared.fonts, ep) }
@@ -199,7 +229,9 @@ app_open :: proc(o: App_Options) -> ^App {
 	// (the desktop's icons: one picture of the logo, in the title bar and wherever the toolkit draws it)
 	ui.set_logo(&h.state, {ICON_PNGS[1].png, ICON_PNGS[2].png, ICON_PNGS[3].png})
 	ui.set_views(&h.state, &app.views)
-	ui.views_set_windows(&app.views, host.view_windows(h.shared))
+	windows := host.view_windows(h.shared)
+	#if target.OS == .Darwin { windows.close = darwin_view_close }
+	ui.views_set_windows(&app.views, windows)
 	info_register(app)
 	ui.keymap_known(&app.keymap, slice.enumerated_array(&ACTIONS))
 	ui.keymap_use(&h.state, &app.keymap)
@@ -217,8 +249,6 @@ app_open :: proc(o: App_Options) -> ^App {
 	if !o.headless {
 		// (what each file dialog remembers: read on the chores, written by its own thread)
 		ui.file_dialog_memory(&h.state, file_dialogs_path())
-		app.devtools   = devtools.start_from_env(h.win, APP_NAME)
-		h.before_input = proc(h: ^host.Host) { app := (^App)(h.user); devtools.service(app.devtools, &h.state, &app.shared.r) }
 		prefs_page.placement_restore(&app.placement, &app.prefs, h.win)
 		#if target.OS != .Darwin { updates_init(app) }
 		app.changelog.english = CHANGELOG
@@ -239,6 +269,8 @@ app_open :: proc(o: App_Options) -> ^App {
 	debug_panel_register(app)
 	if o.path != "" { open_path(app, o.path) }
 	#if target.OS == .Darwin { darwin_menu_publish(app) }
+	_ = devtools.start_from_env_async(app.devtools, h.win)
+	h.before_input = proc(h: ^host.Host) { app := (^App)(h.user); devtools.service(app.devtools, &h.state, &app.shared.r) }
 	return app
 }
 
@@ -254,15 +286,21 @@ app_step :: proc(app: ^App) {
 }
 
 app_frame :: proc(app: ^App) {
+	print_follow(app)
 	folder_dispose_retired(app)
 	monotonic_ms     := i64(time.monotonic_now()) / i64(time.Millisecond)
 	app.frame_wall_ms = f64(timefmt.utc_at_monotonic_ms(monotonic_ms))
 	host.host_frame(&app.main)
 }
 
+app_post_reply :: proc(app: ^App, done: ui.Post_Proc, data: rawptr, lost: tasks.Work) {
+	ui.task_link_post(app.replies, done, data, lost)
+}
+
 @(private = "file")
 app_after_build :: proc(h: ^host.Host) {
 	app := (^App)(h.user)
+	#if target.OS == .Darwin { platform.window_test_ready(h.win, false) }
 	if app.quit do return
 	defer { #if target.OS == .Darwin { darwin_menu_publish(app) } }
 	if !app.edit.crop.on && app.pending_document != "" {
@@ -275,53 +313,43 @@ app_after_build :: proc(h: ^host.Host) {
 	if app.mode != .Picture || app.settings_open do return
 	slot := slot_of(app, current_path(app))
 	if slot == nil || slot.state != .Ready do return
+	// The installed window test needs a frame built with the picture, before this pass uploads textures.
+	#if target.OS == .Darwin {
+		platform.window_test_ready(h.win, slot.texture != 0 && !app.folder.listing)
+	}
 	if slot.texture == 0 && slot_texture(app, slot) != 0 { host.host_settle(h) }
 	loader_upload_ahead(app)
 	if slot_animate(app, slot, app.playing) { host.host_settle(h) }
 	edit_lut_upload(app)
 }
 
-app_close :: proc(app: ^App) {
+app_close :: proc(app: ^App, program: ^host.Program_Start = nil, server: ^instance.Server = nil) -> bool {
 	heap := os.heap_allocator()
 	ctx  := context
 	ctx.allocator = heap
 	context       = ctx
+	app.quit      = true
 	if !app.headless && app.main.win != nil { prefs_page.placement_keep(&app.placement, &app.prefs, app.main.win) }
-	ui.post_close(&app.main.state)
-	// (their answers find the window closed: each job frees what it was given; the textures are the renderer's)
-	loader_stop(app)
-	edit_stop(app)
-	export_stop(app)
-	thumbs_stop(app)
-	folder_stop(app)
-	tasks.stop(&app.edits, edit_lost)
-	tasks.stop(&app.pool)
-	#if target.OS != .Darwin { prefs_page.updates_stop(&app.updates) }
-	devtools.stop(app.devtools)
-	if app.checker != 0 { render.destroy_texture(&app.shared.r, app.checker) }
-	ui.shell_menu_destroy(&app.shell_menu) // (its icons' textures are this renderer's)
-	ui.open_with_destroy(&app.open_with) // (so are its applications' icons)
-	// (a dialog's answer comes to the window's state: the chores end before it does)
-	ui.chores_stop()
-	// (the install's thread waited for, before the window's state goes; its vendor's mark is this renderer's)
-	#if target.OS != .Darwin { prefs_page.install_end(&app.install) }
-	prefs_page.changelog_destroy(&app.changelog)
-	crash_bar.destroy(&app.crash_bar)
-	ui.views_destroy(&app.views)
-	host.host_close(&app.main)
-	// (the window closed and the instance let go: the installed copy the install opened starts now, and owns it)
-	#if target.OS != .Darwin { prefs_page.install_launch(&app.install) }
-	launch_cmd      := app.launch_after
-	app.launch_after = ""
-	app_free(app)
-	if launch_cmd != "" {
-		if !setup.launch(launch_cmd, nil) { log.error(fmt.temp("galerie: {} does not start", launch_cmd)) }
-		memory.free(launch_cmd, heap)
+	if r := app.export.run; r != nil { r.cancel.store(true, .Release) }
+	if request := app.export.print; request != nil { request.cancel.store(true, .Release) }
+	app.main.before_input = nil
+	devtools.stop_begin(app.devtools, &app.main.state)
+	#if target.OS == .Darwin {
+		return app_close_darwin(app, program)
+	} else {
+		return app_close_other(app, program, server)
 	}
 }
 
 @(private = "file")
 app_free :: proc(app: ^App) {
+	app_free_state(app)
+	if !app.headless { config.user_writer_stop(&app.prefs_writer, &app.prefs) }
+	app_free_prefs(app)
+	memory.free(app, os.heap_allocator())
+}
+
+app_free_state :: proc(app: ^App, storage: ^ui.Storage_Close = nil) {
 	heap := os.heap_allocator()
 	folder_destroy(&app.folder)
 	memory.free(app.opening, heap)
@@ -346,7 +374,8 @@ app_free :: proc(app: ^App) {
 
 	collections.destroy(&app.opened)
 	ui.drag_out_destroy(&app.drag_out)
-	ui.palette_destroy(&app.palette)
+	if storage != nil { ui.palette_destroy_begin(&app.palette, storage) }
+	else { ui.palette_destroy(&app.palette) }
 	ui.shortcuts_sheet_destroy(&app.sheet)
 	prefs_page.destroy(&app.settings_page)
 	prefs_page.themes_file_destroy(&app.themes_file)
@@ -354,11 +383,12 @@ app_free :: proc(app: ^App) {
 	settings_free(&app.settings)
 	prefs_page.standard_unwatch(&app.standard)
 	ui.keymap_destroy(&app.keymap)
-	if !app.headless { config.user_writer_stop(&app.prefs_writer, &app.prefs) }
+}
+
+app_free_prefs :: proc(app: ^App) {
 	prefs_page.placement_keeper_destroy(&app.placement)
 	config.prefs_destroy(&app.prefs)
-	memory.free(app.prefs_path, heap)
-	memory.free(app, heap)
+	memory.free(app.prefs_path, os.heap_allocator())
 }
 
 // What each build is given: the theme of the settings and the base style.
@@ -388,77 +418,6 @@ app_title_follow :: proc(app: ^App) {
 ////////////////////////////////
 // What is shown
 
-// Pure string path cleaning: normalizes separators to the OS separator and drops redundant separators, "." and "..".
-clean_path :: proc(given: string, allocator: Allocator = context.temp_allocator) -> string {
-	if given == "" do return ""
-	sep    := u8(os.Path_Separator)
-	prefix := ""
-	rest   := given
-	#if target.OS == .Windows {
-		if len(rest) >= 2 && rest[1] == ':' {
-			prefix = rest[:2]
-			rest   = rest[2:]
-			if len(rest) > 0 && (rest[0] == '/' || rest[0] == '\\') {
-				prefix = fmt.temp("{}\\", prefix)
-				rest   = rest[1:]
-			}
-		} else if len(rest) >= 2 && (rest[0] == '\\' || rest[0] == '/') && (rest[1] == '\\' || rest[1] == '/') {
-			prefix = "\\\\"
-			rest   = rest[2:]
-		} else if len(rest) > 0 && (rest[0] == '/' || rest[0] == '\\') {
-			prefix = "\\"
-			rest   = rest[1:]
-		}
-	} else {
-		if len(rest) > 0 && rest[0] == '/' {
-			prefix = "/"
-			rest   = rest[1:]
-		}
-	}
-	parts := collections.array_make(string, 8, context.temp_allocator)
-	i     := 0
-
-	for i < len(rest) {
-		for i < len(rest) && path_separator(rest[i]) { i += 1 }
-
-		start := i
-
-		for i < len(rest) && !path_separator(rest[i]) { i += 1 }
-
-		if i == start do break
-		seg := rest[start:i]
-		if seg == "." do continue
-		if seg == ".." {
-			if parts.count > 0 && parts.data[parts.count - 1] != ".." {
-				parts.count -= 1
-			} else if prefix == "" {
-				_ = collections.append(&parts, seg)
-			}
-			continue
-		}
-		_ = collections.append(&parts, seg)
-	}
-
-	if parts.count == 0 {
-		return prefix != "" ? (strings.clone(prefix, allocator) or_else ""): "."
-	}
-	b   := strings.builder_make(0, allocator)
-	_, _ = strings.builder_write_string(&b, prefix)
-
-	for seg, idx in collections.to_slice(&parts) {
-		if idx > 0 { _ = strings.builder_write_byte(&b, sep) }
-		_, _ = strings.builder_write_string(&b, seg)
-	}
-
-	return strings.to_string(&b)
-}
-
-// Darwin file names can contain a literal backslash.
-@(private = "file")
-path_separator :: proc(character: u8) -> bool {
-	return character == '/' || (target.OS != .Darwin && character == '\\')
-}
-
 // A picture or a folder opened: its folder is listed on a task;
 // a picture starts decoding at once, before the listing says where it is.
 open_path :: proc(app: ^App, given: string) {
@@ -466,7 +425,7 @@ open_path :: proc(app: ^App, given: string) {
 	// (one form for a path: the system's separators, no "." nor ".." — a pure string step. "C:\a/b.png" from a test,
 	// a script or a dialog was never equal to the listing's "C:\a\b.png", and the picture lost its place in its folder.
 	// What only the disk knows, a short 8.3 name or a case, the listing settles on its thread: listing_work)
-	p := clean_path(given, context.temp_allocator)
+	p := native_path.clean(given, context.temp_allocator)
 	app.settings_open = false
 	app.recent        = false
 	if picture.name_shows(p) {
@@ -580,7 +539,7 @@ mime_of :: proc(f: picture.Format) -> string {
 @(private = "file")
 app_title_follow_picture :: proc(app: ^App) {
 	p     := current_path(app)
-	title := p == "" ?APP_TITLE: strings.concatenate([]string {path.base_name(p), " – ", APP_TITLE}, context.temp_allocator) or_else APP_TITLE
+	title := p == "" ?APP_TITLE: strings.concatenate([]string {native_path.base_name(p), " – ", APP_TITLE}, context.temp_allocator) or_else APP_TITLE
 	host.host_set_title(&app.main, title)
 }
 

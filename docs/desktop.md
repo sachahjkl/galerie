@@ -27,7 +27,13 @@ galerie --uninstall                              # takes it all away; the settin
 
 Galerie needs Vulkan (any driver, Mesa included), fontconfig and libxkbcommon.
 
-## The settings of an install
+## macOS
+
+On an Apple Silicon Mac with macOS 13 or later, open the DMG and drag `Galerie.app` to Applications.
+Use Finder's **Open With** menu to open a supported picture or folder in Galerie. A multi-item request opens its
+first item. To update Galerie, replace the application with the one from the new DMG.
+
+## Installation settings on Windows and Linux
 
 Once the copy that runs is the installed one, the settings' General page shows two switches: In the applications menu
 (`general.menu`) and Start with the session (`general.autostart`). They act on that install only: a copy that is not
@@ -36,7 +42,7 @@ installed (a build, Nix's) installs nothing because of a setting. The installed 
 
 ## Open pictures with Galerie
 
-The install's dialog has two boxes for it:
+The Windows and Linux install dialog has two boxes for it:
 
 - "Open pictures with Galerie": the file managers list Galerie under Open with (on by default).
 - "Galerie opens pictures by default": on Linux Galerie becomes the pictures' application; on Windows the system's
@@ -46,8 +52,9 @@ Nix's package declares the picture types itself.
 
 ## One window
 
-One Galerie runs per person. `galerie picture.jpg` while one runs opens the picture in that window, which comes to the
-front. New window (Ctrl+N) starts another Galerie of its own.
+On Windows and Linux, `galerie picture.jpg` sends the path to the running window and brings it to the front.
+New window (Ctrl+N) starts another instance. On macOS, use Finder to send a path to the running application.
+A separate command-line launch does not forward its path.
 
 ## NixOS and home-manager
 

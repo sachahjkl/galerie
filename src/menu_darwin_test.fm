@@ -10,6 +10,7 @@ fmt :: #import "std:format"
 #import "trame:i18n"
 #import "trame:platform"
 #import "trame:render"
+#import "trame:tasks"
 session :: #import "trame:testkit/session"
 #import "trame:ui"
 #import "picture"
@@ -34,7 +35,7 @@ darwin_menu_uses_the_action_table :: proc(t: ^testing.T) {
 		testing.expect_value(t, item.disabled, !action_enabled(&app, entry.action))
 	}
 
-	testing.expect(t, {.Open, .Next, .Crop, .Play} <= seen, "include open, navigation, crop and playback")
+	testing.expect(t, {.Open, .Next, .Crop, .Play, .Print} <= seen, "include open, navigation, crop, playback and print")
 	standard: bit_set[Action] = {.About, .Quit, .Copy, .Paste, .Undo, .Redo, .Minimize, .Maximize}
 	testing.expect(t, (standard & seen) == {}, "leave standard commands to AppKit")
 }
@@ -66,6 +67,41 @@ darwin_menu_tracks_playback_without_a_native_window :: proc(t: ^testing.T) {
 		testing.expect(t, before.checked && !before.disabled, "a playing animation is checked and enabled")
 		testing.expect(t, !items[index].checked && !items[index].disabled, "the paused animation remains enabled")
 	}
+}
+
+@(test)
+darwin_menu_print_uses_file_menu_and_rejects_stale_choices :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	menu := &app.native_menu
+	// Accept the model without opening an AppKit window.
+	menu.ready = true
+	menu.scope = darwin_menu_scope(app)
+	menu.items = darwin_menu_items(app, menu.scope)
+
+	for entry, index in DARWIN_MENU {
+		if entry.action != .Print do continue
+		item := menu.items[index]
+		testing.expect_value(t, item.menu, platform.Menu_Group.File)
+		testing.expect_value(t, item.key, "p")
+		testing.expect_value(t, item.mods, platform.Modifiers {.Ctrl})
+		testing.expect(t, !item.disabled, "the current picture can print")
+	}
+
+	choice       := fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
+	menu.version += 1
+	testing.expect(t, !darwin_menu_choose(app, choice), "an earlier model cannot print")
+	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
+	testing.expect(t, darwin_menu_choose(app, choice), "File > Print dispatches the current picture")
+	testing.expect(t, !darwin_menu_choose(app, choice), "a second choice cannot queue another print")
+	session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 }, "headless print completes")
+	choice = fmt.temp("{}:{}", menu.version, ACTIONS[.Print].id)
+	testing.expect(t, darwin_menu_choose(app, choice), "printing is enabled again")
+	// Leave the completion in the post queue when the application closes.
+	testing.expect(t, tasks.wait_rest(&app.export.pool, PRINT_TEST_BOUND))
+	testing.expect(t, app.export.print != nil, "the completion has not reached the interface")
+	app.main.close_asked(&app.main)
+	testing.expect(t, !darwin_menu_choose(app, choice), "a closing owner cannot accept a print choice")
 }
 
 @(test)

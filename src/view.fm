@@ -6,8 +6,8 @@
 // Full screen keeps the picture alone.
 
 fmt :: #import "std:format"
-#import "std:path"
 #import "std:math"
+#import "native_path"
 crash_bar :: #import "trame:crash_bar"
 host :: #import "trame:host"
 i18n :: #import "trame:i18n"
@@ -195,7 +195,7 @@ photo_tools :: proc(app: ^App, em: f32) {
 	if ui.parent(bar) {
 		ui.space(room ?ui.look_space(.Page): ui.look_space(.Item))
 		ui.next({width = ui.fill(), height = ui.pct(1)})
-		ui.look_label(.Heading, fmt.temp("{}###photo_name", path.stem(current_path(app))))
+		ui.look_label(.Heading, fmt.temp("{}###photo_name", native_path.stem(current_path(app))))
 		if room && !strip_visible(app, false) && app.folder.entries.count > 1 {
 			tool(app, .Previous, em)
 			tool(app, .Next, em)
@@ -239,7 +239,9 @@ build_status :: proc(app: ^App, em: f32) {
 		if ui.style({ font_size = em * 0.88 }) {
 			if ui.tags("weak") {
 				msg := app.status
-				if msg == "" || ui.now_ms() > app.status_until {
+				if app.export.print != nil {
+					msg = export_words(app)
+				} else if msg == "" || ui.now_ms() > app.status_until {
 					msg = ""
 					n  := app.folder.entries.count
 					switch {
@@ -277,7 +279,7 @@ build_status :: proc(app: ^App, em: f32) {
 empty_view :: proc(app: ^App) {
 	e := ui.Empty_State {icon = lucide.IMAGES, title = i18n.tr("Open a picture or a folder"), note = i18n.tr("Drop it here, or press Ctrl+O. The whole folder comes with it."), actions = {{text = i18n.tr("Open a picture"), icon = lucide.FOLDER_OPEN, intent = .Primary}, {text = i18n.tr("Open a folder"), icon = lucide.FOLDER}}}
 	if app.folder.dir != "" && !app.folder.listing {
-		e.title = fmt.temp(i18n.tr("No pictures in {}"), path.base_name(app.folder.dir))
+		e.title = fmt.temp(i18n.tr("No pictures in {}"), native_path.base_name(app.folder.dir))
 	}
 	ui.next({width = ui.fill(), height = ui.fill()})
 	switch ui.empty_state("###empty", e) {

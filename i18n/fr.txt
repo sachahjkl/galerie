@@ -463,12 +463,6 @@ fr Arrêt de l'export…
 en Exporting {} of {}…
 fr Export de {} sur {}…
 
-en Printing is not offered on this system
-fr L'impression n'est pas proposée sur ce système
-
-en The picture could not be printed
-fr L'image n'a pas pu être imprimée
-
 en Export stopped: {} of {} written
 fr Export arrêté : {} sur {} écrites
 
@@ -675,6 +669,12 @@ fr Filtres
 
 en Show
 fr Afficher
+
+en The picture could not be printed
+fr L'image n'a pas pu être imprimée
+
+en Printing is not offered on this system
+fr L'impression n'est pas proposée sur ce système
 
 en Repository
 fr Dépôt

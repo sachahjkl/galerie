@@ -2,10 +2,10 @@
 
 fmt :: #import "std:format"
 #import "std:math"
-#import "std:path"
 i18n :: #import "trame:i18n"
 lucide :: #import "trame:lucide"
 ui :: #import "trame:ui"
+#import "native_path"
 
 @(private = "file") STRIP_BORDER_PX :: 2
 @(private = "file") STRIP_BORDER_GAP_PX :: 1
@@ -21,7 +21,7 @@ folder_header :: proc(app: ^App, em: f32, filmstrip: bool) {
 		ui.space(ui.look_space(.Item))
 		ui.next({width = ui.fill()})
 		role := filmstrip ?ui.Look_Text_Role.Body: .Heading
-		ui.look_label(role, fmt.temp("{}###folder_name", path.base_name(app.folder.dir)))
+		ui.look_label(role, fmt.temp("{}###folder_name", native_path.base_name(app.folder.dir)))
 		if app.index >= 0 {
 			if ui.tags("weak") {
 				ui.look_label(.Note, fmt.temp("{}###folder_position", fmt.temp(i18n.tr("{} of {}"), app.index + 1, app.folder.entries.count)))

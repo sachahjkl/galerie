@@ -31,7 +31,7 @@ glance; the details say what the camera wrote, where, and the colour under the p
 | ![The light theme](docs/screenshots/light.png) | ![The settings](docs/screenshots/settings.png) |
 
 One small native program, written in [Formula](https://github.com/sachahjkl/formula) on
-[Trame](https://github.com/sachahjkl/trame): nothing ships beside it. Windows and Linux. Its site:
+[Trame](https://github.com/sachahjkl/trame) for Windows, Linux and Apple Silicon Macs. Its site:
 [galerie.froment.software](https://galerie.froment.software/).
 
 ## Features
@@ -51,14 +51,12 @@ One small native program, written in [Formula](https://github.com/sachahjkl/form
   brightness, contrast, gamma, levels, saturation, hue (A); auto levels, grayscale, invert, sharpen, blur, denoise.
   Every edit is previewed at once and undone with Ctrl+Z; the file changes only when you save a copy.
 - **Save a copy and export** (Ctrl+Shift+S, Ctrl+Shift+E): PNG, JPEG, WebP (or lossless), BMP; one picture or the
-  whole folder, resized, the camera's details kept or left out, with a count and a Stop. **Print** (Ctrl+P).
-- **A menu bar** in the title bar (File, Edit, View, Image) and a menu on every picture (a right click).
+  whole folder, resized, the camera's details kept or left out, with a count and a Stop. **Print** (Command+P on macOS, Ctrl+P elsewhere).
+- **Menus** in the macOS menu bar or in the window title bar on Windows and Linux. Right-click a picture for its menu.
 - **Drag a picture out** to another program: a thumbnail, or the picture with Ctrl held.
 - **Full screen** (F11) and **slideshow** (F5), on the backdrop you choose.
 - **Command palette** (Ctrl+K): every command and setting found by typing.
-- **One window per person**: `galerie picture.jpg` while galerie runs opens the picture there.
-- **Installed for you** (`galerie --install`, or the Setup on Windows): in the applications menu, on the PATH,
-  updated by itself.
+- **Open in the running window**: use Finder on macOS or `galerie picture.jpg` on Windows and Linux.
 
 One version, everything in it; a licence only says you support it. What comes next is in [ROADMAP.md](ROADMAP.md).
 
@@ -75,7 +73,8 @@ One version, everything in it; a licence only says you support it. What comes ne
 | H, V, C, A | flip across, down; crop (Enter crops, Esc leaves); the edit panel |
 | Shift+S, Shift+C | resize; canvas size |
 | Shift+L, Shift+G, Shift+I, Shift+H, Shift+B, Shift+N | auto levels, grayscale, invert, sharpen, blur, denoise |
-| Ctrl+Shift+S, Ctrl+Shift+E, Ctrl+P | save a copy as; export; print |
+| Ctrl+Shift+S, Ctrl+Shift+E | save a copy as; export |
+| Command+P on macOS, Ctrl+P elsewhere | print |
 | Ctrl+V, F2, Ctrl+H | paste as a new picture; rename; hidden pictures |
 | Shift+wheel | pan across |
 | Ctrl+C, Ctrl+Shift+C, Ctrl+E | copy the picture, its path; draw on a copy |
@@ -86,6 +85,7 @@ One version, everything in it; a licence only says you support it. What comes ne
 
 - Windows 10 and 11, Linux: the archive of a [release](https://github.com/sachahjkl/galerie/releases): one program,
   nothing beside it to install. Unpack it and start it; `galerie --install` installs it for you ([docs/desktop.md](docs/desktop.md)).
+- Apple Silicon with macOS 13 or later: open the DMG and drag `Galerie.app` to Applications.
 - Nix: `nix run github:sachahjkl/galerie -- picture.jpg`, or `nix profile add github:sachahjkl/galerie`.
 
 ## Documentation

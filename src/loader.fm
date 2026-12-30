@@ -101,10 +101,16 @@ loader_start :: proc(l: ^Loader, max_side: int) {
 	tasks.start(&l.pool, {threads = LOAD_THREADS, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 }
 
+loader_join :: proc(app: ^App) {
+	tasks.stop(&app.loader.pool, load_job_lost)
+}
+
+@(private = "file")
+load_job_lost :: proc(data: rawptr) { load_job_free((^Load_Job)(data)) }
+
 // Before the renderer goes: the jobs' answers find no window, the textures are destroyed.
-loader_stop :: proc(app: ^App) {
+loader_destroy :: proc(app: ^App) {
 	l := &app.loader
-	tasks.stop(&l.pool, proc(data: rawptr) { load_job_free((^Load_Job)(data)) })
 
 	for entry in l.slots.entries {
 		if entry.state == .Occupied { slot_free(app, entry.value) }
@@ -281,7 +287,7 @@ loader_forget :: proc(app: ^App, target_path: string) {
 load_work :: proc(data: rawptr) {
 	job  := (^Load_Job)(data)
 	heap := os.heap_allocator()
-	defer if !ui.post(&job.app.main.state, load_done, job) { load_job_free(job) }
+	defer app_post_reply(job.app, load_done, job, load_job_lost)
 	if job.ticket.cancelled.load(.Acquire) do return
 	job.ran    = true
 	job.thread = os.current_thread_id()

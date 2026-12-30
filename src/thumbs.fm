@@ -31,9 +31,15 @@ thumbs_start :: proc(app: ^App) {
 	tasks.start(&app.thumb_pool, {threads = THUMB_THREADS, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 }
 
+thumbs_join :: proc(app: ^App) {
+	tasks.stop(&app.thumb_pool, thumb_lost)
+}
+
+@(private = "file")
+thumb_lost :: proc(data: rawptr) { thumb_free((^Thumb_Job)(data)) }
+
 // Before the renderer goes: the asks out are let go, the textures destroyed.
-thumbs_stop :: proc(app: ^App) {
-	tasks.stop(&app.thumb_pool, proc(data: rawptr) { thumb_free((^Thumb_Job)(data)) })
+thumbs_destroy :: proc(app: ^App) {
 	ui.thumb_cache_destroy(&app.thumbs)
 }
 
@@ -74,7 +80,7 @@ thumb_ask :: proc(user: rawptr, target_path: string, side: int, ticket: u64) {
 thumb_run :: proc(data: rawptr) {
 	job  := (^Thumb_Job)(data)
 	heap := os.heap_allocator()
-	defer if !ui.post(&job.app.main.state, thumb_done, job) { thumb_free(job) }
+	defer app_post_reply(job.app, thumb_done, job, thumb_lost)
 	base.blocking("galerie.thumbnail")
 	bytes, ok_read := fsx.read_all(job.path, heap)
 	if !ok_read do return

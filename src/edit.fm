@@ -88,9 +88,12 @@ edit_start :: proc(app: ^App) {
 	tasks.start(&app.edit.pool, {threads = 1, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 }
 
-edit_stop :: proc(app: ^App) {
+edit_join :: proc(app: ^App) {
+	tasks.stop(&app.edit.pool, proc(data: rawptr) { develop_job_free((^Develop_Job)(data)) })
+}
+
+edit_destroy :: proc(app: ^App) {
 	ev := &app.edit
-	tasks.stop(&ev.pool, proc(data: rawptr) { develop_job_free((^Develop_Job)(data)) })
 	if ev.texture != 0 { render.destroy_texture(&app.shared.r, ev.texture) }
 	if ev.lut_tex != 0 { render.destroy_texture(&app.shared.r, ev.lut_tex) }
 	source_release(ev.source)
@@ -372,7 +375,7 @@ post_answer :: proc(app: ^App, a: Develop_Answer) {
 	ans^     = a
 	ans.app  = app
 	ans.path = strings.clone(a.path, heap) or_else ""
-	if !ui.post(&app.main.state, develop_done, ans) { answer_free(ans) }
+	app_post_reply(app, develop_done, ans, proc(data: rawptr) { answer_free((^Develop_Answer)(data)) })
 }
 
 @(private = "file")

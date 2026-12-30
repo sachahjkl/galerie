@@ -1,0 +1,43 @@
+#module galerie
+
+#import "base:target"
+#import "std:path"
+#import "std:testing"
+#import "native_path"
+
+@(test)
+native_paths_keep_their_roots_and_names :: proc(t: ^testing.T) {
+	#if target.OS == .Windows {
+		testing.expect_value(t, native_path.clean("C:/Album/../picture.png"), "C:\\picture.png")
+		testing.expect_value(t, native_path.clean("C:Album/../../picture.png"), "C:..\\picture.png")
+		testing.expect_value(t, path.parent("C:\\picture.png", syntax = .Native), "C:\\")
+		testing.expect_value(t, path.parent("C:picture.png", syntax = .Native), "C:")
+		testing.expect_value(t, native_path.base_name("C:picture.png"), "picture.png")
+		testing.expect_value(t, native_path.stem("C:picture.png"), "picture")
+		testing.expect_value(t, native_path.extension("C:.png"), "")
+		testing.expect_value(t, native_path.join("C:", "picture.png"), "C:picture.png")
+		testing.expect_value(t, native_path.clean("//server/share/../picture.png"), "\\\\server\\share\\picture.png")
+		testing.expect(t, !path.is_component("Back\\slash.png", syntax = .Native))
+	} else {
+		testing.expect_value(t, native_path.clean("/./Album/Back\\slash.png"), "/Album/Back\\slash.png")
+		testing.expect_value(t, native_path.clean("C:/../Back\\slash.png"), "Back\\slash.png")
+		testing.expect_value(t, path.parent("/Album/Back\\slash.png", syntax = .Native), "/Album")
+		testing.expect_value(t, path.parent("/Back\\slash.png", syntax = .Native), "/")
+		testing.expect_value(t, path.parent("Back\\slash.png", syntax = .Native), ".")
+		testing.expect_value(t, native_path.join(".", "Back\\slash.png"), "Back\\slash.png")
+		testing.expect_value(t, native_path.join("C:", "\\picture.png"), "C:/\\picture.png")
+		testing.expect_value(t, native_path.base_name("/Album/\\picture.png"), "\\picture.png")
+		testing.expect_value(t, native_path.base_name("/Album/C:\\"), "C:\\")
+		testing.expect_value(t, native_path.stem("/Album/Back\\slash.png"), "Back\\slash")
+		testing.expect_value(t, native_path.extension("/Album/Back\\.png"), ".png")
+		testing.expect_value(t, native_path.join("Album\\", "picture.png"), "Album\\/picture.png")
+		// Startup must not turn a literal backslash into a separator before cleaning.
+		testing.expect_value(t, native_path.absolute("/Album/Back\\slash.png"), "/Album/Back\\slash.png")
+		testing.expect(t, path.is_component("Back\\slash.png", syntax = .Native))
+		testing.expect(t, path.is_component("C:", syntax = .Native))
+	}
+	testing.expect_value(t, native_path.extension(".png"), "")
+	testing.expect_value(t, native_path.stem(".png"), ".png")
+	testing.expect(t, !path.is_component("../picture.png", syntax = .Native))
+	testing.expect(t, !path.is_component("picture.png\x00", syntax = .Native))
+}

@@ -2,9 +2,9 @@
 
 ## Open pictures
 
-- `galerie picture.jpg` or `galerie folder` from a terminal. A galerie that runs already opens it in its window: one
-  window per person.
-- From the file manager: Open with > Galerie, once galerie is installed (`galerie --install`, or Nix).
+- On Windows and Linux, run `galerie picture.jpg` or `galerie folder` from a terminal. If Galerie runs, it opens the path
+  in that window.
+- In the file manager, select **Open With > Galerie** after you [install Galerie](desktop.md).
 - In the window: **Open a picture** (Ctrl+O), **Open a folder** (Ctrl+Shift+O), or drop a picture or a folder on the
   window.
 
@@ -31,8 +31,8 @@ numbers: `2` before `10`; by date; by size; reversed).
 | Ctrl+K, F1 | every command and setting; every key |
 | Ctrl+H | the hidden pictures (names that start with a dot) |
 
-The menu bar is in the title bar: File, Edit, View, Image. Every line says its key; a line that cannot act now is
-greyed. Press Alt with a menu's letter (or F10 / Alt alone) to open and move through the menus from the keyboard.
+On macOS, use the system menu bar. On Windows and Linux, use the menu bar in the window title bar.
+On Windows and Linux, press Alt with a menu's letter, F10 or Alt alone to use the keyboard to open the menus.
 
 The details are a panel at the window's right. Its strip's menu floats it, docks it elsewhere or opens it in a window
 of its own; galerie remembers where.
@@ -78,7 +78,7 @@ picture first, then the whole) and Ctrl+Z undoes each change. The status bar say
 | Shift+H, Shift+B, Shift+N | sharpen, blur, reduce the noise (the panel sets how much) |
 | Ctrl+Shift+S | saves a copy with the edits; the format is the name's (PNG, JPEG, WebP, BMP); the camera's details stay |
 | Ctrl+Shift+E | exports the picture or the whole folder: the format, the quality, lossless WebP, a longest side, the camera's details kept or not, the folder. A bar counts, Stop stops between two pictures. A name taken gets a number: nothing is written over |
-| Ctrl+P | prints the picture with its edits through the system's dialog |
+| Command+P on macOS, Ctrl+P elsewhere | Prints the picture with its edits through the system dialog. |
 
 ## Formats
 

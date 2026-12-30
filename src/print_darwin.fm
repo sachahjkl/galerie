@@ -1,0 +1,8 @@
+#+build darwin
+#module galerie
+
+#import "trame:platform"
+
+Print_Owner :: u64
+print_owner :: platform.darwin_file_panel_owner
+print_native :: platform.print_image_for

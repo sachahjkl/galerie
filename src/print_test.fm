@@ -1,0 +1,138 @@
+#module galerie
+
+#import "base:target"
+#import "std:memory"
+#import "std:os"
+#import "std:sync"
+time :: #import "std:temporal"
+#import "std:testing"
+#import "trame:fsx"
+#import "trame:i18n"
+#import "trame:platform"
+#import "trame:png"
+#import "trame:tasks"
+#import "trame:testkit"
+session :: #import "trame:testkit/session"
+#import "fixture"
+
+// Different channels and partial alpha detect a channel swap, early compositing or premultiplication.
+PRINT_RED :: [4]u8 {240, 32, 16, 96}
+PRINT_BLUE :: [4]u8 {16, 32, 240, 255}
+// Leave time for a debug decode and metadata write while bounding the test worker's wait.
+PRINT_TEST_BOUND :: 10 * time.Second
+#if target.OS == .Darwin { PRINT_NAME :: "Photo\\Ink.png" }
+else { PRINT_NAME :: "Ink.png" }
+
+@(private = "file")
+hold_print_test_worker :: proc(data: rawptr) {
+	_ = sync.sema_wait_with_timeout((^sync.Sema)(data), PRINT_TEST_BOUND)
+}
+
+@(test)
+print_palette_sends_the_edited_picture :: proc(t: ^testing.T) {
+	dir       := testkit.temp_folder(t, "galerie-print")
+	file_name := fsx.path_join(dir, PRINT_NAME, allocator = os.heap_allocator())
+	defer memory.free(file_name, os.heap_allocator())
+	if !testkit.run_worker(t, proc(data: rawptr) {
+			name   := (^string)(data)^
+			pixels := transmute([8]u8)[2][4]u8 {PRINT_RED, PRINT_BLUE}
+			// A two-pixel row becomes a column after one clockwise quarter turn.
+			png_bytes := png.encode(pixels, 2, 1, allocator = context.temp_allocator)
+			assert(os.write_entire_file(name, png_bytes) == .None)
+		}, &file_name) do return
+	s, app := start(t, dir)
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	app.export.print_image = proc(owner: Print_Owner, title: string, rgba: []u8, size: [2]int) -> platform.Print_Status {
+		expected := transmute([8]u8)[2][4]u8 {PRINT_BLUE, PRINT_RED}
+		#if target.OS == .Darwin { if owner != 0 do return .Failed }
+		else { if !platform.is_offscreen(owner) do return .Failed }
+		if title != PRINT_NAME || size != { 1, 2 } do return .Failed
+		return string(rgba) == string(expected[:]) ? .Printed: .Failed
+	}
+	turn_current(app, 1)
+	recipe_set(app, current_path(app), {flip = {false, true}})
+	session.key(s, .K, {.Ctrl})
+	session.type_text(s, "Print")
+	session.wait_text(s, i18n.tr("Print…"))
+	session.key(s, .Return)
+	session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return app.export.printed == 1 || app.status != "" }, "the print completes")
+	testing.expect_value(t, app.status, "")
+	testing.expect_value(t, app.export.printed, 1)
+}
+
+@(test)
+print_uses_the_visible_turn_across_jpeg_metadata_writes :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Harbour))
+	session.wait_until(s, app, shown_ready, "the JPEG is ready")
+	app.export.print_image = proc(_: Print_Owner, _: string, _: []u8, size: [2]int) -> platform.Print_Status {
+		// The upright fixture is landscape. One more quarter turn makes it portrait.
+		return size == {fixture.SAMPLE_HEIGHT, fixture.SAMPLE_WIDTH}? .Printed: .Failed
+	}
+	gate: sync.Sema
+	// Hold the metadata writer until the print finishes. The bound also releases it on test failure.
+	if !testing.expect(t, tasks.add(&app.edits, hold_print_test_worker, &gate)) do return
+	finished :: proc(_: ^session.Session, app: ^App) -> bool { return !export_running(app) }
+	{
+		defer sync.sema_post(&gate)
+		turn_current(app, 1)
+		action_run(app, .Print)
+		testing.expect(t, !action_enabled(app, .Print), "a second print is disabled")
+		session.wait_until(s, app, finished, "printing completes before the metadata write")
+		testing.expect_value(t, app.export.printed, 1)
+	}
+	// The file now has the turn, but its completion has not reached the displayed slot.
+	if !testing.expect(t, tasks.wait_rest(&app.edits, PRINT_TEST_BOUND)) do return
+	action_run(app, .Print)
+	session.wait_until(s, app, finished, "printing completes after the metadata write")
+	testing.expect_value(t, app.export.printed, 2)
+}
+
+@(test)
+print_reports_failure_and_unsupported_but_cancel_is_quiet :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	attempt :: proc(s: ^session.Session, app: ^App, send: Print_Image) {
+		app.export.print_image = send
+		action_run(app, .Print)
+		session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "the print completes")
+	}
+	gate: sync.Sema
+	if !testing.expect(t, tasks.add(&app.export.pool, hold_print_test_worker, &gate)) do return
+	PREVIOUS_STATUS :: "Previous status"
+	{
+		defer sync.sema_post(&gate)
+		say(app, PREVIOUS_STATUS)
+		app.export.print_image = proc(_: Print_Owner, _: string, _: []u8, _: [2]int) -> platform.Print_Status { return .Cancelled }
+		action_run(app, .Print)
+		session.frame(s)
+		testing.expect(t, session.find_text(s, i18n.tr("Printing…")) != nil, "print progress takes priority over an older status")
+	}
+	session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "cancellation completes")
+	testing.expect_value(t, app.status, PREVIOUS_STATUS)
+	attempt(s, app, proc(_: Print_Owner, _: string, _: []u8, _: [2]int) -> platform.Print_Status { return .Unsupported })
+	testing.expect_value(t, app.status, i18n.tr("Printing is not offered on this system"))
+	attempt(s, app, proc(_: Print_Owner, _: string, _: []u8, _: [2]int) -> platform.Print_Status { return .Failed })
+	testing.expect_value(t, app.status, i18n.tr("The picture could not be printed"))
+
+	picture_path := current_path(app)
+	if !testkit.run_worker(t, proc(data: rawptr) { assert(os.remove((^string)(data)^) == .None) }, &picture_path) do return
+	say(app, PREVIOUS_STATUS)
+	attempt(s, app, proc(_: Print_Owner, _: string, _: []u8, _: [2]int) -> platform.Print_Status { return .Printed })
+	testing.expect_value(t, app.status, i18n.tr("The picture could not be printed"))
+	testing.expect_value(t, app.export.printed, 0)
+}
+
+@(test)
+print_reports_submission_refusal_without_contacting_the_printer :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	app.export.print_image = proc(_: Print_Owner, _: string, _: []u8, _: [2]int) -> platform.Print_Status {
+		assert(false, "refused print reached the printer")
+		return .Failed
+	}
+	if !testing.expect(t, export_pool_stop(app), "the pool is closed") do return
+	print_current(app)
+	testing.expect(t, !export_running(app), "refusal leaves no pending print")
+	testing.expect_value(t, app.status, i18n.tr("The picture could not be printed"))
+	testing.expect_value(t, app.export.printed, 0)
+}

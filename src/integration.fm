@@ -114,6 +114,10 @@ SETUP_CHOICES := [3]setup.Choice {
 // Each frame: the install's dialog and page. The installed copy started takes over once this one ends. (The menu's
 // and the session's switches follow the installed copy by themselves: prefs_page.install_follow.)
 install_follow :: proc(app: ^App) {
+	if app.install_requested {
+		app.install_requested = false
+		prefs_page.install_open(&app.install)
+	}
 	// (the installed copy starts at the end: app_close)
 	if prefs_page.install_frame(&app.install) == .Launched { app.quit = true }
 }
@@ -172,7 +176,7 @@ app_message :: proc(user: rawptr, message: []byte) {
 	heap := os.heap_allocator()
 	m, _ := memory.new(App_Message, heap)
 	m^    = {.app, text = strings.clone(string(message), heap) or_else ""}
-	if !ui.post(&app.main.state, app_message_open, m) { app_message_free(m) }
+	app_post_reply(app, app_message_open, m, app_message_free)
 }
 
 @(private = "file")

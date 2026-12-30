@@ -22,7 +22,7 @@ galerie_build_commands :: proc() -> [3]toolbox.Command {
 		},
 		{
 			name  = "test",
-			usage = "[names]: the headless unit tests of src, src/picture and src/develop",
+			usage = "[names]: headless tests of src, src/picture or src/develop; trame-print on macOS",
 			run   = test_cmd,
 		},
 		{
@@ -45,6 +45,29 @@ build_cmd :: proc(args: []string) -> cli.Exit {
 
 @(private = "file")
 test_cmd :: proc(args: []string) -> cli.Exit {
+	if len(args) == 1 && args[0] == "trame-print" {
+		#if target.OS == .Darwin {
+			p := project()
+			if !toolbox.build_native(p) do return .Failed
+			root := toolbox.toolkit_dir(p)
+			exe  := "build/test_trame_print"
+			opts := toolbox.Formula_Build_Options {
+				pkg = fmt.temp("{}/src/platform", root),
+				out = exe,
+				.root,
+				collections = toolbox.project_collections(p),
+				test        = true,
+				link_native = true,
+			}
+			if !toolbox.formula_build_exe(opts, { echo = true }) do return .Failed
+			// Do not enable the toolkit's opt-in desktop tests.
+			env := toolbox.env_with(nil, "FORMULA_TEST_FILTER=darwin_print_")
+			return toolbox.ended(toolbox.run({exe}, {echo = true, .env}))
+		} else {
+			_ = os.write_standard_error("test: trame-print requires macOS\n")
+			return .Usage
+		}
+	}
 	return toolbox.ended(galerie_test(args))
 }
 

@@ -8,7 +8,6 @@
 #import "std:collections"
 fmt :: #import "std:format"
 #import "std:math"
-#import "std:path"
 #import "std:strings"
 draw :: #import "trame:draw"
 exif :: #import "trame:exif"
@@ -16,6 +15,7 @@ i18n :: #import "trame:i18n"
 lucide :: #import "trame:lucide"
 timefmt :: #import "trame:timefmt"
 ui :: #import "trame:ui"
+#import "native_path"
 
 INFO_VIEW :: "info"
 // The panels' width, in ems. The edit panel is at the left, the details at the right: each alone in its zone, no row
@@ -78,7 +78,7 @@ info_body :: proc(app: ^App, em: f32) {
 		camera(p.meta, em)
 	}
 	heading(i18n.tr("File"), em)
-	if app.mode != .Picture || app.edit.crop.on { field(i18n.tr("Name"), path.base_name(p_path), "name") }
+	if app.mode != .Picture || app.edit.crop.on { field(i18n.tr("Name"), native_path.base_name(p_path), "name") }
 	if ready {
 		p := &s.picture
 		ui.next({width = ui.fill(), height = ui.px(em * 2.15), flags = {.Selectable}})

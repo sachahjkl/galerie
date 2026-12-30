@@ -6,9 +6,9 @@
 
 #import "std:collections"
 fmt :: #import "std:format"
-#import "std:path"
 i18n :: #import "trame:i18n"
 ui :: #import "trame:ui"
+#import "native_path"
 
 PICTURE\ _MENU :: "galerie_picture_menu"
 OPEN_WITH_MENU :: "galerie_open_with_menu"
@@ -61,7 +61,7 @@ file_menu :: proc(app: ^App) {
 
 recent_menu_items :: proc(app: ^App) {
 	for p, i in collections.to_slice(&app.settings.recent) {
-		if ui.menu_item(fmt.temp("{}###recent{}", path.base_name(p), i)).clicked { open_path(app, p) }
+		if ui.menu_item(fmt.temp("{}###recent{}", native_path.base_name(p), i)).clicked { open_path(app, p) }
 	}
 }
 

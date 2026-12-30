@@ -1,0 +1,9 @@
+#+build !darwin
+#module galerie
+
+#import "trame:platform"
+
+Print_Owner :: ^platform.Window
+print_native :: platform.print_image
+
+print_owner :: proc(window: ^platform.Window) -> Print_Owner { return window }

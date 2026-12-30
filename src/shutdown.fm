@@ -1,0 +1,136 @@
+#module galerie
+
+#import "base:target"
+fmt :: #import "std:format"
+log :: #import "std:log"
+#import "std:memory"
+#import "std:os"
+#import "trame:base"
+#import "trame:config"
+#import "trame:crash_bar"
+#import "trame:devtools"
+#import "trame:host"
+#import "trame:prefs_page"
+#import "trame:render"
+#import "trame:tasks"
+#import "trame:ui"
+
+App_Shutdown :: struct {
+	app:     ^App,
+	program: ^host.Program_Start,
+	joined:  bool,
+	launch_restart: proc(executable, document: string, user: rawptr) -> bool,
+	launch_user:    rawptr,
+}
+
+app_join_workers :: proc(data: rawptr) {
+	base.blocking("galerie.shutdown.join_workers")
+	work := (^App_Shutdown)(data)
+	app  := work.app
+	if work.program != nil {
+		ctx       := context
+		ctx.logger = work.program.logger
+		context    = ctx
+	}
+	devtools.stop_finish(app.devtools)
+	app.devtools = nil
+	loader_join(app)
+	edit_join(app)
+	if !export_pool_stop(app) {
+		log.error("galerie: the export worker did not stop")
+		return
+	}
+	thumbs_join(app)
+	folder_stop(app)
+	tasks.stop(&app.edits, edit_lost)
+	tasks.stop(&app.pool, launch_lost)
+	#if target.OS != .Darwin { prefs_page.updates_stop(&app.updates) }
+	chores_bound := ui.CHORES_STOP_BOUND
+	// On macOS let the watchdog bound the whole join, including chores.
+	#if target.OS == .Darwin { chores_bound = 0 }
+	if !ui.chores_stop(bound = chores_bound) {
+		log.error("galerie: background work did not stop before exit")
+		return
+	}
+	#if target.OS != .Darwin { prefs_page.install_end_finish(&app.install) }
+
+	for window := app.shared.hosts; window != nil; window = window.next {
+		if !ui.post_discard_closed(&window.state) {
+			log.error("galerie: the shutdown worker could not discard replies")
+			return
+		}
+	}
+
+	work.joined = true
+}
+
+app_close_hosts :: proc(app: ^App) {
+	for window := app.shared.hosts; window != nil; window = window.next {
+		ui.file_pickers_destroy_begin(&window.state, &app.shutdown_storage)
+	}
+
+	ui.task_link_release(app.replies)
+	app.replies = nil
+	loader_destroy(app)
+	edit_destroy(app)
+	export_destroy(app)
+	thumbs_destroy(app)
+	if app.checker != 0 { render.destroy_texture(&app.shared.r, app.checker) }
+	ui.shell_menu_destroy(&app.shell_menu)
+	ui.open_with_destroy(&app.open_with)
+	prefs_page.changelog_destroy(&app.changelog)
+	crash_bar.destroy(&app.crash_bar)
+	// All view hosts are prepared. Let Trame release their handles with the views.
+	windows := host.view_windows(&app.shared)
+	ui.views_set_windows(&app.views, windows)
+	ui.views_destroy_begin(&app.views, &app.shutdown_storage)
+
+	// A refused detached close can leave a host without a view record.
+	for app.shared.views.count > 0 {
+		windows.close(windows.user, app.shared.views.data[app.shared.views.count - 1])
+	}
+
+	host.host_close(&app.main)
+	app_free_state(app, &app.shutdown_storage)
+}
+
+app_finish_shutdown :: proc(data: rawptr) {
+	base.blocking("galerie.shutdown.finish_storage")
+	work := (^App_Shutdown)(data)
+	app  := work.app
+	if work.program != nil {
+		ctx       := context
+		ctx.logger = work.program.logger
+		context    = ctx
+	}
+	ui.storage_close_finish(&app.shutdown_storage)
+	if !config.user_writer_stop(&app.prefs_writer, &app.prefs) {
+		log.error("galerie: the preferences could not be written")
+	}
+	app_free_prefs(app)
+	#if target.OS != .Darwin {
+		prefs_page.install_launch(&app.install)
+	}
+
+	// Take the request before releasing the old app and its program session.
+	executable := app.launch_after
+	document   := app.restart_document
+	headless   := app.headless
+	heap       := os.heap_allocator()
+	defer memory.free(executable, heap)
+	defer memory.free(document, heap)
+	work.app = nil
+	memory.free(app, heap)
+	if work.program != nil { host.program_end(work.program) }
+
+	if executable == "" do return
+	launched: bool
+	if work.launch_restart != nil {
+		launched = work.launch_restart(executable, document, work.launch_user)
+	} else {
+		if headless do return
+		launched = launch_restart(executable, document)
+	}
+	// program_end closed the old logger before the replacement can open the same profile.
+	if !launched { _ = os.write_standard_error(fmt.temp("galerie: {} does not start\n", executable)) }
+}

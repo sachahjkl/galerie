@@ -1,9 +1,8 @@
 # galerie
 
-A picture viewer, in Formula, on the `ext/trame` submodule (Trame, collection `trame`), for Windows and Linux
-(Wayland and X11). It opens a picture or a folder, shows each picture as large as the window lets it, goes through the
-folder at once (the pictures around the one shown are read ahead), shows the folder as a grid, and the details of each
-picture.
+A picture viewer, in Formula, on the `ext/trame` submodule (Trame, collection `trame`), for Windows, Linux
+(Wayland and X11) and Apple Silicon Macs. It opens a picture or a folder and fits each picture to the window.
+It reads nearby pictures in advance, shows the folder as a grid and displays each picture's details.
 
 Read first: [README.md](README.md), [src/md/README.md](src/md/README.md) (the intent), [ROADMAP.md](ROADMAP.md),
 [docs/development.md](docs/development.md).
@@ -18,6 +17,7 @@ Every step is a command of `tools/galerietool` (`help` lists them). Build it onc
 - `test [names]`: the tests of `src`, `src/picture` and `src/develop`, headless. `check`: the changelog and the
   roadmap, the scopes, the translations, the flake pin, `formula check` for this system and Windows and of the tool,
   the tests, a release build.
+- `test trame-print`: the pinned Trame print tests on macOS, without opening a native window.
 - `changelog new|check|preview`, `logo`, `shots`.
 - Linux: `nix develop` first (`flake.nix`: the pinned Formula compiler, prebuilt `trame_native`, the hooks).
 

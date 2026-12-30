@@ -56,9 +56,10 @@ The Linux package also runs tests in Debian, where the shipped binary links agai
   backdrop, animations, the pixel under the pointer, the slideshow
 - [features/strip.md](features/strip.md): the strip and the grid, their virtual cells, the thumbnails
 - [features/details.md](features/details.md): the details' panel, a view of the toolkit, the histogram
-- [features/menus.md](features/menus.md): the menu bar in the title bar, the context menus, one table for every act
+- [features/menus.md](features/menus.md): native and integrated menus, context menus, one table for every act
 - [features/develop.md](features/develop.md): the edits as a recipe, previewed on a worker, undone, the crop
 - [features/export.md](features/export.md): save as, export one picture or the folder, print
+- [features/print-darwin.md](features/print-darwin.md): print owner generations, reply ownership and shutdown on macOS
 - [features/drag-out.md](features/drag-out.md): a picture's file dragged out to another program, from the strip or with
   Ctrl from the picture
 - [features/edits.md](features/edits.md): the trash, the turn written, the clipboard, a drawing saved, undo

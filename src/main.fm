@@ -8,12 +8,15 @@ fmt :: #import "std:format"
 #import "std:os"
 #import "std:strings"
 cli :: #import "trame:cli"
+devtools :: #import "trame:devtools"
 host :: #import "trame:host"
 instance :: #import "trame:instance"
 platform :: #import "trame:platform"
 prefs_page :: #import "trame:prefs_page"
 process :: #import "trame:process"
 setup :: #import "trame:setup"
+#import "trame:tasks"
+#import "native_path"
 
 APP_VERSION :: "0.6.0"
 APP_NAME :: "galerie"
@@ -91,9 +94,7 @@ run :: proc(raw: []string) -> cli.Exit {
 		path = literal_paths[0]
 	}
 	// A second start can hand the path to a process in a different working directory.
-	if path != "" {
-		if absolute, error := os.absolute_path(path, context.allocator); error == .None { path = absolute }
-	}
+	if path != "" { path = native_path.absolute(path) }
 
 	// One window per person: a second start hands its picture to the first, which opens it, and ends. Its launcher's
 	// activation token goes with it: the first's window comes up with it on Wayland.
@@ -109,34 +110,53 @@ run :: proc(raw: []string) -> cli.Exit {
 	ctx       := context
 	ctx.logger = p.logger
 	context    = ctx
-	defer host.program_end(&p)
 
-	app := app_open({.path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash})
+	prepared: App_Preparation
+	started := tasks.run_startup(app_prepare, &prepared)
+	app: ^App
+	if started && prepared.chores_ready {
+		app = app_open({.path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash}, prepared.server)
+	}
 	if app == nil {
+		if !started {
+			_ = os.write_standard_error("galerie: the startup worker could not start\n")
+		} else if !prepared.chores_ready {
+			_ = os.write_standard_error("galerie: the startup chores could not start\n")
+		} else {
+			devtools.stop_begin(prepared.server)
+			if !tasks.run_startup(app_discard_prepared, prepared.server) {
+				_ = os.write_standard_error("galerie: the startup cleanup worker could not start\n")
+			}
+		}
 		#if target.OS != .Darwin {
 			if outcome == .First { instance.owner_stop(&owner) }
 		}
 		_ = os.write_standard_error("galerie: no window could be opened\n")
+		#if target.OS == .Darwin { darwin_end_program(&p) }
+		else { host.program_end(&p) }
+		return .Failed
+	}
+	if app.quit {
+		#if target.OS != .Darwin { if outcome == .First { instance.owner_stop(&owner) } }
+		_ = app_close(app, &p)
 		return .Failed
 	}
 	server: ^instance.Server
 	#if target.OS != .Darwin {
 		if outcome == .First { server = instance.serve_start(owner, app_message, app) }
 	}
-	platform.show_window(app.main.win)
 	#if target.OS != .Darwin {
 		// Read the install on a task. Offer setup at startup on Windows only.
+		app.install_requested = setup_asked
 		prefs_page.install_offer(&app.install, &app.main.state, offer = SETUP_AT_START && !setup_asked)
-		if setup_asked { prefs_page.install_open(&app.install) }
 	}
+	platform.show_window(app.main.win)
 
 	for !app.quit && !platform.is_closed(app.main.win) {
 		host.hosts_wait({&app.main})
 		app_step(app)
 	}
 
-	// (the instance let go before the end: a restart, an update or the installed copy starts after it, and owns it)
-	#if target.OS != .Darwin { instance.serve_stop(server) }
-	app_close(app)
+	if !app_close(app, &p, server) do return .Failed
 	return .Done
 }

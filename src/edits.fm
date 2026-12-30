@@ -23,6 +23,7 @@ platform :: #import "trame:platform"
 png :: #import "trame:png"
 tasks :: #import "trame:tasks"
 ui :: #import "trame:ui"
+#import "native_path"
 
 // The changes Ctrl+Z puts back, the last first.
 UNDO_KEPT :: 50
@@ -44,6 +45,7 @@ Edit_Kind :: enum u8 { Trash, Put_Back, Turn, Copy, Save_Drawn, Rename, Paste }
 @(private = "file")
 Edit_Job :: struct {
 	app:      ^App,
+	reply:    ^ui.Task_Reply,
 	kind:     Edit_Kind,
 	path:     string, // owned
 	in_trash: string, // owned
@@ -71,7 +73,13 @@ edit :: proc(app: ^App, job: Edit_Job) {
 	j.path     = strings.clone(job.path, heap) or_else ""
 	j.in_trash = strings.clone(job.in_trash, heap) or_else ""
 	j.to       = strings.clone(job.to, heap) or_else ""
-	if !tasks.submit(&app.edits, edit_work, j) { edit_free(j) }
+	edit_submit(j)
+}
+
+@(private = "file")
+edit_submit :: proc(j: ^Edit_Job) {
+	j.reply = ui.task_reply_reserve(j.app.replies)
+	if j.reply == nil || !tasks.submit(&j.app.edits, edit_work, j) { edit_free(j) }
 }
 
 edit_lost :: proc(data: rawptr) { edit_free((^Edit_Job)(data)) }
@@ -79,6 +87,7 @@ edit_lost :: proc(data: rawptr) { edit_free((^Edit_Job)(data)) }
 @(private = "file")
 edit_free :: proc(j: ^Edit_Job) {
 	heap := os.heap_allocator()
+	if j.reply != nil { ui.task_reply_release(j.reply) }
 	memory.free(j.path, heap)
 	memory.free(j.in_trash, heap)
 	memory.free(j.to, heap)
@@ -157,7 +166,7 @@ draw_on_current :: proc(app: ^App) {
 		if p == "" { memory.free(rgba, heap); return }
 		j, _ := memory.new(Edit_Job, heap)
 		j^    = {.app, kind = .Save_Drawn, path = strings.clone(p, heap) or_else "", .rgba, .size}
-		if !tasks.submit(&app.edits, edit_work, j) { edit_free(j) }
+		edit_submit(j)
 	}
 	p := s.picture
 	ui.mark_editor_dialog(&app.main.state, p.frames[s.frame].pixels, p.size.x, p.size.y, {}, done, app, i18n.tr("Draw on a copy"))
@@ -170,10 +179,10 @@ rename_ask :: proc(app: ^App) {
 	heap := os.heap_allocator()
 	memory.free(app.rename_path, heap)
 	app.rename_path = strings.clone(p, heap) or_else ""
-	name := path.base_name(p)
+	name := native_path.base_name(p)
 	ui.line_edit_set(&app.rename_field, name)
 	// (the stem chosen, as a file manager does: the extension stays unless the person goes there)
-	app.rename_field.mark, app.rename_field.cursor = 0, len(path.stem(name))
+	app.rename_field.mark, app.rename_field.cursor = 0, len(native_path.stem(name))
 	ui.prompt_open(RENAME_PROMPT, &app.rename_field, {title = i18n.tr("Rename the picture"), note = i18n.tr("Its new name, in the same folder."), act = i18n.tr("Rename")})
 }
 
@@ -183,8 +192,8 @@ RENAME_PROMPT :: "galerie_rename"
 rename_follow :: proc(app: ^App) {
 	if ui.prompt_answer(RENAME_PROMPT) != .Confirmed || app.rename_path == "" { return }
 	name := strings.trim_space(string(collections.to_slice(&app.rename_field.buf)))
-	if name == "" || name == path.base_name(app.rename_path) || strings.contains_any(name, "/\\") { return }
-	to := fsx.path_join(path.parent(app.rename_path), name, allocator = context.temp_allocator)
+	if !path.is_component(name, syntax = .Native) || name == native_path.base_name(app.rename_path) { return }
+	to := native_path.join(path.parent(app.rename_path, syntax = .Native), name, allocator = context.temp_allocator)
 	edit(app, {kind = .Rename, path = app.rename_path, .to})
 }
 
@@ -193,7 +202,7 @@ rename_follow :: proc(app: ^App) {
 // or hung, and a read from a worker would share the display's connection with the window's thread.
 paste_new :: proc(app: ^App) {
 	dir := app.folder.dir
-	if dir == "" && current_path(app) != "" { dir = path.parent(current_path(app)) }
+	if dir == "" && current_path(app) != "" { dir = path.parent(current_path(app), syntax = .Native) }
 	if dir == "" do return
 	heap := os.heap_allocator()
 	memory.free(app.paste_dir, heap)
@@ -214,7 +223,7 @@ paste_follow :: proc(app: ^App) {
 	j^        = {.app, kind = .Paste, to = strings.clone(app.paste_dir, heap) or_else "", mime = strings.clone(a.image.mime, heap) or_else ""}
 	j.rgba, _ = memory.make_slice(u8, len(a.image.data), heap)
 	copy(j.rgba, a.image.data)
-	if !tasks.submit(&app.edits, edit_work, j) { edit_free(j) }
+	edit_submit(j)
 }
 
 // Ctrl+Z: the last change put back; it goes to the redo list.
@@ -294,9 +303,11 @@ undo_clear :: proc(app: ^App) {
 
 @(private = "file")
 edit_work :: proc(data: rawptr) {
-	j    := (^Edit_Job)(data)
-	heap := os.heap_allocator()
-	defer if !ui.post(&j.app.main.state, edit_done, j) { edit_free(j) }
+	j      := (^Edit_Job)(data)
+	heap   := os.heap_allocator()
+	reply  := j.reply
+	j.reply = nil
+	defer _ = ui.task_reply_post(reply, edit_done, j, edit_lost)
 	base.blocking("galerie.edit")
 	switch j.kind {
 	case .Trash:
@@ -348,7 +359,7 @@ edit_work :: proc(data: rawptr) {
 		defer if j.mime != "image/png" { memory.free(data_out, heap) }
 		dt         := time.plain_date_time_from_instant_utc(time.instant_now())
 		fname      := fmt.temp("Pasted {:04d}-{:02d}-{:02d} {:02d}.{:02d}.{:02d}.png", dt.date.year, dt.date.month, dt.date.day, dt.time.hour, dt.time.minute, dt.time.second)
-		base_name  := fsx.path_join(j.to, fname, allocator = context.temp_allocator)
+		base_name  := native_path.join(j.to, fname, allocator = context.temp_allocator)
 		j.out, j.ok = write_new(base_name, data_out, heap)
 	case .Save_Drawn:
 		data_out := png.encode(j.rgba, j.size.x, j.size.y, allocator = heap)
@@ -368,8 +379,8 @@ file_stamp :: proc(target_path: string) -> [2]i64 {
 // when the caller writes it. "": every name is taken.
 @(private = "file")
 free_name :: proc(target_path, word: string, allocator: Allocator) -> string {
-	dir  := path.parent(target_path)
-	stem := path.stem(path.base_name(target_path))
+	dir  := path.parent(target_path, syntax = .Native)
+	stem := native_path.stem(target_path)
 
 	for n in 1..<1000 {
 		name: string
@@ -379,7 +390,7 @@ free_name :: proc(target_path, word: string, allocator: Allocator) -> string {
 		case n == 1: name = fmt.temp("{} ({}).png", stem, word)
 		case: name = fmt.temp("{} ({} {}).png", stem, word, n)
 		}
-		full := fsx.path_join(dir, name, allocator = context.temp_allocator)
+		full := native_path.join(dir, name, allocator = context.temp_allocator)
 		if claim_name(full) { return strings.clone(full, allocator) or_else "" }
 	}
 
@@ -406,7 +417,7 @@ edit_done :: proc(data: rawptr, _: u64) {
 	app := j.app
 	defer edit_free(j)
 	defer host.host_settle(&app.main)
-	name := path.base_name(j.path)
+	name := native_path.base_name(j.path)
 	switch j.kind {
 	case .Trash:
 		if !j.ok { say(app, i18n.tr("{} cannot go to the trash"), name); return }
@@ -456,11 +467,11 @@ edit_done :: proc(data: rawptr, _: u64) {
 		folder_list(app, j.to)
 	case .Paste:
 		if !j.ok { say(app, i18n.tr("The clipboard holds no picture")); return }
-		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Pasted as {}"), path.base_name(j.out)))
+		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Pasted as {}"), native_path.base_name(j.out)))
 		folder_list(app, j.out)
 	case .Save_Drawn:
-		if !j.ok { say(app, i18n.tr("{} cannot be written"), path.base_name(j.out)); return }
-		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Saved as {}"), path.base_name(j.out)))
+		if !j.ok { say(app, i18n.tr("{} cannot be written"), native_path.base_name(j.out)); return }
+		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Saved as {}"), native_path.base_name(j.out)))
 		folder_list(app, j.out)
 	}
 }

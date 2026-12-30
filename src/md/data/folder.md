@@ -31,6 +31,10 @@ A picture opened brings its folder: the person goes through the pictures beside 
   string step, no disk). The listing finds the picture opened by that form, or by `desktop.same_path` on Windows (case,
   a short 8.3 folder name: it reads the disk, so on the listing's thread), and its slot takes the listing's name
   (`loader_rename`): the picture keeps its place and is not decoded again.
+- Use Formula's native path syntax from command-line and Finder input through listing, labels and rename.
+  On Unix, backslashes and a name such as `C:` are literal. A rename keeps the same parent and accepts only one name.
+  On Windows, use backslashes in stored paths so they match the listing. Keep a bare drive relative to its current
+  directory when joining a name, and omit the drive prefix from a drive-relative picture label.
 - A picture that leaves (the trash) hands its place to the next one, or the last.
 - On a new listing, compare the selected paths before releasing the old listing or the opening path.
   Keep the view geometry if the paths match. The geometry cannot borrow either path across frames.

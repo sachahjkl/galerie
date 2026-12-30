@@ -1,0 +1,136 @@
+#module galerie
+
+#import "base:target"
+#import "base:intrinsics"
+#import "std:memory"
+#import "std:os"
+#import "std:strings"
+#import "develop"
+#import "picture"
+#import "trame:base"
+#import "trame:fsx"
+#import "trame:host"
+#import "trame:i18n"
+#import "trame:image"
+#import "trame:platform"
+#import "trame:tasks"
+#import "trame:ui"
+#import "native_path"
+
+Print_Image :: proc(owner: Print_Owner, title: string, rgba: []u8, size: [2]int) -> platform.Print_Status
+
+Print_Request :: struct {
+	path:        string,
+	recipe:      develop.Recipe,
+	orientation: int,
+	owner:       Print_Owner,
+	send:        Print_Image,
+	headless:    bool,
+	link:        ^ui.Task_Box,
+	references:  int,
+	cancel:      Atomic(bool),
+	finished:    Atomic(bool),
+	status:      platform.Print_Status,
+}
+
+print_current :: proc(app: ^App, capture_owner: proc(^platform.Window) -> Print_Owner = print_owner) {
+	if app.quit || export_running(app) do return
+	owner := capture_owner(app.main.win)
+	#if target.OS == .Darwin { if owner == 0 && !app.headless do return }
+	picture_path := current_path(app)
+	slot         := slot_of(app, picture_path)
+	if slot == nil do return
+	heap    := os.heap_allocator()
+	request := memory.new(Print_Request, heap) or_else nil
+	if request != nil {
+		request^ = {
+			path        = strings.clone(picture_path, heap) or_else "",
+			recipe      = recipe_of(app, picture_path),
+			orientation = slot.picture.turned.quarters + slot.turn,
+			.owner,
+			send       = app.export.print_image,
+			headless   = app.headless,
+			link       = ui.task_link(&app.main.state),
+			references = 2, // The interface and the submitted job each keep one share.
+		}
+		if request.path != "" && request.link != nil && tasks.submit(&app.export.pool, print_work, request) {
+			app.export.print = request
+			return
+		}
+		print_free(request)
+	}
+	say(app, i18n.tr("The picture could not be printed"))
+}
+
+@(private = "file")
+print_free :: proc(request: ^Print_Request) {
+	heap := os.heap_allocator()
+	ui.task_link_release(request.link)
+	memory.free(request.path, heap)
+	memory.free(request, heap)
+}
+
+print_release :: proc(data: rawptr) {
+	request := (^Print_Request)(data)
+	if intrinsics.atomic_sub(&request.references, 1) == 1 { print_free(request) }
+}
+
+@(private = "file")
+print_work :: proc(data: rawptr) {
+	request := (^Print_Request)(data)
+	defer print_release(request)
+	base.blocking("galerie.print")
+	request.status = print_picture(request)
+	request.finished.store(true, .Release)
+	ui.task_link_wake(request.link)
+}
+
+@(private = "file")
+print_picture :: proc(request: ^Print_Request) -> platform.Print_Status {
+	if request.cancel.load(.Acquire) do return .Cancelled
+	heap        := os.heap_allocator()
+	bytes, read := fsx.read_all(request.path, heap)
+	defer memory.free(bytes, heap)
+	if request.cancel.load(.Acquire) do return .Cancelled
+	if !read do return .Failed
+
+	options := picture.Options {still = true}
+	fonts: host.Worker_Fonts
+	defer host.worker_fonts_destroy(&fonts)
+	if picture.format_of(bytes) == .Svg {
+		_ = host.worker_fonts(&fonts, request.headless)
+		options.fonts, options.face = &fonts.state, fonts.face
+	}
+	src, turned := output_decode(bytes, options, heap)
+	if src.pixels == nil do return .Failed
+	if request.cancel.load(.Acquire) {
+		image.destroy(&src, heap)
+		return .Cancelled
+	}
+	recipe := request.recipe
+	// A JPEG turn can reach the source file after the user asks to print.
+	recipe.quarters += request.orientation - turned
+	img := develop.apply_owned(src, recipe, 1, heap)
+	defer image.destroy(&img, heap)
+	if request.cancel.load(.Acquire) do return .Cancelled
+	if img.pixels == nil do return .Failed
+	if request.send == nil do return .Printed
+
+	return request.send(request.owner, native_path.base_name(request.path), img.pixels, {img.width, img.height})
+}
+
+print_follow :: proc(app: ^App) {
+	request := app.export.print
+	if request == nil || !request.finished.load(.Acquire) do return
+	app.export.print = nil
+	defer print_release(request)
+	switch request.status {
+	case .Printed:
+		if app.headless { app.export.printed += 1 }
+	case .Cancelled:
+	case .Unsupported:
+		say(app, i18n.tr("Printing is not offered on this system"))
+	case .Failed:
+		say(app, i18n.tr("The picture could not be printed"))
+	}
+}

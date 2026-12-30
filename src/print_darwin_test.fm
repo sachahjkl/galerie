@@ -1,0 +1,70 @@
+#+build darwin
+#module galerie
+
+time :: #import "std:temporal"
+#import "std:testing"
+#import "trame:platform"
+session :: #import "trame:testkit/session"
+
+@(test)
+darwin_print_rejects_stale_owner_and_captures_replacement :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	// Reserve two synthetic generations above the native registry's range in this headless process.
+	REPLACEMENT_OWNER :: max(u64)
+	RETIRED\   _OWNER :: REPLACEMENT_OWNER - 1
+	finished :: proc(_: ^session.Session, app: ^App) -> bool { return !export_running(app) }
+
+	app.export.print_image = proc(owner: Print_Owner, title: string, rgba: []u8, size: [2]int) -> platform.Print_Status {
+		if owner != RETIRED_OWNER do return .Failed
+		// Exercise Trame's real stale-ID refusal. No AppKit window or printer is available.
+		return platform.print_image_for(owner, title, rgba, size)
+	}
+	print_current(app, proc(_: ^platform.Window) -> Print_Owner { return RETIRED_OWNER })
+	session.wait_until(s, app, finished, "the stale print is cancelled")
+	testing.expect_value(t, app.status, "")
+	testing.expect_value(t, app.export.printed, 0)
+
+	app.export.print_image = proc(owner: Print_Owner, _: string, _: []u8, _: [2]int) -> platform.Print_Status {
+		return owner == REPLACEMENT_OWNER ? .Printed: .Failed
+	}
+	print_current(app, proc(_: ^platform.Window) -> Print_Owner { return REPLACEMENT_OWNER })
+	session.wait_until(s, app, finished, "the next request uses the replacement generation")
+	testing.expect_value(t, app.export.printed, 1)
+}
+
+@(test)
+darwin_print_without_an_owner_is_not_admitted :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	// Use production admission on an offscreen window, which has no native generation.
+	app.headless = false
+	print_current(app)
+	app.headless = true
+	testing.expect(t, !export_running(app), "zero owner leaves no pending print")
+	testing.expect_value(t, app.status, "")
+}
+
+@(test)
+darwin_print_shutdown_refusal_keeps_the_host_and_request :: proc(t: ^testing.T) {
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the print source is ready")
+	print_current(app)
+	request := app.export.print
+	if !testing.expect(t, request != nil, "the interface owns the submitted print") do return
+	window  := app.main.win
+	replies := app.replies
+	testing.expect(t, app.install.prefs == nil && app.install.watch == 0, "macOS does not register Setup")
+	app.quit = true
+	refuse :: proc(work: proc(data: rawptr), data: rawptr, bound: time.Duration = 0) -> bool {
+		assert(work != nil && data != nil && bound > 0, "final shutdown must request a bounded worker")
+		return false
+	}
+	testing.expect(t, !app_close_darwin(app, nil, refuse), "shutdown reports refusal")
+	testing.expect_value(t, app.main.win, window)
+	testing.expect_value(t, app.replies, replies)
+	testing.expect_value(t, app.export.print, request)
+	print_current(app)
+	testing.expect_value(t, app.export.print, request)
+	// The normal cleanup retries through Trame with the retained dependencies.
+}

@@ -9,7 +9,6 @@
 fmt :: #import "std:format"
 #import "std:memory"
 #import "std:os"
-#import "std:path"
 #import "std:strings"
 desktop :: #import "trame:desktop"
 host :: #import "trame:host"
@@ -18,6 +17,7 @@ platform :: #import "trame:platform"
 setup :: #import "trame:setup"
 tasks :: #import "trame:tasks"
 ui :: #import "trame:ui"
+#import "native_path"
 
 Launch_Kind :: enum u8 {
 	Url, // a web page in the browser
@@ -36,40 +36,45 @@ LAUNCH_KIND_NAMES := [Launch_Kind]string {
 
 @(private = "file")
 Launch :: struct {
-	app:      ^App,
-	kind:     Launch_Kind,
-	path:     string, // owned: the file, the folder, the address, or the program
-	id:       string, // owned: Open with's application
-	name:     string, // owned: its name, said when it cannot start
-	headless: bool,
+	app:   ^App,
+	reply: ^ui.Task_Reply,
+	kind:  Launch_Kind,
+	path:  string, // owned: the file, the folder, the address, or the program
+	id:    string, // owned: Open with's application
+	name:  string, // owned: its name, said when it cannot start
 }
 
 launch :: proc(app: ^App, kind: Launch_Kind, target_path: string, id: string = "", name: string = "") {
 	heap := os.heap_allocator() // (the task frees what it is given: the heap's, whoever calls)
 	if app.headless {
 		_ = collections.append(&app.opened, fmt.to_string("{}:{}", LAUNCH_KIND_NAMES[kind], target_path, allocator = heap))
+		return
 	}
-	l, _ := memory.new(Launch, heap)
-	l^    = {.app, .kind, path = strings.clone(target_path, heap) or_else "", id = strings.clone(id, heap) or_else "", name = strings.clone(name, heap) or_else "", headless = app.headless}
-	if !tasks.submit(&app.pool, launch_run, l) { launch_failed(l, 0) }
+	l      := memory.new(Launch, heap) or { return }
+	l^      = {.app, .kind, path = strings.clone(target_path, heap) or_else "", id = strings.clone(id, heap) or_else "", name = strings.clone(name, heap) or_else ""}
+	l.reply = ui.task_reply_reserve(app.replies)
+	if l.reply == nil || !tasks.submit(&app.pool, launch_run, l) { launch_failed(l, 0) }
 }
 
 @(private = "file")
 launch_run :: proc(data: rawptr) {
 	l  := (^Launch)(data)
 	ok := true
-	if !l.headless {
-		switch l.kind {
-		case .Url: ok = platform.open_url(l.path)
-		case .Folder: ok = platform.open_path(l.path)
-		case .Open_With: ok = desktop.open_with(l.path, l.id)
-		case .Reveal: ok = platform.reveal_in_folder(l.path)
-		case .New_Window: ok = setup.launch(l.path)
-		case .Recent: platform.add_recent_file(l.path, l.id)
-		}
+	switch l.kind {
+	case .Url: ok = platform.open_url(l.path)
+	case .Folder: ok = platform.open_path(l.path)
+	case .Open_With: ok = desktop.open_with(l.path, l.id)
+	case .Reveal: ok = platform.reveal_in_folder(l.path)
+	case .New_Window: ok = setup.launch(l.path)
+	case .Recent: platform.add_recent_file(l.path, l.id)
 	}
-	if ok || !ui.post(&l.app.main.state, launch_failed, l) { launch_free(l) }
+	if ok { launch_free(l); return }
+	reply  := l.reply
+	l.reply = nil
+	_       = ui.task_reply_post(reply, launch_failed, l, launch_lost)
 }
+
+launch_lost :: proc(data: rawptr) { launch_free((^Launch)(data)) }
 
 // On the interface's thread: why nothing started.
 @(private = "file")
@@ -81,7 +86,7 @@ launch_failed :: proc(data: rawptr, _: u64) {
 	case .Url: say(app, i18n.tr("No browser opens {}"), l.path)
 	case .Folder: say(app, i18n.tr("No file manager opens {}"), l.path)
 	case .Open_With: say(app, i18n.tr("{} cannot start"), l.name)
-	case .Reveal: say(app, i18n.tr("{} cannot be shown in its folder"), path.base_name(l.path))
+	case .Reveal: say(app, i18n.tr("{} cannot be shown in its folder"), native_path.base_name(l.path))
 	case .New_Window: say(app, i18n.tr("No window could be started"))
 	case .Recent:
 	}
@@ -91,6 +96,7 @@ launch_failed :: proc(data: rawptr, _: u64) {
 @(private = "file")
 launch_free :: proc(l: ^Launch) {
 	heap := os.heap_allocator()
+	if l.reply != nil { ui.task_reply_release(l.reply) }
 	memory.free(l.path, heap)
 	memory.free(l.id, heap)
 	memory.free(l.name, heap)

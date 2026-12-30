@@ -12,7 +12,9 @@ fmt :: #import "std:format"
 #import "std:strings"
 #import "std:testing"
 config :: #import "trame:config"
+#import "trame:base"
 debug :: #import "trame:debug"
+#import "trame:devtools"
 exif :: #import "trame:exif"
 fsx :: #import "trame:fsx"
 image :: #import "trame:image"
@@ -22,6 +24,7 @@ session :: #import "trame:testkit/session"
 ui :: #import "trame:ui"
 fixture :: #import "fixture"
 picture :: #import "picture"
+#import "native_path"
 
 // The program on `path`, in a session that ends with the test.
 start :: proc(t: ^testing.T, path: string, size := [2]int { 1000, 700 }, prefs: []string = nil, loc := #caller_location) -> (s: ^session.Session, app: ^App) {
@@ -54,7 +57,7 @@ test_prefs :: proc(prefs: []string) -> []string {
 // A folder of the samples, in the test's own folder.
 samples :: proc(t: ^testing.T, child_folder: string = "") -> string {
 	// (in the system's form: the test folder may come with a "/" on Windows)
-	dir := clean_path(testkit.temp_folder(t, "galerie"), context.temp_allocator)
+	dir := native_path.clean(testkit.temp_folder(t, "galerie"), context.temp_allocator)
 	create_child := child_folder != ""
 	if create_child { dir = fsx.path_join(dir, child_folder) }
 	Write :: struct { dir: string, create_child, ok: bool }
@@ -343,6 +346,209 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 	testing.expect_value(t, current_path(app), glass)
 	session.wait_until(s, Index {app, int(fixture.Sample.Dusk)}, shown_at, "the current listing replaces the opening picture")
 	testing.expect_value(t, current_path(app), sample_path(dir, .Dusk))
+}
+
+#if target.OS != .Windows {
+	@(test)
+	finder_backslash_name_stays_in_its_album :: proc(t: ^testing.T) {
+		heap := os.heap_allocator()
+		dir  := strings.clone(samples(t, "Album\\"), heap) or { testing.expect(t, false, "keep the album path"); return }
+		defer memory.free(dir, heap)
+		name :: "Back\\slash.png"
+		renamed :: "\\New.png"
+		original := fsx.path_join(dir, name, allocator = heap)
+		defer memory.free(original, heap)
+		destination := fsx.path_join(dir, renamed, allocator = heap)
+		defer memory.free(destination, heap)
+		if !testing.expect(t, os.rename(sample_path(dir, .Glass), original) == .None, "write the backslash fixture") do return
+		s, app := start(t, "")
+		#if target.OS == .Darwin && #config(TRAME_DARWIN_DESKTOP_TEST, false) {
+			if !testing.expect(t, platform.inject_open_batch(app.main.win, { original }), "queue the Finder launch") do return
+		} else {
+			app.main.open_documents(&app.main, {original})
+		}
+		session.wait_until(s, app, proc(_: ^session.Session, app: ^App) -> bool { return !app.folder.listing }, "the album listing finishes")
+		if !testing.expect(t, !app.folder.failed && app.folder.dir == dir, "Finder opens the picture's album") do return
+		session.wait_until(s, app, strip_thumbs_ready, "the album thumbnails are ready")
+		index := app.index
+		testing.expect_value(t, current_path(app), original)
+		testing.expect_value(t, app.folder.entries.data[index].name, name)
+		action_run(app, .Reveal)
+		opened := collections.to_slice(&app.opened)
+		testing.expect_value(t, len(opened), 1)
+		if len(opened) == 1 { testing.expect_value(t, opened[0], fmt.temp("Reveal:{}", original)) }
+		session.key(s, .Left)
+		testing.expect_value(t, app.index, index - 1)
+		session.key(s, .Right)
+		testing.expect_value(t, current_path(app), original)
+		session.key(s, .F2)
+		session.wait_text(s, "Rename the picture")
+		testing.expect_value(t, string(collections.to_slice(&app.rename_field.buf)), name)
+		testing.expect_value(t, app.rename_field.cursor, len("Back\\slash"))
+		session.key(s, .A, {.Ctrl})
+		session.type_text(s, renamed)
+		session.key(s, .Return)
+		Renamed :: struct { app: ^App, path: string }
+		session.wait_until(s, Renamed { app, destination }, proc(_: ^session.Session, result: Renamed) -> bool {
+				return !result.app.folder.listing && current_path(result.app) == result.path
+			}, "the renamed picture is selected in the same album")
+		testing.expect_value(t, app.folder.dir, dir)
+		testing.expect(t, os.exists(destination) && !os.exists(original), "rename changes only the album entry")
+	}
+
+	@(test)
+	native_hidden_path_reopens_from_saved_preferences :: proc(t: ^testing.T) {
+		heap     := os.heap_allocator()
+		dir      := samples(t, "C:")
+		selected := fsx.path_join(dir, ".\\selected.png", allocator = heap)
+		defer memory.free(selected, heap)
+		other := fsx.path_join(dir, ".other.png", allocator = heap)
+		defer memory.free(other, heap)
+		visible := sample_path(dir, .Dusk)
+		if !testing.expect(t, os.rename(sample_path(dir, .Glass), selected) == .None) do return
+		if !testing.expect(t, os.rename(sample_path(dir, .Bubbles), other) == .None) do return
+		profile := fsx.path_join(dir, "preferences.txt", allocator = heap)
+		defer memory.free(profile, heap)
+
+		s, app := start(t, selected)
+		session.wait_until(s, app, shown_ready, "an explicitly opened hidden picture is shown")
+		entries := collections.to_slice(&app.folder.entries)
+		testing.expect_value(t, current_path(app), selected)
+		testing.expect_value(t, app.folder.dir, dir)
+
+		for entry in entries { testing.expect(t, entry.path != other, "the other hidden picture stays hidden") }
+
+		Saved :: struct { profile, recent, loaded: string }
+		saved := Saved {.profile, recent = config.string_of(&app.prefs, RECENT_PREF)}
+		defer memory.free(saved.loaded, heap)
+		if !testkit.run_worker(t, proc(data: rawptr) {
+				saved := (^Saved)(data)
+				prefs: config.Prefs
+				defer config.prefs_destroy(&prefs)
+				_, _ = prefs_open(&prefs, nil, read_file = false)
+				config.set_from_string(&prefs, RECENT_PREF, saved.recent, .User)
+				if !config.save_user(&prefs, saved.profile) do return
+				config.prefs_destroy(&prefs)
+				_, _ = prefs_open(&prefs, nil, read_file = false)
+				config.load_file(&prefs, saved.profile, .User)
+				settings := prefs_read(&prefs)
+				defer settings_free(&settings)
+				if settings.recent.count > 0 {
+					saved.loaded = strings.clone(settings.recent.data[0], os.heap_allocator()) or_else ""
+				}
+			}, &saved) do return
+		if !testing.expect_value(t, saved.loaded, selected) do return
+
+		// Leave the hidden picture before reopening the path read from disk.
+		open_path(app, visible)
+		session.wait_until(s, app, shown_ready, "the visible picture is shown")
+		testing.expect_value(t, current_path(app), visible)
+		open_path(app, saved.loaded)
+		session.wait_until(s, app, shown_ready, "the saved path selects its picture again")
+		testing.expect_value(t, current_path(app), selected)
+	}
+}
+
+#if devtools.TRAME_DEVTOOLS {
+	@(private = "file")
+	check_devtools_start :: proc(t: ^testing.T, close_immediately: bool) {
+		// These tests exercise admission and ownership without opening a socket.
+		Preparation :: struct {
+			app:         App_Preparation,
+			environment: string,
+			cleared:     bool,
+		}
+		preparation: Preparation
+		defer memory.free(preparation.environment, os.heap_allocator())
+		if !testkit.run_worker(t, proc(data: rawptr) {
+				preparation := (^Preparation)(data)
+				preparation.environment = os.get_env("TRAME_DEVTOOLS", os.heap_allocator())
+				preparation.cleared     = preparation.environment == "" || os.unset_env("TRAME_DEVTOOLS") == .None
+				if preparation.cleared { app_prepare(&preparation.app) }
+			}, &preparation) do return
+		if !testing.expect(t, preparation.cleared, "the test disables the network transport") do return
+		defer {
+			if preparation.environment != "" {
+				_ = testkit.run_worker(t, proc(data: rawptr) {
+						_ = os.set_env("TRAME_DEVTOOLS", (^Preparation)(data).environment)
+					}, &preparation)
+			}
+		}
+		if !testing.expect(t, preparation.app.chores_ready, "the worker prepared the chores") do return
+		server := preparation.app.server
+		testing.expect(t, devtools.start_status(server) == .Pending, "the worker prepared a server")
+		app := app_open({headless = true}, server)
+		if !testing.expect(t, app != nil, "the offscreen host opens") {
+			devtools.stop_begin(server)
+			_ = testkit.run_worker(t, app_discard_prepared, server)
+			return
+		}
+		defer testing.expect(t, app_close(app), "the app closes its prepared server")
+		testing.expect_value(t, app.devtools, server)
+		testing.expect_value(t, app.frame, 0)
+		if close_immediately do return
+
+		app_frame(app)
+		testing.expect(t, !app.main.state.a11y.capture, "service ignores a server without a ready transport")
+		testing.expect(t, testkit.await(server, proc(server: ^devtools.Server) -> bool {
+					return devtools.start_status(server) != .Pending
+				}), "the submitted startup job finishes")
+		testing.expect(t, devtools.start_status(server) == .Disabled)
+	}
+
+	@(test)
+	devtools_start_submits_prepared_server_and_handles_disabled_transport :: proc(t: ^testing.T) {
+		check_devtools_start(t, close_immediately = false)
+	}
+
+	@(test)
+	devtools_close_before_first_frame_keeps_startup_ownership :: proc(t: ^testing.T) {
+		check_devtools_start(t, close_immediately = true)
+	}
+
+	@(test)
+	close_detaches_devtools_before_worker_discards_replies :: proc(t: ^testing.T) {
+		app := app_open({headless = true})
+		if !testing.expect(t, app != nil, "the offscreen host opens") do return
+		app.devtools = devtools.start_local(app.main.win)
+		app_frame(app)
+		devtools.service(app.devtools, &app.main.state, &app.shared.r)
+		testing.expect(t, app.main.state.a11y.capture, "DevTools captured the main state")
+
+		Probe :: struct { app: ^App, detached, delivered: bool, thread: int }
+		probe := Probe {.app}
+		app_post_reply(app, proc(data: rawptr, _: u64) { (^Probe)(data).delivered = true }, &probe, proc(data: rawptr) {
+				probe         := (^Probe)(data)
+				probe.detached = probe.app.devtools == nil && !probe.app.main.state.a11y.capture
+				probe.thread   = os.current_thread_id()
+			})
+
+		before := base.blocking_count_here()
+		testing.expect(t, app_close(app), "the app closes its in-process server")
+		testing.expect_value(t, base.blocking_count_here(), before)
+		testing.expect(t, probe.detached && !probe.delivered, "the live state was detached before its replies were discarded")
+		testing.expect(t, probe.thread != 0 && probe.thread != os.current_thread_id(), "the shutdown worker discarded the reply")
+	}
+}
+
+@(test)
+devtools_abandon_prepared_server_without_a_host :: proc(t: ^testing.T) {
+	// Repeat startup to check that discarding the prepared server does not leave the chores stopped.
+	for _ in 0..<2 {
+		prepared: App_Preparation
+		if !testkit.run_worker(t, app_prepare, &prepared) do return
+		if !testing.expect(t, prepared.chores_ready, "startup prepared the chores before any host opens") do return
+		testing.expect(t, ui.chore_submit(proc(_: rawptr) {}, nil), "the prepared chores accept work")
+		#if devtools.TRAME_DEVTOOLS {
+			testing.expect(t, devtools.start_status(prepared.server) == .Pending)
+		} else {
+			testing.expect(t, prepared.server == nil)
+		}
+		devtools.stop_begin(prepared.server)
+		#if devtools.TRAME_DEVTOOLS { testing.expect(t, devtools.start_status(prepared.server) == .Stopped) }
+		if !testkit.run_worker(t, app_discard_prepared, prepared.server) do return
+		testing.expect(t, !ui.chore_submit(proc(_: rawptr) {}, nil), "failed startup retired the chores")
+	}
 }
 
 // A folder dropped on the window opens at its first picture.

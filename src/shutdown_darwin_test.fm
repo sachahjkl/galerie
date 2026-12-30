@@ -1,0 +1,95 @@
+#+build darwin
+#module galerie
+
+#import "std:os"
+#import "std:testing"
+#import "trame:base"
+session :: #import "trame:testkit/session"
+#import "trame:ui"
+
+@(private = "file")
+Close_Probe :: struct {
+	delivered: int,
+	dropped:   int,
+	worker:    int,
+}
+
+@(test)
+darwin_close_discards_full_post_queue_on_worker :: proc(t: ^testing.T) {
+	probe: Close_Probe
+	app := app_open({headless = true})
+	if !testing.expect(t, app != nil, "the offscreen host opens") do return
+	QUEUE_CAPACITY :: 2 // The smallest post ring still exercises both the ring and the reserved spill.
+	state := &app.main.state
+	deliver :: proc(data: rawptr, _: u64) { (^Close_Probe)(data).delivered += 1 }
+	ui.post_configure(state, capacity = QUEUE_CAPACITY, overflow = .Fail,
+		on_drop = proc(data: rawptr, _: u64) { (^Close_Probe)(data).dropped += 1 })
+
+	for _ in 0..<QUEUE_CAPACITY {
+		testing.expect(t, ui.post(state, deliver, &probe), "the ring accepts its last slot")
+	}
+
+	testing.expect(t, !ui.post(state, deliver, &probe), "the ring is full")
+	reply := ui.task_reply_reserve(app.replies)
+	if testing.expect(t, reply != nil, "a task reserves its completion") {
+		testing.expect(t, ui.task_reply_post(reply, deliver, &probe, proc(data: rawptr) {
+					probe         := (^Close_Probe)(data)
+					probe.dropped += 1
+					probe.worker   = os.current_thread_id()
+				}), "a reserved reply spills when the ring is full")
+	}
+
+	before := base.blocking_count_here()
+	testing.expect(t, app_close(app), "the app closes without draining a frame")
+	testing.expect_value(t, base.blocking_count_here(), before)
+	testing.expect_value(t, probe.delivered, 0)
+	testing.expect_value(t, probe.dropped, QUEUE_CAPACITY + 1)
+	testing.expect(t, probe.worker != 0 && probe.worker != os.current_thread_id(), "the lost callback runs on a worker")
+}
+
+@(test)
+darwin_close_detached_view_leaves_main_replies_connected :: proc(t: ^testing.T) {
+	probe: Close_Probe
+	s, app := start(t, sample_path(samples(t), .Dusk))
+	session.wait_until(s, app, shown_ready, "the main picture is ready")
+	// Force a new draw after closing the view so an old frame cannot satisfy the readback.
+	app.main.partial_redraw = false
+	session.frame(s)
+	before  := session.capture(s)
+	centre  := [2]int {before.width / 2, before.height / 2}
+	color   := session.pixel(before, centre.x, centre.y)
+	chores  := ui.chores()
+	windows := app.views.windows
+	// Make the detached view a different size to detect a stale render target after close.
+	VIEW_SIZE :: [320, 240]
+	state, _, handle := windows.open(windows.user, {owner_state = &app.main.state, title = "Close test", size = VIEW_SIZE})
+	if !testing.expect(t, state != nil && handle != nil, "the offscreen view opens") do return
+	link := ui.task_link(state)
+	defer ui.task_link_release(link)
+	deliver :: proc(data: rawptr, _: u64) { (^Close_Probe)(data).delivered += 1 }
+
+	lost :: proc(data: rawptr) {
+		probe         := (^Close_Probe)(data)
+		probe.dropped += 1
+		probe.worker   = os.current_thread_id()
+	}
+	ui.task_link_post(link, deliver, &probe, lost)
+
+	windows.close(windows.user, handle)
+	testing.expect(t, !app.quit && app.shared.hosts == &app.main, "only the detached host closes")
+	testing.expect_value(t, ui.chores(), chores)
+	testing.expect_value(t, probe.delivered, 0)
+	testing.expect_value(t, probe.dropped, 1)
+	testing.expect(t, probe.worker != os.current_thread_id(), "the detached view discards on a worker")
+	ui.task_link_post(app.replies, deliver, &probe, lost)
+	_ = ui.drain_posts(&app.main.state)
+	testing.expect_value(t, probe.delivered, 1)
+	testing.expect_value(t, probe.dropped, 1)
+
+	frame := app.frame
+	session.frame(s)
+	testing.expect(t, app.frame > frame, "the main host still builds after the detached host closes")
+	after := session.capture(s)
+	testing.expect_value(t, [2]int {after.width, after.height}, [2]int {before.width, before.height})
+	testing.expect_value(t, session.pixel(after, centre.x, centre.y), color)
+}

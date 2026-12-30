@@ -4,13 +4,12 @@ Around the pictures, galerie is a program of the suite: the toolkit gives the sa
 
 ## The frame of the window
 
-Top to bottom: the title bar (the icon, the menus, the picture's name, the tools, the window's buttons) across the
-whole window; the views' frame (`ui.views_frame`) with the pictures and the strip in its centre and the panels around;
-the status bar across. The title bar is outside the frame on purpose: the frame's side zones go its full height
-(`.Content` corners, since the toolkit's 0.365), so a title bar inside the content column ended where the details'
-panel began, and the window's buttons sat beside the panel instead of at the window's corner. The test
+On Windows and Linux, the title bar holds the icon, menus, picture name, tools and window buttons. It spans the
+window above the views' frame (`ui.views_frame`). The frame holds the picture and strip in its centre with panels
+around them. The status bar spans the window below the frame. The side zones span the full frame height
+(`.Content` corners). The title bar stays outside the frame so the window buttons stay in the window corner. The test
 `the_title_bar_spans_the_window_above_the_details` holds the buttons at the window's right edge with the panel open.
-The headless window has the integrated title bar too, so the tests and the screenshots see what a person sees.
+The offscreen window uses the integrated title bar on every system.
 
 On macOS, Trame reserves space on the left and aligns the native buttons with the title row. The separate title
 bar setting still uses the system title bar. An offscreen window keeps the Trame buttons and draws on Metal.
@@ -24,14 +23,46 @@ nonblocking: it does not enter the native title setter.
   search, shortcuts and linked settings from the command palette.
 - **The palette** (Ctrl+K): every command and setting; `@` the folder's pictures by name (Ctrl+G).
 - **The keys' sheet** (F1), the context menus, Open with (`ui.Open_With`), the system's shell acts (`ui.Shell_Menu`).
-- **One window per person** (`trame:instance`): a second start hands its path to the first.
-- **The install** (`trame:setup`): the program, its launcher, the PATH, the picture types it opens.
-- **Updates** (`trame:update`): signed by galerie's key (`src/update`), the installed copy updates itself.
+- **Windows and Linux instance handoff** (`trame:instance`): a second start hands its path to the first.
+- **Windows and Linux install** (`trame:setup`): the program, its launcher, the PATH, the picture types it opens.
+- **Windows and Linux updates** (`trame:update`): signed by galerie's key (`src/update`), the installed copy updates itself.
 - **The licence** (`trame:licence`, its card on the settings' Licence page): a licence supports galerie; everything is in
   the one version without it. The shop on the site comes with galerie's Paddle product.
 - **The debug panel** (Ctrl+Alt+Shift+D): the folder, the loader's window, the caches, the view; acts to list again and
   drop the pictures.
 - **DevTools** (`trame:devtools`, from the environment): the live test drives the real program.
+
+The startup worker starts the chores before preparing DevTools.
+If the chores are unavailable, startup opens no host. It releases any instance ownership and ends the program session.
+This keeps host initialization from retrying pool creation on the interface thread, including on a Finder launch.
+A nil DevTools server does not prevent startup when the chores are ready.
+Galerie owns the prepared server even when transport startup is pending, disabled or refused.
+After a host opens, the interface submits startup once. The service hook leaves a pending server alone.
+If the host fails to open, the startup path releases the unsubmitted server before stopping the chores.
+
+On Windows and Linux, the first build opens an explicit `--setup` request inside the views frame.
+The install check still runs on the chores.
+
+## Final close
+
+After the last build, stop posts before a worker joins their producers. Keep the hosts and shared renderer alive
+until those producers and queued reply drop callbacks finish. Then release native resources on the interface thread.
+Finish detached storage writes on a worker.
+
+Detach DevTools on the interface thread with the main state, after the last build. This releases its capture and
+input state while both the window and renderer are live. The first shutdown worker consumes the detached server.
+
+Windows and Linux detach Setup from its preferences watch, dialog and renderer before the first worker starts.
+The worker finishes Setup on the same controller. Its pending launch runs after instance handoff and persistence
+finish. macOS does not register Setup.
+
+Restart carries an owned executable path across shutdown. The worker finishes profile storage, releases the
+instance handoff where present, and closes the old crash session and log before it starts a replacement.
+On macOS, give the selected picture to the bundle's own executable after the literal argument separator.
+Own the picture path across shutdown because it can belong to a listing or a pending decode.
+Start an independent process with the current environment so a private home and temporary directory stay in effect.
+Opening the bundle through Launch Services can send a reopen request to the old process instead.
+The restart worker does not wait for the replacement to exit.
 
 ## Finder and distribution on macOS
 
@@ -56,6 +87,14 @@ path until the user applies or cancels the crop.
 On the Mac runner, open two painted PNGs through Launch Services in one instance.
 Use different widths to distinguish the decoded pictures, even when the loader has read both ahead.
 Check the selected path, the finished listing, the texture and the decode thread together.
+Preserve the validated second frame as the Finder artifact. Build the release only after the debug Finder test.
+
+Launch the installed release with one absolute picture path. Mark the window ready only after the picture has a
+texture and has passed through a build. This prevents a blank startup frame from satisfying the installed window
+test. Trame captures the visible window and requires normal process exit.
+
+Offscreen tests cover menu choices, Finder and drop batches, print results and shutdown. A detached host shares
+the main renderer. Close it and render the main picture again to check that the renderer outlives the detached host.
 
 ## File drops
 

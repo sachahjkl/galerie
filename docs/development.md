@@ -29,6 +29,7 @@ rm -f build/galerietool.o
 |---|---|
 | `build [release]` | the toolkit's native library (text, WebP, JPEG) when its sources changed, then `build/galerie` (debug; `release`: optimised) |
 | `test [names]` | the tests of `src`, `src/picture` and `src/develop`, with no window of the system |
+| `test trame-print` | the pinned Trame print tests on macOS, with no system window or printer |
 | `shots [--out folder]` | the README's and the site's pictures: the program's own frames, headless, on pictures the tests paint |
 | `check` | Changelog, roadmap, scopes, translations, flake pin, host and tool source checks, headless tests, release build. Linux also checks the Windows and Darwin targets. |
 | `changelog new <type> <text>`, `check`, `preview` | a fragment of `changelog.d/`, their check, what the next version brings |
@@ -56,20 +57,38 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 mkdir -p build
 formula build tools/galerietool --target darwin --emit obj \
   --collection trame=ext/trame/src --collection vendor=ext/trame/vendor -o build/galerietool.o
-clang -arch arm64 -mmacosx-version-min=13.0 build/galerietool.o -framework AppKit -framework QuartzCore -lobjc -o build/galerietool
+clang -arch arm64 -mmacosx-version-min=13.0 build/galerietool.o -framework AppKit -framework CoreFoundation \
+  -framework CoreGraphics -framework Network -framework QuartzCore -lobjc -o build/galerietool
 ./build/galerietool build
 ./build/galerie --version
 ./build/galerietool test
+./build/galerietool test trame-print
 ```
 
 Trame builds the ARM64 native archive locally in `build/native/darwin-arm64/`. The version command prints
 `galerie x.y.z`. The tests run without a system window.
 
-CI opens two PNGs through Launch Services in a temporary debug bundle. It checks the path, size and displayed pixels.
-Trame then builds the release executable and tests installation from `build/macos/Galerie.dmg`.
-Open the DMG in Finder and drag
-`Galerie.app` to Applications. Use Finder's **Open With** menu to open a supported picture or folder. Galerie
+The Apple Silicon workflow runs Galerie's offscreen Metal tests. It checks exact counts for drop offers, Finder
+requests, native menu commands, print and shutdown. It also runs Trame's print tests for owner generations, late
+replies, cancellation and band rendering.
+
+CI opens two generated PNGs through Launch Services in one temporary debug bundle. It checks the path, source
+width and displayed pixels. The artifact includes `finder.png` with the second picture.
+
+Trame builds the release after the Finder test. It signs the bundle, verifies the DMG and installs the bundle into
+a temporary Applications directory. It checks that the installed executable returns successfully with `--version`.
+It then launches the installed app with an absolute PNG path and waits for the picture to render. WindowServer
+captures `window.png` with the native title bar. Trame requires a normal quit with exit code zero.
+The workflow requires `Galerie.dmg` and both PNGs before it uploads the artifact.
+
+Open the DMG in Finder and drag `Galerie.app` to Applications.
+Use Finder's **Open With** menu to open a supported picture or folder. Galerie
 opens the first item of a multi-item Finder request.
+
+Rotate the picture and apply an edit. Check both changes in Galerie. Choose **File > Print**.
+Check the paper size, orientation and number of copies in the macOS sheet. The sheet has no picture preview.
+Cancel the sheet. Check that the edit remains, then open another picture.
+The automated tests use in-memory print probes. They do not open the print dialog or send a job to a printer.
 
 The test bundle uses an ad hoc signature and has no notarization. To prepare a local test bundle, use Trame's
 packager with a separate bundle identifier. Choose an output directory that does not contain the app or the DMG.
@@ -78,7 +97,7 @@ packager with a separate bundle identifier. Choose an output directory that does
 ./build/galerietool build release
 version=$(./build/galerie --version)
 ./build/trame macos build/galerie -name:Galerie -id:software.froment.galerie.local \
-  "-version:${version#galerie }" -icon:assets/logo_256.png \
+  "-version:${version#galerie }" -icon:assets/logo.png \
   -documents:assets/documents.plist -out:build/macos-local
 ```
 

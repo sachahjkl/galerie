@@ -1,0 +1,17 @@
+#+build windows
+#module native_path
+
+#import "std:path"
+
+@(private)
+windows_name_path :: proc(input: string) -> string {
+	root := path.windows_root_end(input)
+	// The colon is not part of the name in a drive-relative path.
+	if root == 2 && input[1] == ':' && len(input) > root do return input[root:]
+	return input
+}
+
+@(private)
+windows_bare_drive :: proc(dir: string) -> bool {
+	return len(dir) == 2 && dir[1] == ':' && path.windows_root_end(dir) == len(dir)
+}

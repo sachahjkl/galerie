@@ -1,0 +1,46 @@
+#module native_path
+
+#import "base:target"
+#import "std:os"
+#import "std:path"
+#import "std:strings"
+#import "trame:fsx"
+
+@(private = "file")
+name_path :: proc(input: string) -> string {
+	#if target.OS == .Windows { return windows_name_path(input) }
+	else { return input }
+}
+
+base_name :: proc(input: string) -> string { return path.base_name(name_path(input), syntax = .Native) }
+
+extension :: proc(input: string) -> string { return path.extension(name_path(input), syntax = .Native) }
+
+stem :: proc(input: string) -> string { return path.stem(name_path(input), syntax = .Native) }
+
+// Keep the listing's spelling. The caller owns a nonempty result.
+clean :: proc(input: string, allocator: Allocator = context.temp_allocator) -> string {
+	if input == "" do return ""
+	#if target.OS == .Windows {
+		normalized := path.normalize(input, context.temp_allocator, syntax = .Native)
+		return strings.replace_all(normalized, "/", "\\", allocator) or_else ""
+	} else {
+		return path.normalize(input, allocator, syntax = .Native)
+	}
+}
+
+absolute :: proc(input: string) -> string {
+	absolute, error := os.absolute_path(input, context.temp_allocator)
+	if error != .None do return input
+	#if target.OS == .Windows { return strings.replace_all(absolute, "/", "\\", context.temp_allocator) or_else input }
+	else { return absolute }
+}
+
+// Join a child name with the spelling used by the listing. The caller owns the result.
+join :: proc(dir, name: string, allocator: Allocator = context.temp_allocator) -> string {
+	#if target.OS == .Windows {
+		// Inserting a separator would change the drive's current directory to its root.
+		if windows_bare_drive(dir) do return strings.concatenate({ dir, name }, allocator) or_else ""
+	}
+	return fsx.path_join("" if dir == "." else dir, name, allocator = allocator)
+}

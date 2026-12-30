@@ -46,37 +46,107 @@ jobs:
         with:
           program: galerie
           debug: "true"
-      - name: Keep consecutive drops separate in one event poll
-        timeout-minutes: 10
+      - name: Check offscreen tests, print cancellation and instance release
+        timeout-minutes: 35
         env:
-          FORMULA_TEST_FILTER: drop_offer_
-        run: |
-          set -euo pipefail
-          ./build/galerietool test src 2>&1 | tee "$RUNNER_TEMP/drop-offer.log"
-          grep -Fx 'PASS 2 FAIL 0 TOTAL 2' "$RUNNER_TEMP/drop-offer.log"
-      - name: Check command-line and document handling
-        timeout-minutes: 10
-        env:
-          FORMULA_TEST_FILTER: finder_
           EXPECTED_VERSION: ${{ steps.app.outputs.version }}
         run: |
           set -euo pipefail
-          # Simulate the two-part process serial number that LaunchServices can prepend.
+          # Keep the test paths short for native sockets. Keep the toolchain caches for the test builds.
+          profile="$(mktemp -d /tmp/galerie-tests.XXXXXX)"
+          trap 'rm -rf -- "$profile"' EXIT
+          profile="$(cd "$profile" && pwd -P)"
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export HOME="$profile/home" CFFIXED_USER_HOME="$profile/home" TMPDIR="$profile/tmp"
+          export XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data"
+          export XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" XDG_RUNTIME_DIR="$profile/runtime"
+          mkdir -m 700 "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
+            "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+          unset FORMULA_TEST_FILTER FORMULA_TEST_TRAP TRAME_DEVTOOLS TRAME_INSTANCE_DARWIN_CHILD_NAME
+          unset TRAME_WINDOW_TEST TRAME_WINDOW_READY TRAME_WINDOW_PNG
+
+          # Simulate the leading process serial number from Launch Services.
           process_serial_number='-psn_0_1'
           version="$(./build/galerie "$process_serial_number" --version)"
           test "$version" = "galerie $EXPECTED_VERSION"
-          ./build/galerietool test src 2>&1 | tee "$RUNNER_TEMP/finder.log"
-          grep -Fx 'PASS 4 FAIL 0 TOTAL 4' "$RUNNER_TEMP/finder.log"
-      - name: Check native menu commands offscreen
-        timeout-minutes: 10
-        env:
-          FORMULA_TEST_FILTER: darwin_menu_
+
+          summary_pattern='^PASS [0-9]+ FAIL [0-9]+ TOTAL [0-9]+$'
+          ./build/galerietool test 2>&1 | tee "$profile/all.log"
+          # The tool runs src, picture and develop in that order.
+          app_tests=71
+          picture_tests=8
+          develop_tests=7
+          expected="$(for count in "$app_tests" "$picture_tests" "$develop_tests"; do
+            printf 'PASS %s FAIL 0 TOTAL %s\n' "$count" "$count"
+          done)"
+          summaries="$(grep -E "$summary_pattern" "$profile/all.log")"
+          test "$summaries" = "$expected"
+          test "$(lipo -archs build/test_src)" = arm64
+          codesign --verify --strict build/test_src
+
+          check_suite() {
+            local executable="$1" filter="$2" count="$3" log="$profile/$2.log"
+            FORMULA_TEST_FILTER="$filter" "$executable" 2>&1 | tee "$log"
+            # A subprocess can print its own summary before the parent prints the selection total.
+            test "$(grep -E "$summary_pattern" "$log" | tail -n 1)" = "PASS $count FAIL 0 TOTAL $count"
+          }
+          check_suite ./build/test_src drop_offer_ 2
+          check_suite ./build/test_src finder_ 5
+          check_suite ./build/test_src darwin_menu_ 4
+          # Shared print tests, Darwin owner tests and the native File > Print route.
+          check_suite ./build/test_src print 9
+          check_suite ./build/test_src darwin_close_ 2
+          check_suite ./build/test_src devtools_ 4
+          check_suite ./build/test_src native_paths_keep_their_roots_and_names 1
+          check_suite ./build/test_src native_hidden_path_reopens_from_saved_preferences 1
+          check_suite ./build/test_src restart_launches_after_profile_close 1
+
+          # Trame exercises cancellation during native sheet attachment with no printer job.
+          ./build/galerietool test trame-print 2>&1 | tee "$profile/trame-print.log"
+          test "$(grep -E "$summary_pattern" "$profile/trame-print.log")" = 'PASS 5 FAIL 0 TOTAL 5'
+          codesign --verify --strict build/test_trame_print
+          check_suite ./build/test_trame_print darwin_print_close_during_attachment 1
+
+          # Galerie on macOS uses Launch Services. Test Trame's instance release and reacquire separately.
+          formula --threads 2 build --test --target darwin --emit obj \
+            --collection trame=ext/trame/src --collection vendor=ext/trame/vendor \
+            ext/trame/src/instance -o "$profile/instance.o"
+          clang -arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" "$profile/instance.o" -o "$profile/instance"
+          codesign --verify --strict "$profile/instance"
+          check_suite "$profile/instance" darwin_launch_roundtrip 1
+      - name: Prepare private Finder and installed window inputs
+        id: package_inputs
         run: |
           set -euo pipefail
-          ./build/galerietool test src 2>&1 | tee "$RUNNER_TEMP/native-menu.log"
-          grep -Fx 'PASS 3 FAIL 0 TOTAL 3' "$RUNNER_TEMP/native-menu.log"
+          profile="$(mktemp -d /tmp/galerie-package.XXXXXX)"
+          trap 'rm -rf -- "$profile"' EXIT
+          profile="$(cd "$profile" && pwd -P)"
+          mkdir -m 700 "$profile"/{home,tmp,config,data,cache,state,runtime,'C:'}
+          # The installed app must display a picture with literal POSIX name characters.
+          picture="$profile/C:/-Back\\slash.png"
+          cp assets/logo.png "$picture"
+          {
+            printf 'profile=%s\n' "$profile"
+            printf 'picture=%s\n' "$picture"
+            printf 'cargo_home=%s\n' "${CARGO_HOME:-$HOME/.cargo}"
+            printf 'rustup_home=%s\n' "${RUSTUP_HOME:-$HOME/.rustup}"
+          } >> "$GITHUB_OUTPUT"
+          trap - EXIT
       - uses: ./ext/trame/.github/actions/package-darwin
         timeout-minutes: 20
+        env:
+          HOME: ${{ steps.package_inputs.outputs.profile }}/home
+          CFFIXED_USER_HOME: ${{ steps.package_inputs.outputs.profile }}/home
+          TMPDIR: ${{ steps.package_inputs.outputs.profile }}/tmp
+          XDG_CONFIG_HOME: ${{ steps.package_inputs.outputs.profile }}/config
+          XDG_DATA_HOME: ${{ steps.package_inputs.outputs.profile }}/data
+          XDG_CACHE_HOME: ${{ steps.package_inputs.outputs.profile }}/cache
+          XDG_STATE_HOME: ${{ steps.package_inputs.outputs.profile }}/state
+          XDG_RUNTIME_DIR: ${{ steps.package_inputs.outputs.profile }}/runtime
+          CARGO_HOME: ${{ steps.package_inputs.outputs.cargo_home }}
+          RUSTUP_HOME: ${{ steps.package_inputs.outputs.rustup_home }}
+          TRAME_DEVTOOLS: ""
         with:
           executable: build/galerie
           name: Galerie
@@ -85,9 +155,35 @@ jobs:
           icon: assets/logo.png
           documents: assets/documents.plist
           finder-test: build/galerietool
+          finder-screenshot: "true"
+          window-test: "true"
+          window-test-argument: ${{ steps.package_inputs.outputs.picture }}
+          window-screenshot: "true"
           launch-test: --version
+      - name: Require the verified DMG and both PNGs
+        run: |
+          set -euo pipefail
+          test -s build/macos/Galerie.dmg
+          for png in build/macos/finder.png build/macos/window.png; do
+            test -s "$png"
+            sips -g format "$png" | grep -Fx '  format: png'
+          done
+          if cmp -s build/macos/finder.png build/macos/window.png; then
+            echo 'Finder and installed window screenshots have identical contents.' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+      - name: Remove the private package profile
+        if: ${{ always() && steps.package_inputs.outputs.profile != '' }}
+        env:
+          PACKAGE_PROFILE: ${{ steps.package_inputs.outputs.profile }}
+        run: rm -rf -- "$PACKAGE_PROFILE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: galerie-darwin-arm64
-          path: build/macos/Galerie.dmg
+          path: |
+            build/macos/Galerie.dmg
+            build/macos/finder.png
+            build/macos/window.png
           if-no-files-found: error

@@ -202,8 +202,12 @@ action_enabled :: proc(app: ^App, a: Action) -> bool {
 	case .Redo: return viewing && app.redo.count > 0
 	case .Paste: return viewing && (app.folder.dir != "" || current_path(app) != "")
 	case .Rename, .Properties: return shown
-	case .Save_As, .Print: return ready
-	case .Export: return viewing && (ready || app.folder.entries.count > 0)
+	case .Save_As: return ready
+	case .Print:
+		if !ready || app.quit || app.edit.crop.on || export_running(app) do return false
+		#if target.OS == .Darwin { return !darwin_menu_scope(app).blocked }
+		return true
+	case .Export: return app.export.print == nil && viewing && (ready || app.folder.entries.count > 0)
 	case .Flip_Across, .Flip_Down, .Crop, .Resize, .Canvas, .Auto_Levels, .Grayscale, .Invert, .Sharpen, .Blur, .Denoise:
 		return ready && picture_mode
 	case .Adjust: return viewing
@@ -410,7 +414,8 @@ Palette_Key :: struct {
 	redo:     int,
 	edits:    develop.Recipe,
 	adjust:   bool,
-	updates:  [3]bool, // an updater, an update on offer, one in place
+	printing, print_enabled: bool,
+	updates: [3]bool, // an updater, an update on offer, one in place
 }
 
 palette_init :: proc(app: ^App) {
@@ -428,7 +433,7 @@ palette_give :: proc(app: ^App) {
 	s  := slot_of(app, current_path(app))
 	key := Palette_Key {
 		app.index, app.folder.revision, s != nil ?s.state: .Asked, app.settings_open, app.mode, app.undo.count, app.redo.count,
-		recipe_of(app, current_path(app)), adjust_shown(app),
+		recipe_of(app, current_path(app)), adjust_shown(app), app.export.print != nil, action_enabled(app, .Print),
 		{has_updater(app), update_available(app), update_installed(app)},
 	}
 	if !ps.made || key != ps.made_for {

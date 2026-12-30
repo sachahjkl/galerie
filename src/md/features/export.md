@@ -33,8 +33,19 @@ Choosing Export must never change the next primary action. Both paths use the sa
 
 ## Print
 
-File > Print (Ctrl+P): the edited picture, full size, through `platform.print_image` on a worker (it waits for the
-person in the system's dialog); the status bar says "Printing…" meanwhile. Headless, it is noted, not printed.
+File > Print and the command palette use the same action. Its default shortcut is Command+P on macOS and Ctrl+P
+elsewhere. One print or export can use the export worker at a time.
+
+Print captures the path, recipe and displayed orientation when the user asks. A JPEG turn can reach the file before
+or after the worker reads it. Compare the captured orientation with the orientation of the fresh decode to apply
+the turn exactly once. Print uses the first frame of an animation and ignores viewer zoom and the backdrop.
+
+The worker passes the edited pixels as straight RGBA at their output size. Trame composites them over white and
+uses the file name as the job title. Print progress takes priority over an older status. The status bar reports
+unsupported printing and failures. Cancellation clears progress without replacing the previous status.
+
+On macOS, the request keeps its captured generation even if the native panel owner changes. A stalled print can
+outlive its window. See [Print ownership and shutdown](print-darwin.md). Offscreen tests replace the printer.
 
 ## Paste
 

@@ -21,6 +21,7 @@ DARWIN_MENU := Darwin_Menu_Entry.[
 	{.File, .Open_Folder},
 	{.File, .Save_As},
 	{.File, .Export},
+	{.File, .Print},
 	{.File, .Open_With},
 	{.File, .Reveal},
 	{.File, .Trash},

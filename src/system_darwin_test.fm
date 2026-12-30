@@ -3,6 +3,7 @@
 
 #import "std:testing"
 #import "trame:cli"
+#import "native_path"
 
 @(test)
 finder_launch_keeps_arguments_after_the_first :: proc(t: ^testing.T) {
@@ -15,5 +16,5 @@ finder_launch_keeps_arguments_after_the_first :: proc(t: ^testing.T) {
 @(test)
 finder_path_keeps_backslash :: proc(t: ^testing.T) {
 	path := "/Pictures/Back\\slash.png"
-	testing.expect_value(t, clean_path(path), path)
+	testing.expect_value(t, native_path.clean(path), path)
 }

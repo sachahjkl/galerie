@@ -92,7 +92,7 @@ act_changelog :: proc(app: ^App) { launch(app, .Url, REPOSITORY_URL + "/releases
 
 // Where the settings are (prefs_file's folder).
 act_settings_folder :: proc(app: ^App) {
-	if app.prefs_path != "" { launch(app, .Folder, path.parent(app.prefs_path)) }
+	if app.prefs_path != "" { launch(app, .Folder, path.parent(app.prefs_path, syntax = .Native)) }
 }
 
 act_version_copy :: proc(app: ^App) {

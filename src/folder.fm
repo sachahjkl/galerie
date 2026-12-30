@@ -5,6 +5,7 @@
 // behind a dialog's work, and the newest asked runs first.) An open names a picture or a folder; the listing that comes back says where that
 // picture is in it. Until it comes, the picture asked is shown alone: its decode starts at once, beside the listing.
 
+#import "base:target"
 #import "std:collections"
 #import "std:hash"
 #import "std:memory"
@@ -21,6 +22,7 @@ i18n :: #import "trame:i18n"
 tasks :: #import "trame:tasks"
 ui :: #import "trame:ui"
 picture :: #import "picture"
+#import "native_path"
 
 // A picture of the folder. Its strings are the heap's, the folder's own.
 Entry :: struct {
@@ -45,6 +47,7 @@ Folder :: struct {
 @(private = "file")
 Listing :: struct {
 	app:     ^App,
+	reply:   ^ui.Task_Reply,
 	next:    ^Listing,
 	ticket:  u64,
 	path:    string, // what was opened: a picture or a folder (owned)
@@ -64,10 +67,23 @@ folder_list :: proc(app: ^App, target_path: string) {
 	heap     := os.heap_allocator()
 	f        := &app.folder
 	f.ticket += 1
+	l        := memory.new(Listing, heap) or { listing_failed(app, target_path); return }
+	l^        = {.app, ticket = f.ticket, sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
+	l.path    = strings.clone(target_path, heap) or_else ""
+	l.reply   = ui.task_reply_reserve(app.replies)
 	f.listing = true
-	l, _     := memory.new(Listing, heap)
-	l^        = {.app, ticket = f.ticket, path = strings.clone(target_path, heap) or_else "", sort = app.settings.sort, reverse = app.settings.reverse, hidden = app.settings.hidden}
-	if !tasks.submit(&app.lister, listing_work, l) { listing_done(l, 0) }
+	if l.path == "" || l.reply == nil || !tasks.submit(&app.lister, listing_work, l) {
+		listing_free(l)
+		listing_failed(app, target_path)
+	}
+}
+
+@(private = "file")
+listing_failed :: proc(app: ^App, target_path: string) {
+	app.folder.listing = false
+	app.folder.failed  = true
+	say(app, i18n.tr("{} cannot be read"), target_path)
+	host.host_settle(&app.main)
 }
 
 // When the program ends: what waits is let go.
@@ -98,17 +114,24 @@ folder_sort_again :: proc(app: ^App) {
 
 @(private = "file")
 listing_work :: proc(data: rawptr) {
-	l := (^Listing)(data)
-	defer if !ui.post(&l.app.main.state, listing_done, l) { listing_free(l) }
+	l      := (^Listing)(data)
+	reply  := l.reply
+	l.reply = nil
+	defer _ = ui.task_reply_post(reply, listing_done, l, listing_dispose)
 	heap := os.heap_allocator()
 	base.blocking("galerie.listing")
-	dir        := l.path
+	requested := l.path
+	#if target.OS == .Windows {
+		// The folder reader appends a wildcard. Resolve drive-relative paths before it adds a separator.
+		requested = native_path.absolute(requested)
+	}
+	dir        := requested
 	opened     := ""
-	kind, _    := fsx.stat_follow(l.path)
+	kind, _    := fsx.stat_follow(requested)
 	l.directory = kind == .Directory
 	if !l.directory {
-		dir    = path.parent(l.path)
-		opened = l.path
+		dir    = path.parent(requested, syntax = .Native)
+		opened = requested
 	}
 	infos, err := fsx.read_folder(dir, context.temp_allocator)
 	if err != .None do return
@@ -116,7 +139,7 @@ listing_work :: proc(data: rawptr) {
 
 	for fi in infos {
 		if fi.kind == .Directory || !picture.name_shows(fi.name) do continue
-		fullpath := fsx.path_join(dir, fi.name, allocator = context.temp_allocator)
+		fullpath := native_path.join(dir, fi.name, allocator = context.temp_allocator)
 		// (a hidden picture opened by its path is shown, its folder's other hidden ones not)
 		if !l.hidden && strings.has_prefix(fi.name, ".") && fullpath != opened { continue }
 		owned_full := strings.clone(fullpath, heap) or_else ""
@@ -169,9 +192,7 @@ listing_done :: proc(data: rawptr, _: u64) {
 	if l.ticket != f.ticket do return
 	f.listing = false
 	if !l.ok {
-		f.failed = true
-		say(app, i18n.tr("{} cannot be read"), l.path)
-		host.host_settle(&app.main)
+		listing_failed(app, l.path)
 		return
 	}
 	previous_path := current_path(app)
@@ -202,6 +223,7 @@ listing_dispose :: proc(data: rawptr) { listing_free((^Listing)(data)) }
 @(private = "file")
 listing_free :: proc(l: ^Listing) {
 	heap := os.heap_allocator()
+	if l.reply != nil { ui.task_reply_release(l.reply) }
 	memory.free(l.path, heap)
 	memory.free(l.dir, heap)
 
