@@ -28,7 +28,7 @@ copy_picture_confirms_publication :: proc(t: ^testing.T) {
 	_ = ui.drain_posts(&app.main.state)
 	testing.expect_value(t, app.main.state.toast_serial, before)
 
-	session.wait_text(window, "The picture is copied")
+	session.wait_text(window, "Picture copied")
 	testing.expect_value(t, app.main.state.toast_serial, before + 1)
 
 	// The offscreen clipboard is private on all three platforms. Exercise the normal paste route.

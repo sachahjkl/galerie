@@ -205,7 +205,7 @@ copy_reply :: proc(app: ^App, reply: platform.Clipboard_Reply) -> bool {
 		link^ = job.next
 		defer edit_free(job)
 		if reply.ok {
-			ui.announce(&app.announcer, .Good, i18n.tr("The picture is copied"))
+			ui.announce(&app.announcer, .Good, i18n.tr("Picture copied"))
 		} else {
 			say(app, i18n.tr("{} cannot be copied"), native_path.base_name(job.path))
 		}
@@ -252,7 +252,7 @@ rename_ask :: proc(app: ^App) {
 	ui.line_edit_set(&app.rename_field, name)
 	// (the stem chosen, as a file manager does: the extension stays unless the person goes there)
 	app.rename_field.mark, app.rename_field.cursor = 0, len(native_path.stem(name))
-	ui.prompt_open(RENAME_PROMPT, &app.rename_field, {title = i18n.tr("Rename the picture"), note = i18n.tr("Its new name, in the same folder."), act = i18n.tr("Rename")})
+	ui.prompt_open(RENAME_PROMPT, &app.rename_field, {title = i18n.tr("Rename the picture"), act = i18n.tr("Rename")})
 }
 
 RENAME_PROMPT :: "galerie_rename"
@@ -276,7 +276,7 @@ paste_new :: proc(app: ^App) {
 	heap := os.heap_allocator()
 	memory.free(app.paste_dir, heap)
 	app.paste_dir = strings.clone(dir, heap) or_else ""
-	if !ui.paste_request(ui.key_from_string(0, PASTE_KEY_NAME), { .Image }) { say(app, i18n.tr("The clipboard holds no picture")) }
+	if !ui.paste_request(ui.key_from_string(0, PASTE_KEY_NAME), { .Image }) { say(app, i18n.tr("No image on the clipboard")) }
 }
 
 PASTE_KEY_NAME :: "galerie_paste"
@@ -286,7 +286,7 @@ PASTE_KEY_NAME :: "galerie_paste"
 paste_follow :: proc(app: ^App) {
 	a, ok := ui.paste_answer(ui.key_from_string(0, PASTE_KEY_NAME), {.Image, .Nothing})
 	if !ok || app.paste_dir == "" do return
-	if a.kind == .Nothing || len(a.image.data) == 0 { say(app, i18n.tr("The clipboard holds no picture")); return }
+	if a.kind == .Nothing || len(a.image.data) == 0 { say(app, i18n.tr("No image on the clipboard")); return }
 	heap     := os.heap_allocator()
 	j, _     := memory.new(Edit_Job, heap)
 	j^        = {.app, kind = .Paste, to = strings.clone(app.paste_dir, heap) or_else "", mime = strings.clone(a.image.mime, heap) or_else ""}
@@ -486,7 +486,7 @@ edit_done :: proc(data: rawptr, _: u64) {
 	name := native_path.base_name(j.path)
 	switch j.kind {
 	case .Trash:
-		if !j.ok { say(app, i18n.tr("{} cannot go to the trash"), name); return }
+		if !j.ok { say(app, i18n.tr("Cannot move {} to the trash"), name); return }
 		at    := entry_index(app, j.path)
 		shown := current_path(app) == j.path
 		loader_forget(app, j.path)
@@ -507,7 +507,7 @@ edit_done :: proc(data: rawptr, _: u64) {
 		say(app, i18n.tr("{} is back"), name)
 	case .Turn:
 		if !j.ok {
-			say(app, i18n.tr("{} cannot be written: it is turned in the view only"), name)
+			say(app, i18n.tr("{} rotated in the viewer only. The file is unchanged."), name)
 			view_turn(app, j.path, j.quarters)
 		} else if j.turned == .Refused {
 			view_turn(app, j.path, j.quarters)
@@ -537,12 +537,12 @@ edit_done :: proc(data: rawptr, _: u64) {
 		}
 		j = nil
 	case .Rename:
-		if !j.ok { say(app, i18n.tr("{} cannot be renamed: the name is taken or the folder refuses"), name); return }
+		if !j.ok { say(app, i18n.tr("Cannot rename {}. Try another name or check folder permissions."), name); return }
 		edit_renamed(app, j.path, j.to)
 		if !j.undoing { undo_push(app, { kind = .Rename, path = j.to, in_trash = j.path }, j.redoing) }
 		folder_list(app, j.to)
 	case .Paste:
-		if !j.ok { say(app, i18n.tr("The clipboard holds no picture")); return }
+		if !j.ok { say(app, i18n.tr("Cannot paste picture. Check the image and the destination folder.")); return }
 		ui.announce(&app.announcer, .Good, fmt.temp(i18n.tr("Pasted as {}"), native_path.base_name(j.out)))
 		folder_list(app, j.out)
 	case .Save_Drawn:

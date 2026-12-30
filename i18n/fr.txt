@@ -25,8 +25,8 @@ fr Première image
 en Last picture
 fr Dernière image
 
-en Go to a picture by its name…
-fr Aller à une image par son nom…
+en Find picture by name…
+fr Chercher une image par nom…
 
 en Zoom in
 fr Agrandir
@@ -55,14 +55,14 @@ fr Image
 en Turn left
 fr Tourner à gauche
 
-en Show the folder as a grid
-fr Afficher le dossier en grille
+en Folder grid
+fr Grille du dossier
 
-en Show the details
+en Show details
 fr Afficher les détails
 
-en Show the thumbnails
-fr Afficher les vignettes
+en Show filmstrip
+fr Afficher la pellicule
 
 en Slideshow
 fr Diaporama
@@ -115,8 +115,8 @@ fr Redimensionner…
 en Canvas size…
 fr Taille du canevas…
 
-en Adjust the colours
-fr Régler les couleurs
+en Show adjustments
+fr Afficher les réglages
 
 en Auto levels
 fr Niveaux automatiques
@@ -124,7 +124,7 @@ fr Niveaux automatiques
 en Grayscale
 fr Niveaux de gris
 
-en Invert the colours
+en Invert colours
 fr Inverser les couleurs
 
 en Sharpen
@@ -343,8 +343,8 @@ fr Largeur
 en Height
 fr Hauteur
 
-en Keep the ratio
-fr Garder les proportions
+en Keep aspect ratio
+fr Conserver les proportions
 
 en Resampling
 fr Rééchantillonnage
@@ -373,8 +373,8 @@ fr Espace ajouté
 en Transparent
 fr Transparent
 
-en Set the canvas
-fr Appliquer le canevas
+en Resize canvas
+fr Redimensionner le canevas
 
 en The preferences cannot be written
 fr Les préférences ne peuvent pas être écrites
@@ -400,8 +400,8 @@ fr Recadrer
 en Crop the picture
 fr Recadrer l'image
 
-en The picture is copied
-fr L'image est copiée
+en Picture copied
+fr Image copiée
 
 en {} cannot be copied
 fr {} ne peut pas être copiée
@@ -412,17 +412,14 @@ fr Dessiner sur une copie
 en Rename the picture
 fr Renommer l'image
 
-en Its new name, in the same folder.
-fr Son nouveau nom, dans le même dossier.
-
 en Rename
 fr Renommer
 
-en The clipboard holds no picture
-fr Le presse-papiers ne contient pas d'image
+en No image on the clipboard
+fr Aucune image dans le presse-papiers
 
-en {} cannot go to the trash
-fr {} ne peut pas aller à la corbeille
+en Cannot move {} to the trash
+fr Impossible de mettre {} à la corbeille
 
 en {} is in the trash
 fr {} est dans la corbeille
@@ -436,11 +433,14 @@ fr {} ne peut pas être remise : un fichier porte son nom
 en {} is back
 fr {} est revenue
 
-en {} cannot be written: it is turned in the view only
-fr {} ne peut pas être écrite : elle est tournée à l'affichage seulement
+en {} rotated in the viewer only. The file is unchanged.
+fr {} : rotation dans la visionneuse uniquement. Le fichier reste intact.
 
-en {} cannot be renamed: the name is taken or the folder refuses
-fr {} ne peut pas être renommée : le nom est pris ou le dossier refuse
+en Cannot rename {}. Try another name or check folder permissions.
+fr Impossible de renommer {}. Essayez un autre nom ou vérifiez les droits d’accès au dossier.
+
+en Cannot paste picture. Check the image and the destination folder.
+fr Impossible de coller l’image. Vérifiez l’image et le dossier de destination.
 
 en Pasted as {}
 fr Collée sous le nom {}
@@ -457,8 +457,8 @@ fr Exporter
 en Printing…
 fr Impression…
 
-en Stopping the export…
-fr Arrêt de l'export…
+en Stopping export…
+fr Arrêt de l’exportation…
 
 en Exporting {} of {}…
 fr Export de {} sur {}…
@@ -484,11 +484,11 @@ fr Arrêter
 en Close
 fr Fermer
 
-en The picture shown
-fr L'image affichée
+en Current picture
+fr Image affichée
 
-en The folder ({})
-fr Le dossier ({})
+en All in folder ({})
+fr Tout le dossier ({})
 
 en Format
 fr Format
@@ -496,17 +496,17 @@ fr Format
 en Quality
 fr Qualité
 
-en Lossless: every pixel as it is
-fr Sans perte : chaque pixel tel quel
+en Lossless
+fr Sans perte
 
-en No larger than
-fr Pas plus grande que
+en Limit image size
+fr Limiter la taille de l’image
 
 en Longest side
 fr Plus grand côté
 
-en Keep the camera's details (EXIF)
-fr Garder les détails de l'appareil (EXIF)
+en Keep photo metadata (EXIF)
+fr Conserver les métadonnées (EXIF)
 
 en Folder
 fr Dossier
@@ -517,11 +517,11 @@ fr À côté de chaque image
 en Choose…
 fr Choisir…
 
-en Export to a folder
-fr Exporter dans un dossier
+en Choose export folder
+fr Choisir le dossier d’exportation
 
-en Beside
-fr À côté
+en Use source folders
+fr Utiliser les dossiers d’origine
 
 en Stopping: {} of {} written
 fr Arrêt : {} sur {} écrites
@@ -721,44 +721,44 @@ fr Gris
 en Sort photos by
 fr Trier les photos par
 
-en The order of a folder's pictures: by name (numbers in their order: 2 before 10), by the date they were changed, or by their size.
-fr L'ordre des images d'un dossier : par nom (les nombres dans leur ordre : 2 avant 10), par date de modification, ou par taille.
+en Name sorts 2 before 10. Date uses the last change.
+fr Le tri par nom place 2 avant 10. Le tri par date utilise la dernière modification.
 
 en Reverse order
 fr Ordre inverse
 
-en The last first: Z to A, the newest first, the largest first.
-fr Les dernières d'abord : de Z à A, les plus récentes d'abord, les plus grandes d'abord.
+en Z to A, newest or largest first.
+fr De Z à A, du plus récent au plus ancien ou du plus grand au plus petit.
 
 en Show the filmstrip
 fr Afficher la pellicule
 
-en A strip of the folder's pictures under the one shown. Ctrl+B shows or hides it.
-fr Une bande des images du dossier sous celle affichée. Ctrl+B l'affiche ou la masque.
+en Toggle the filmstrip with Ctrl+B.
+fr Affichez ou masquez la pellicule avec Ctrl+B.
 
 en Photo backdrop
 fr Fond de la photo
 
-en The colour around a picture and under its transparent parts. A neutral one leaves the picture's colours as they are.
-fr La couleur autour d'une image et sous ses parties transparentes. Une couleur neutre laisse les couleurs de l'image telles qu'elles sont.
+en Colour around the picture and behind transparent areas.
+fr Couleur autour de l’image et derrière les zones transparentes.
 
 en Loop through the folder
 fr Parcourir le dossier en boucle
 
-en After the last picture of the folder comes the first, and before the first the last.
-fr Après la dernière image du dossier vient la première, et avant la première la dernière.
+en Wrap from the last picture to the first, and back.
+fr Passez de la dernière image à la première, et inversement.
 
 en Slideshow delay
 fr Durée du diaporama
 
-en How long each picture shows in the slideshow (F5), in seconds.
-fr Combien de temps chaque image reste affichée dans le diaporama (F5), en secondes.
+en Time per picture (seconds). Start the slideshow with F5.
+fr Durée par image (en secondes). Lancez le diaporama avec F5.
 
 en Show hidden photos
 fr Afficher les photos masquées
 
-en A folder's pictures whose names start with a dot are listed too. Ctrl+H shows or hides them.
-fr Les images d'un dossier dont le nom commence par un point sont aussi listées. Ctrl+H les affiche ou les cache.
+en Include pictures with names that start with a dot. Toggle with Ctrl+H.
+fr Incluez les images dont le nom commence par un point. Affichez-les ou masquez-les avec Ctrl+H.
 
 en The pictures opened last, the newest first, one path a line: File > Recent.
 fr Les dernières images ouvertes, la plus récente d'abord, un chemin par ligne : Fichier > Images récentes.
@@ -814,20 +814,20 @@ fr Aperçu du fond de la photo
 en {} of {}
 fr {} sur {}
 
-en Back to the pictures
-fr Retour aux images
+en Back to viewer
+fr Retour à la visionneuse
 
 en Fit
 fr Ajuster
 
-en Reading the folder…
+en Reading folder…
 fr Lecture du dossier…
 
 en {} · slideshow
 fr {} · diaporama
 
-en {} · edited, the file unchanged
-fr {} · retouchée, fichier inchangé
+en {} · edited, file unchanged
+fr {} · retouchée, fichier intact
 
 en {} · crop {}: Enter crops, Esc leaves
 fr {} · recadrage {} : Entrée recadre, Échap quitte
@@ -835,11 +835,11 @@ fr {} · recadrage {} : Entrée recadre, Échap quitte
 en Commands
 fr Commandes
 
-en Open a picture or a folder
-fr Ouvrez une image ou un dossier
+en No picture open
+fr Aucune image ouverte
 
-en Drop it here, or press Ctrl+O. The whole folder comes with it.
-fr Déposez-le ici, ou appuyez sur Ctrl+O. Tout le dossier vient avec.
+en Drop a picture or folder, or press Ctrl+O. Opening a picture loads its folder.
+fr Déposez une image ou un dossier, ou appuyez sur Ctrl+O. Ouvrez une image pour parcourir son dossier.
 
 en No pictures in {}
 fr Aucune image dans {}
@@ -847,17 +847,17 @@ fr Aucune image dans {}
 en Opening {}…
 fr Ouverture de {}…
 
-en {} cannot be shown
-fr {} ne peut pas être affichée
+en Cannot open {}
+fr Impossible d’ouvrir {}
 
-en The file cannot be read.
-fr Le fichier ne peut pas être lu.
+en Check that the file is accessible.
+fr Vérifiez que le fichier est accessible.
 
-en It is not a picture Galerie reads.
-fr Ce n'est pas une image que Galerie lit.
+en Unsupported image format.
+fr Format d’image non pris en charge.
 
-en It is damaged, or its kind of picture is one Galerie does not read yet.
-fr Elle est endommagée, ou Galerie ne lit pas encore ce type d'image.
+en The file is damaged or uses an unsupported format.
+fr Le fichier est endommagé ou utilise un format non pris en charge.
 
 en Slideshow: Esc ends it
 fr Diaporama : Échap pour l'arrêter

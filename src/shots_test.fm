@@ -133,13 +133,13 @@ shots :: proc(t: ^testing.T) {
 		save(s, fmt.temp("crop_{}.png", look))
 		session.key(s, .Escape)
 		session.key(s, .E, {.Ctrl, .Shift})
-		session.wait_text(s, "Keep the camera")
+		session.wait_text(s, "Keep photo metadata (EXIF)")
 		save(s, fmt.temp("export_{}.png", look))
 	}
 
 	{
 		s, _ := shot_start(t, "")
-		session.wait_text(s, "Open a picture or a folder")
+		session.wait_text(s, "No picture open")
 		save(s, "empty.png")
 	}
 }

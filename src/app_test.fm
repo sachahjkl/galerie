@@ -577,7 +577,7 @@ devtools_abandon_prepared_server_without_a_host :: proc(t: ^testing.T) {
 a_dropped_folder_opens :: proc(t: ^testing.T) {
 	dir    := samples(t)
 	s, app := start(t, "")
-	session.wait_text(s, "Open a picture or a folder")
+	session.wait_text(s, "No picture open")
 	data: platform.Drag_Data
 	data.files = collections.array_make(string, 1, context.allocator)
 	_ = collections.append(&data.files, dir)
@@ -594,7 +594,7 @@ drop_offer_terminal_uses_its_own_files :: proc(t: ^testing.T) {
 	dir    := samples(t)
 	glass  := sample_path(dir, .Glass)
 	s, app := start(t, "")
-	session.wait_text(s, "Open a picture or a folder")
+	session.wait_text(s, "No picture open")
 	win := app.main.win
 	data: platform.Drag_Data
 	data.files = collections.array_make(string, 1, context.allocator)
@@ -622,7 +622,7 @@ drop_offer_terminal_uses_its_own_files :: proc(t: ^testing.T) {
 @(test)
 drop_offer_requires_copy_and_ignores_zero :: proc(t: ^testing.T) {
 	s, app := start(t, "")
-	session.wait_text(s, "Open a picture or a folder")
+	session.wait_text(s, "No picture open")
 	dir   := samples(t)
 	heap  := os.heap_allocator()
 	glass := strings.clone(sample_path(dir, .Glass), heap) or { testing.expect(t, false, "allocate the Copy path"); return }

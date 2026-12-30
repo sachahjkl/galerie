@@ -142,7 +142,7 @@ export_words :: proc(app: ^App) -> string {
 	ex := &app.export
 	if ex.print != nil do return i18n.tr("Printing…")
 	if ex.run == nil do return ""
-	if ex.stopping do return i18n.tr("Stopping the export…")
+	if ex.stopping do return i18n.tr("Stopping export…")
 	return fmt.temp(i18n.tr("Exporting {} of {}…"), min(ex.done + 1, ex.total), ex.total)
 }
 
@@ -434,7 +434,7 @@ export_form :: proc(app: ^App) {
 	f := &app.export.form
 	{
 		if ui.form_row(i18n.tr("Pictures")) {
-			words := [2]string {i18n.tr("The picture shown"), fmt.temp(i18n.tr("The folder ({})"), app.folder.entries.count)}
+			words := [2]string {i18n.tr("Current picture"), fmt.temp(i18n.tr("All in folder ({})"), app.folder.entries.count)}
 			// (as wide as the row: the controls of the form start on one column)
 			ui.next({width = ui.fill()})
 			_ = ui.segmented("###export_all", words, &f.all)
@@ -451,20 +451,20 @@ export_form :: proc(app: ^App) {
 				_ = ui.slider("###export_quality", &f.quality, 1, 100, 1, "{:.0f}", 90)
 			}
 		}
-		if develop.Format(f.format) == .Webp { _ = ui.checkbox("export_lossless", i18n.tr("Lossless: every pixel as it is"), &f.lossless) }
-		_ = ui.checkbox("export_sized", i18n.tr("No larger than"), &f.sized)
+		if develop.Format(f.format) == .Webp { _ = ui.checkbox("export_lossless", i18n.tr("Lossless"), &f.lossless) }
+		_ = ui.checkbox("export_sized", i18n.tr("Limit image size"), &f.sized)
 		if f.sized {
 			if ui.form_row(i18n.tr("Longest side")) { _ = ui.drag_number("###export_longest", &f.longest, 16, 65535) }
 		}
-		_ = ui.checkbox("export_keep", i18n.tr("Keep the camera's details (EXIF)"), &f.keep)
+		_ = ui.checkbox("export_keep", i18n.tr("Keep photo metadata (EXIF)"), &f.keep)
 		if ui.form_row(i18n.tr("Folder")) {
 			dest := f.folder != "" ?f.folder: i18n.tr("Beside each picture")
 			ui.next({width = ui.fill()})
 			ui.label(fmt.temp("{}###export_where", dest))
 			if ui.button("export_choose", i18n.tr("Choose…")).clicked {
-				ui.file_dialog(&app.main.state, .Folder, {owner = app.main.win, title = i18n.tr("Export to a folder"), remember_id = "export"}, export_folder_chosen, app)
+				ui.file_dialog(&app.main.state, .Folder, {owner = app.main.win, title = i18n.tr("Choose export folder"), remember_id = "export"}, export_folder_chosen, app)
 			}
-			if f.folder != "" && ui.button("export_beside", i18n.tr("Beside")).clicked {
+			if f.folder != "" && ui.button("export_beside", i18n.tr("Use source folders")).clicked {
 				memory.free(f.folder, os.heap_allocator())
 				f.folder = ""
 			}

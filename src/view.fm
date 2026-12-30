@@ -161,7 +161,7 @@ build_title :: proc(app: ^App, em: f32) {
 		}
 		if app.settings_open {
 			ui.next({width = ui.px(em * TOOL_EM), height = ui.px(em * TOOL_EM), radius = em * 0.4})
-			if ui.button("back", icon = lucide.ARROW_LEFT, o = { tip = ui.key_tip(i18n.tr("Back to the pictures"), { .Escape, {} }), icon_font = ui.lucide_icons() }).clicked { settings_close(app) }
+			if ui.button("back", icon = lucide.ARROW_LEFT, o = { tip = ui.key_tip(i18n.tr("Back to viewer"), { .Escape, {} }), icon_font = ui.lucide_icons() }).clicked { settings_close(app) }
 		} else {
 			tool(app, .Open, em)
 			if room && (current_path(app) != "" || app.folder.entries.count > 0) {
@@ -247,12 +247,12 @@ build_status :: proc(app: ^App, em: f32) {
 					n  := app.folder.entries.count
 					switch {
 					case app.settings_open:
-					case app.folder.listing && n == 0: msg = i18n.tr("Reading the folder…")
+					case app.folder.listing && n == 0: msg = i18n.tr("Reading folder…")
 					case n > 0 && app.index >= 0 && !strip_visible(app, false) && app.mode != .Grid:
 						msg = fmt.temp(i18n.tr("{} of {}"), app.index + 1, n)
 					}
 					if app.slideshow { msg = fmt.temp(i18n.tr("{} · slideshow"), msg) }
-					if recipe_edited(app, current_path(app)) { msg = fmt.temp(i18n.tr("{} · edited, the file unchanged"), msg) }
+					if recipe_edited(app, current_path(app)) { msg = fmt.temp(i18n.tr("{} · edited, file unchanged"), msg) }
 					if app.edit.crop.on { msg = fmt.temp(i18n.tr("{} · crop {}: Enter crops, Esc leaves"), msg, crop_words(app)) }
 					if w := export_words(app); w != "" { msg = w }
 				}
@@ -278,7 +278,7 @@ build_status :: proc(app: ^App, em: f32) {
 
 @(private = "file")
 empty_view :: proc(app: ^App) {
-	e := ui.Empty_State {icon = lucide.IMAGES, title = i18n.tr("Open a picture or a folder"), note = i18n.tr("Drop it here, or press Ctrl+O. The whole folder comes with it."), actions = {{text = i18n.tr("Open a picture"), icon = lucide.FOLDER_OPEN, intent = .Primary}, {text = i18n.tr("Open a folder"), icon = lucide.FOLDER}}}
+	e := ui.Empty_State {icon = lucide.IMAGES, title = i18n.tr("No picture open"), note = i18n.tr("Drop a picture or folder, or press Ctrl+O. Opening a picture loads its folder."), actions = {{text = i18n.tr("Open a picture"), icon = lucide.FOLDER_OPEN, intent = .Primary}, {text = i18n.tr("Open a folder"), icon = lucide.FOLDER}}}
 	if app.folder.dir != "" && !app.folder.listing {
 		e.title = fmt.temp(i18n.tr("No pictures in {}"), native_path.base_name(app.folder.dir))
 	}

@@ -215,7 +215,7 @@ adjust_export_keeps_save_primary :: proc(t: ^testing.T) {
 	session.key(s, .Down, {.Alt})
 	session.wait_text(s, "Export…")
 	session.key(s, .Return)
-	session.wait_text(s, "Keep the camera")
+	session.wait_text(s, "Keep photo metadata (EXIF)")
 	session.key(s, .Escape)
 	session.frames(s, 2)
 	session.click(s, "split_primary")
@@ -234,7 +234,7 @@ the_folder_is_exported :: proc(t: ^testing.T) {
 	f.all, f.format, f.quality, f.sized, f.longest, f.keep = 1, int(develop.Format.Jpeg), 80, true, 100, true
 	f.folder = strings.clone(out, os.heap_allocator()) or_else "" // (the App's: freed by it)
 	session.key(s, .E, {.Ctrl, .Shift})
-	session.wait_text(s, "Keep the camera")
+	session.wait_text(s, "Keep photo metadata (EXIF)")
 	session.save_png(s, "export_dialog.png")
 	app.announcer.mode = .Window
 	session.click(s, "export_go")
@@ -270,7 +270,7 @@ export_stop_close_and_retry :: proc(t: ^testing.T) {
 	ex.form.all = 1
 	ex.form.folder = strings.clone(out, os.heap_allocator()) or_else ""
 	session.key(s, .E, {.Ctrl, .Shift})
-	session.wait_text(s, "Keep the camera")
+	session.wait_text(s, "Keep photo metadata (EXIF)")
 	// Hold the single worker until the real Stop button has set the cancellation flag.
 	gate: sync.Sema
 	testing.expect(t, tasks.add(&ex.pool, proc(data: rawptr) { sync.sema_wait((^sync.Sema)(data)) }, &gate))

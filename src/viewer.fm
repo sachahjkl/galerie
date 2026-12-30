@@ -64,7 +64,7 @@ stage_build :: proc(app: ^App, s: ^Slot, p: string) {
 			ui.label(fmt.temp("{}###opening", words))
 		}
 	case s.state == .Failed:
-		e := ui.Empty_State {icon = lucide.IMAGE_OFF, title = fmt.temp(i18n.tr("{} cannot be shown"), native_path.base_name(p)), note = failure_words(s.failure)}
+		e := ui.Empty_State {icon = lucide.IMAGE_OFF, title = fmt.temp(i18n.tr("Cannot open {}"), native_path.base_name(p)), note = failure_words(s.failure)}
 		ui.next({width = ui.fill(), height = ui.fill()})
 		_ = ui.empty_state("###failed", e)
 	case:
@@ -206,9 +206,9 @@ backdrop_color :: proc(app: ^App) -> Maybe(ui.Color) {
 failure_words :: proc(f: Load_Failure) -> string {
 	switch f {
 	case .None: return ""
-	case .File: return i18n.tr("The file cannot be read.")
-	case .Format: return i18n.tr("It is not a picture Galerie reads.")
-	case .Damaged: return i18n.tr("It is damaged, or its kind of picture is one Galerie does not read yet.")
+	case .File: return i18n.tr("Check that the file is accessible.")
+	case .Format: return i18n.tr("Unsupported image format.")
+	case .Damaged: return i18n.tr("The file is damaged or uses an unsupported format.")
 	}
 	return ""
 }

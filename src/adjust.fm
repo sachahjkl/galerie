@@ -194,7 +194,7 @@ resize_view :: proc(v: ^ui.View, app: ^App) {
 		if f.keep && f.size != before {
 			if f.size.x != before.x { f.size.y = max(1, int(math.round(f32(f.size.x) / f.ratio))) } else { f.size.x = max(1, int(math.round(f32(f.size.y) * f.ratio))) }
 		}
-		_ = ui.checkbox("resize_keep", i18n.tr("Keep the ratio"), &f.keep)
+		_ = ui.checkbox("resize_keep", i18n.tr("Keep aspect ratio"), &f.keep)
 		if ui.form_row(i18n.tr("Resampling")) {
 			words := [3]string {i18n.tr("Sharp (Lanczos)"), i18n.tr("Smooth (bilinear)"), i18n.tr("Average (box)")}
 			_      = ui.dropdown("###resize_filter", words, &f.filter)
@@ -251,7 +251,7 @@ canvas_view :: proc(v: ^ui.View, app: ^App) {
 	}
 	if ui.dialog_buttons("canvas_buttons") {
 		if ui.button("canvas_cancel", i18n.tr("Cancel")).clicked { ui.view_end(v, ui.VIEW_CANCELLED) }
-		if ui.button("canvas_ok", i18n.tr("Set the canvas"), o = { intent = .Primary }).clicked {
+		if ui.button("canvas_ok", i18n.tr("Resize canvas"), o = { intent = .Primary }).clicked {
 			p       := current_path(app)
 			r       := recipe_of(app, p)
 			r.canvas = f.size
