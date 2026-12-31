@@ -46,6 +46,10 @@ why the code has its shape. The plan is [ROADMAP.md](../../ROADMAP.md); the deve
 On a tag push, publication requires the master CI run for the same commit.
 The Linux package also runs tests in Debian, where the shipped binary links against the target glibc.
 
+The site takes its download version from the changelog. Packaging can still be in progress when master changes.
+Keep the current site until both public downloads and signed updates pass Trame's checks.
+After a release, rebuild from the current master so a delayed notification cannot restore an older page.
+
 ## File Index
 
 - [data/folder.md](data/folder.md): the folder's listing, its order, the natural order of names, the picture shown
