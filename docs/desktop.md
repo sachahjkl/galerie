@@ -29,9 +29,12 @@ Galerie needs Vulkan (any driver, Mesa included), fontconfig and libxkbcommon.
 
 ## macOS
 
-On an Apple Silicon Mac with macOS 13 or later, open the DMG and drag `Galerie.app` to Applications.
+The [Apple Silicon workflow](https://github.com/sachahjkl/galerie/actions/workflows/darwin.yml) supplies development builds for macOS 13 or later.
+These builds use an ad hoc signature for testing. Stable releases cover Windows and Linux.
+
+Open `Galerie.dmg` and drag `Galerie.app` to Applications.
 Use Finder's **Open With** menu to open a supported picture or folder in Galerie. A multi-item request opens its
-first item. To update Galerie, replace the application with the one from the new DMG.
+first item. To update Galerie, replace the app with a newer development build.
 
 ## Installation settings on Windows and Linux
 

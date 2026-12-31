@@ -75,7 +75,8 @@ replies, cancellation and band rendering.
 CI opens two generated PNGs through Launch Services in one temporary debug bundle. It checks the path, source
 width and displayed pixels. The artifact includes `finder.png` with the second picture.
 
-Trame builds the release after the Finder test. It signs the bundle, verifies the DMG and installs the bundle into
+After the Finder test, Trame builds the optimized app for development testing.
+It signs the bundle, verifies the DMG and installs the bundle into
 a temporary Applications directory. It checks that the installed executable returns successfully with `--version`.
 It then launches the installed app with an absolute PNG path and waits for the picture to render. WindowServer
 captures `window.png` with the native title bar. Trame requires a normal quit with exit code zero.

@@ -83,9 +83,9 @@ One version, everything in it; a licence only says you support it. What comes ne
 
 ## Install
 
-- Windows 10 and 11, Linux: the archive of a [release](https://github.com/sachahjkl/galerie/releases): one program,
-  nothing beside it to install. Unpack it and start it; `galerie --install` installs it for you ([docs/desktop.md](docs/desktop.md)).
-- Apple Silicon with macOS 13 or later: open the DMG and drag `Galerie.app` to Applications.
+- Windows 10 and 11, Linux: unpack the [stable release](https://github.com/sachahjkl/galerie/releases/latest).
+  Start Galerie from the unpacked folder or run `galerie --install`.
+- Apple Silicon with macOS 13 or later: see [how to install a development build](docs/desktop.md#macos).
 - Nix: `nix run github:sachahjkl/galerie -- picture.jpg`, or `nix profile add github:sachahjkl/galerie`.
 
 ## Documentation
