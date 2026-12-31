@@ -18,7 +18,7 @@ setup :: #import "trame:setup"
 #import "trame:tasks"
 #import "native_path"
 
-APP_VERSION :: "0.7.0"
+APP_VERSION :: "0.7.1"
 APP_NAME :: "galerie"
 APP_TITLE :: "Galerie"
 APP_FOLDER :: "FromentSoftware" + platform.USER_DIR_SEPARATOR + APP_TITLE
