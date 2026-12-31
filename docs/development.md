@@ -102,7 +102,7 @@ version=$(./build/galerie --version)
   -documents:assets/documents.plist -out:build/macos-local
 ```
 
-The Mac build has no in-app installer, setup commands or in-place updater. The Apple Silicon workflow supplies the test DMG.
+The Mac build has no in-app installer, setup commands or in-place updater. See [macOS installation](desktop.md#macos) for the public DMG.
 Finder sends open requests to the app. A separate command-line launch does not forward its path to a running instance.
 
 ## A change

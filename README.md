@@ -85,7 +85,11 @@ One version, everything in it; a licence only says you support it. What comes ne
 
 - Windows 10 and 11, Linux: unpack the [stable release](https://github.com/sachahjkl/galerie/releases/latest).
   Start Galerie from the unpacked folder or run `galerie --install`.
-- Apple Silicon with macOS 13 or later: see [how to install a development build](docs/desktop.md#macos).
+- **Mac (Apple Silicon, macOS 13 or later):** Download the DMG and its `.sha256` file from the [latest release](https://github.com/sachahjkl/galerie/releases/latest).
+  In Terminal, run `shasum -a 256` followed by the DMG path. Compare the result with the hash in the `.sha256` file.
+  If the checksum matches, open the DMG and drag Galerie to Applications. To update, replace the existing app.
+  The app has an ad hoc signature. Apple has not notarized it. macOS can block the first launch.
+  See [Finder integration](docs/desktop.md#macos).
 - Nix: `nix run github:sachahjkl/galerie -- picture.jpg`, or `nix profile add github:sachahjkl/galerie`.
 
 ## Documentation

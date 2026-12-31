@@ -29,12 +29,12 @@ Galerie needs Vulkan (any driver, Mesa included), fontconfig and libxkbcommon.
 
 ## macOS
 
-The [Apple Silicon workflow](https://github.com/sachahjkl/galerie/actions/workflows/darwin.yml) supplies development builds for macOS 13 or later.
-These builds use an ad hoc signature for testing. Stable releases cover Windows and Linux.
-
-Open `Galerie.dmg` and drag `Galerie.app` to Applications.
+**Mac (Apple Silicon, macOS 13 or later):** Download the DMG and its `.sha256` file from the [latest release](https://github.com/sachahjkl/galerie/releases/latest).
+In Terminal, run `shasum -a 256` followed by the DMG path. Compare the result with the hash in the `.sha256` file.
+If the checksum matches, open the DMG and drag Galerie to Applications. To update, replace the existing app.
+The app has an ad hoc signature. Apple has not notarized it. macOS can block the first launch.
 Use Finder's **Open With** menu to open a supported picture or folder in Galerie. A multi-item request opens its
-first item. To update Galerie, replace the app with a newer development build.
+first item.
 
 ## Installation settings on Windows and Linux
 
