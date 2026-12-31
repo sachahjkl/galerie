@@ -45,7 +45,7 @@ app_join_workers :: proc(data: rawptr) {
 	tasks.stop(&app.edits, edit_lost)
 	copy_reclaim(app)
 	tasks.stop(&app.pool, launch_lost)
-	#if target.OS != .Darwin { prefs_page.updates_stop(&app.updates) }
+	prefs_page.updates_stop(&app.updates)
 	chores_bound := ui.CHORES_STOP_BOUND
 	// On macOS let the watchdog bound the whole join, including chores.
 	#if target.OS == .Darwin { chores_bound = 0 }

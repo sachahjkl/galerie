@@ -25,7 +25,8 @@ nonblocking: it does not enter the native title setter.
 - **The keys' sheet** (F1), the context menus, Open with (`ui.Open_With`), the system's shell acts (`ui.Shell_Menu`).
 - **Windows and Linux instance handoff** (`trame:instance`): a second start hands its path to the first.
 - **Windows and Linux install** (`trame:setup`): the program, its launcher, the PATH, the picture types it opens.
-- **Windows and Linux updates** (`trame:update`): signed by galerie's key (`src/update`), the installed copy updates itself.
+- **Updates** (`trame:update`): signed by Galerie's key (`src/update`). Trame replaces the installed program on
+  Windows and Linux and the installed bundle on Apple Silicon.
 - **The licence** (`trame:licence`, its card on the settings' Licence page): a licence supports galerie; everything is in
   the one version without it. The shop on the site comes with galerie's Paddle product.
 - **The debug panel** (Ctrl+Alt+Shift+D): the folder, the loader's window, the caches, the view; acts to list again and
@@ -58,16 +59,19 @@ finish. macOS does not register Setup.
 
 Restart carries an owned executable path across shutdown. The worker finishes profile storage, releases the
 instance handoff where present, and closes the old crash session and log before it starts a replacement.
-On macOS, give the selected picture to the bundle's own executable after the literal argument separator.
-Own the picture path across shutdown because it can belong to a listing or a pending decode.
-Start an independent process with the current environment so a private home and temporary directory stay in effect.
-Opening the bundle through Launch Services can send a reopen request to the old process instead.
-The restart worker does not wait for the replacement to exit.
+On macOS, Trame opens a new instance at the installed bundle's path through Launch Services.
+Pass the selected picture after the literal argument separator. Own the picture path because it can belong
+to a listing or a pending decode. The restart worker does not wait for the replacement to exit.
+On macOS, defer restart while there are picture edits, an open drawing or crop, or pending edit, export or print work.
+A signed update can install while Galerie is open. It cannot discard picture edits by restarting Galerie.
 
 ## Finder and distribution on macOS
 
-The DMG installs the bundle on macOS 13 or later. Galerie links to the releases page for a new DMG.
-The installer and in-place updater belong to the Windows and Linux distributions.
+The DMG installs the bundle on macOS 13 or later. The standard updater follows Galerie's signed DMG release.
+Trame checks bundle eligibility and replaces the entire bundle on a worker. It offers restart after installation.
+Setup is only available in the Windows and Linux distributions.
+The Trame pin must provide the `macos-arm64` feed, bundle installation and Launch Services relaunch.
+Check the full update on Apple Silicon with a writable installation, a selected picture and open picture edits.
 
 The Apple Silicon build uses Trame's native archive and SDK link plan. Linux runs Trame's Darwin source check as well
 as the Windows check. Only a native Mac can run the packaged app. CI uses Trame's packaging action so the same bundle

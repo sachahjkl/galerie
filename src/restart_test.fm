@@ -1,6 +1,7 @@
 #module galerie
 
 #import "base:target"
+#import "std:collections"
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
@@ -10,6 +11,43 @@
 #import "trame:fsx"
 #import "trame:host"
 #import "trame:testkit"
+
+#if target.OS == .Darwin {
+	@(test)
+	darwin_restart_keeps_picture_work_open :: proc(t: ^testing.T) {
+		heap := os.heap_allocator()
+		app  := memory.new(App, heap) or { testing.expect(t, false, "allocate the app"); return }
+		defer memory.free(app, heap)
+		defer memory.free(app.status, heap)
+		defer memory.free(app.launch_after, heap)
+		defer memory.free(app.restart_document, heap)
+		app.exe     = "/Applications/Galerie.app/Contents/MacOS/galerie"
+		app.opening = "/pictures/current.png"
+		app.edit.recipes.allocator = heap
+		defer collections.destroy(&app.edit.recipes)
+
+		// Edits in another picture in the folder must also survive.
+		other := "/pictures/edited.png"
+		recipe_restore(app, other, {sharpen = 1})
+		app_restart(app)
+		testing.expect(t, !app.quit && app.launch_after == "" && recipe_edited(app, other))
+		recipe_restore(app, other, {})
+
+		app.edit.crop.on = true
+		app_restart(app)
+		testing.expect(t, !app.quit && app.edit.crop.on)
+		app.edit.crop.on = false
+
+		app.pending_edits.store(1, .Relaxed)
+		app_restart(app)
+		testing.expect(t, !app.quit && app.launch_after == "")
+		app.pending_edits.store(0, .Relaxed)
+
+		app_restart(app)
+		testing.expect(t, app.quit && app.launch_after == app.exe)
+		testing.expect_value(t, app.restart_document, app.opening)
+	}
+}
 
 @(test)
 restart_launches_after_profile_close :: proc(t: ^testing.T) {

@@ -5,7 +5,6 @@
 // the keys, the updates and the messages are the toolkit's standard settings (prefs_page.standard_register); galerie adds
 // its own after them. Each one here has its line in docs/configuration.md (settings test checks it).
 
-#import "base:target"
 #import "std:collections"
 #import "std:memory"
 #import "std:strings"
@@ -106,10 +105,8 @@ file_dialogs_path :: proc(allocator: Allocator = context.temp_allocator) -> stri
 // The registry, the user's file read in unless `read_file` is false (the tests), then `args`' --pref. Returns the
 // arguments that are not preferences, and what was wrong.
 prefs_open :: proc(p: ^config.Prefs, args: []string, read_file: bool = true, descriptions: Allocator = context.allocator) -> (rest: collections.Array(string), problems: collections.Array(string)) {
-	p^        = config.prefs_make()
-	standard := prefs_page.STANDARD_ALL
-	#if target.OS == .Darwin { standard -= { .Update } }
-	prefs_page.standard_register(p, standard, standard_defaults(), descriptions)
+	p^ = config.prefs_make()
+	prefs_page.standard_register(p, prefs_page.STANDARD_ALL, standard_defaults(), descriptions)
 	config.register(p, PREF_DEFS)
 	prefs_page.changelog_register(p) // (the version last started: What's new after an update)
 	file_problems: collections.Array(string)

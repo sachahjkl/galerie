@@ -31,7 +31,9 @@ Galerie needs Vulkan (any driver, Mesa included), fontconfig and libxkbcommon.
 
 **Mac (Apple Silicon, macOS 13 or later):** Download the DMG and its `.sha256` file from the [latest release](https://github.com/sachahjkl/galerie/releases/latest).
 In Terminal, run `shasum -a 256` followed by the DMG path. Compare the result with the hash in the `.sha256` file.
-If the checksum matches, open the DMG and drag Galerie to Applications. To update, replace the existing app.
+If the checksum matches, open the DMG and drag Galerie to Applications.
+Use **Settings > Updates** to check for a signed update. Galerie reopens the selected picture after a restart.
+Finish any drawing or crop before you restart. Save a copy of edited pictures and undo their edits before restarting.
 The app has an ad hoc signature. Apple has not notarized it. macOS can block the first launch.
 Use Finder's **Open With** menu to open a supported picture or folder in Galerie. A multi-item request opens its
 first item.

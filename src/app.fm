@@ -53,6 +53,7 @@ App :: struct {
 	quit:         bool,
 	launch_after: string, // the program started again once this one ends (an update, Restart); owned
 	restart_document: string, // the selected picture to reopen on macOS; owned
+	pending_edits:    Atomic(int), // macOS restart waits for edit jobs and their replies
 	exe:     string, // this program's file, read once at the start (an update puts a new one in its place); owned
 	pool:    tasks.Pool, // what waits on the system: the launches, the applications of "Open with"
 	replies: ^ui.Task_Box,
@@ -252,7 +253,7 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 		// (what each file dialog remembers: read on the chores, written by its own thread)
 		ui.file_dialog_memory(&h.state, file_dialogs_path())
 		prefs_page.placement_restore(&app.placement, &app.prefs, h.win)
-		#if target.OS != .Darwin { updates_init(app) }
+		updates_init(app)
 		app.changelog.english = CHANGELOG
 		prefs_page.changelog_after_update(&app.changelog, &app.prefs, APP_VERSION, &app.announcer, proc(user: rawptr) {
 				app := (^App)(user)
@@ -278,7 +279,7 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 
 // One turn of the program's loop after the wait: the window's frame and what the program follows between frames.
 app_step :: proc(app: ^App) {
-	#if target.OS != .Darwin { app_updates_follow(app) }
+	app_updates_follow(app)
 	if !app.headless {
 		prefs_page.placement_track(&app.placement, &app.prefs, app.main.win, ui.now_ms())
 		config.user_writer_save(&app.prefs_writer, &app.prefs)

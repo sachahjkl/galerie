@@ -5,6 +5,7 @@
 // touched), the picture on the clipboard, a copy drawn on. The worker replies through ui.post. The window receives
 // clipboard write results as events. Ctrl+Z undoes the last change that has an undo.
 
+#import "base:target"
 #import "std:collections"
 fmt :: #import "std:format"
 #import "std:memory"
@@ -86,6 +87,9 @@ edit :: proc(app: ^App, job: Edit_Job) {
 
 @(private = "file")
 edit_submit :: proc(j: ^Edit_Job) {
+	#if target.OS == .Darwin {
+		if j.kind != .Copy { j.app.pending_edits.add(1, .Relaxed) }
+	}
 	j.reply = ui.task_reply_reserve(j.app.replies)
 	if j.reply == nil || !tasks.submit(&j.app.edits, edit_work, j) { edit_free(j) }
 }
@@ -103,6 +107,9 @@ edit_lost :: proc(data: rawptr) {
 @(private = "file")
 edit_free :: proc(j: ^Edit_Job) {
 	assert(j.write == nil, "the edits worker must destroy the prepared clipboard write")
+	#if target.OS == .Darwin {
+		if j.kind != .Copy { j.app.pending_edits.sub(1, .Release) }
+	}
 	heap := os.heap_allocator()
 	if j.reply != nil { ui.task_reply_release(j.reply) }
 	memory.free(j.path, heap)
@@ -157,10 +164,14 @@ turn_path :: proc(app: ^App, target_path: string, quarters: int, undoing: bool, 
 @(private = "file")
 view_turn :: proc(app: ^App, target_path: string, quarters: int) {
 	heap := os.heap_allocator()
-	if cur, exists := collections.get(&app.turns, target_path); exists {
-		_ = collections.set(&app.turns, target_path, cur + quarters)
-	} else {
-		_ = collections.set(&app.turns, strings.clone(target_path, heap) or_else "", quarters)
+	current, exists := collections.get(&app.turns, target_path)
+	turn := (current + quarters) % 4
+	if turn == 0 {
+		if key, _, removed := collections.remove_kv(&app.turns, target_path); removed { memory.free(key, heap) }
+	} else if exists {
+		_ = collections.set(&app.turns, target_path, turn)
+	} else if key, err := strings.clone(target_path, heap); err == nil {
+		if collections.set(&app.turns, key, turn) != nil { memory.free(key, heap) }
 	}
 }
 

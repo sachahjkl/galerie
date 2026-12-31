@@ -814,6 +814,15 @@ fr Aperçu du fond de la photo
 en {} of {}
 fr {} sur {}
 
+en Finish or cancel the drawing or crop before restarting.
+fr Terminez ou annulez le dessin ou le recadrage avant de redémarrer.
+
+en Wait for the picture task to finish before restarting.
+fr Attendez la fin de l’opération sur l’image avant de redémarrer.
+
+en Save a copy of edited pictures and undo their edits before restarting.
+fr Enregistrez une copie des images retouchées et annulez leurs modifications avant de redémarrer.
+
 en Back to viewer
 fr Retour à la visionneuse
 

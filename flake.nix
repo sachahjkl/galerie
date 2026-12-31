@@ -12,7 +12,7 @@
     # (trame docs/toolbox.md, "The flake's toolkit"; galerietool check holds the two equal). Keeping it as a
     # flake lets us reuse its prebuilt `formula` and `native` (libtrame_native.a) derivations from https://cache.froment.software.
     trame = {
-      url = "github:sachahjkl/trame/de118c8b13f8bb87a1f0b12e47df43d8172c7147";
+      url = "github:sachahjkl/trame/c43651f459d44ecac737cbcacdfa9c14b1f91671";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.2611";

@@ -2,23 +2,18 @@
 #module galerie
 
 log :: #import "std:log"
-#import "std:os"
 time :: #import "std:temporal"
 #import "trame:host"
 #import "trame:platform"
-#import "trame:process"
+#import "trame:setup"
 #import "trame:ui"
 
 // Give pending native completions and final writes time to finish, but bound a stalled PrintCore call or disk.
 @(private = "file") DARWIN_SHUTDOWN_BOUND :: 10 * time.Second
 
 launch_restart :: proc(executable, document: string) -> bool {
-	// Launch the bundle executable directly so Launch Services cannot reuse the caller.
-	command := [executable, "--", document]
-	count   := 1 if document == "" else len(command)
-	child   := process.start({ command = command[:count] }, independent = true) or { return false }
-	_        = os.process_close(&child)
-	return true
+	arguments := ["--", document]
+	return setup.launch(executable, arguments[:] if document != "" else nil)
 }
 
 app_close_darwin :: proc(app: ^App, program: ^host.Program_Start, run: proc(work: proc(data: rawptr), data: rawptr, bound: time.Duration = 0) -> bool = platform.run_shutdown) -> bool {
