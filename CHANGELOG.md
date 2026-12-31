@@ -3,6 +3,32 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-31 04:49
+
+### Added
+- **Print on macOS.** Choose File > Print or press Command+P to print the picture with its rotation and edits.
+- **Galerie on Apple Silicon Macs**: Development builds run on macOS 13 or later.
+Open supported pictures and folders from Finder or drop them into Galerie.
+
+### Changed
+- **Clearer interface text**: Galerie uses shorter labels, settings descriptions and error messages in English and French.
+- **Image display on Apple Silicon.** Metal now draws the photo and viewer controls directly when you zoom or switch images.
+- **macOS window and menus.** Galerie uses the native title bar buttons and menus for browsing, playing and editing pictures.
+- **Rysana Mono is the default monospace font.** If you selected another font, the application keeps your choice.
+
+### Fixed
+- **Image copy confirmation**: Galerie prepares the image on a worker and reports success after the clipboard confirms the write.
+- **Native menu order on macOS**: Menu commands now run between the input events that preceded and followed them in their window.
+- **Print from the command palette on macOS**: The Print command is available in the palette when the current picture can print.
+- **Session settings on Mac.** Galerie hides the options to create a shortcut and start at login when the system integration is unavailable.
+- **Colour previews on Mac.** Galerie now shows exposure and colour changes as you adjust them.
+- **Restart from the installed application.** Galerie saves the profile and releases it before it starts a new window for the current picture.
+- **Reopen pictures by their original names.** On macOS and Linux, Galerie keeps backslashes in file and folder names when it restores a picture.
+- **File drops**: Galerie opens the dropped picture or folder even when another drag enters before the next frame.
+It refuses drops that do not allow copying.
+- **macOS launch arguments**: Galerie ignores Finder’s process serial number only at the start of the command line.
+Use `--` to open an image or folder whose name looks like an option.
+
 ## [0.6.0] - 2026-12-18 14:41
 
 ### Changed
@@ -132,6 +158,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.7.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.6.0
 [0.5.5]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.5
 [0.5.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.5.4
