@@ -1,69 +1,9 @@
 #+build !darwin
 #module galerie
 
-log :: #import "std:log"
-#import "std:os"
-#import "std:threads"
-#import "trame:host"
-#import "trame:instance"
-#import "trame:platform"
-#import "trame:prefs_page"
 #import "trame:setup"
-#import "trame:ui"
 
-launch_restart :: proc(executable, _: string) -> bool { return setup.launch(executable) }
-
-@(private = "file")
-Shutdown_Other :: struct {
-	work:   App_Shutdown,
-	server: ^instance.Server,
-	window: ^platform.Window,
-	done:   Atomic(bool),
-}
-
-app_close_other :: proc(app: ^App, program: ^host.Program_Start, server: ^instance.Server) -> bool {
-	for window := app.shared.hosts; window != nil; window = window.next {
-		window.win.on_frame = nil
-		ui.post_close(&window.state)
-	}
-
-	prefs_page.install_end_begin(&app.install)
-	// A pending idle deadline must not retire the renderer while the shutdown worker borrows its hosts.
-	platform.wait_deadline_clear(&app.shared)
-
-	close := Shutdown_Other {work = {.app, .program}, .server, window = app.main.win}
-	worker := threads.create_and_start_with_data(&close, proc(data: rawptr) {
-			close := (^Shutdown_Other)(data)
-			instance.serve_stop(close.server)
-			app_join_workers(&close.work)
-			close.done.store(true, .Release)
-			platform.wake(close.window)
-		}, context)
-	if worker == nil {
-		log.error("galerie: the shutdown worker could not start")
-		return false
-	}
-
-	// Service native messages without building another frame while the producers still own the window.
-	for !close.done.load(.Acquire) { _ = platform.poll_events(close.window, true) }
-
-	// Keep the window alive until the worker has sent its last wake.
-	if !threads.destroy(worker) {
-		log.error("galerie: the shutdown worker could not be joined")
-		os.exit(1)
-	}
-	if !close.work.joined do return false
-
-	app_close_hosts(app)
-	// No window remains to service while storage finishes.
-	finish := threads.create_and_start_with_data(&close.work, app_finish_shutdown, context)
-	if finish == nil {
-		log.error("galerie: the storage shutdown worker could not start")
-		return false
-	}
-	if !threads.destroy(finish) {
-		log.error("galerie: the storage shutdown worker could not be joined")
-		os.exit(1)
-	}
-	return true
+launch_restart :: proc(executable, _: string, launch: Restart_Launch) -> bool {
+	if launch != nil do return launch(executable, nil)
+	return setup.launch(executable)
 }

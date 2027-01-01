@@ -18,6 +18,8 @@ jobs:
     name: Cross-compile Formula
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.formula.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,6 +27,7 @@ jobs:
           persist-credentials: false
       - uses: sachahjkl/deployment-actions/.github/actions/setup-nix@942e4fcca1f1b13e99c3338903e95fa75ddec9b1 # v6.2.0
       - uses: ./ext/trame/.github/actions/build-formula-darwin
+        id: formula
         with:
           trame: ext/trame
 
@@ -32,6 +35,9 @@ jobs:
     name: Build, install and test Galerie
     needs: compiler
     runs-on: macos-26
+    permissions:
+      actions: read
+      contents: read
     timeout-minutes: 45
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -41,6 +47,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: ./ext/trame/.github/actions/setup-formula-darwin
+        with:
+          artifact-id: ${{ needs.compiler.outputs.artifact-id }}
       - uses: ./ext/trame/.github/actions/build-app-darwin
         id: app
         with:
@@ -74,7 +82,7 @@ jobs:
           summary_pattern='^PASS [0-9]+ FAIL [0-9]+ TOTAL [0-9]+$'
           ./build/galerietool test 2>&1 | tee "$profile/all.log"
           # The tool runs src, picture and develop in that order.
-          app_tests=78
+          app_tests=86
           picture_tests=8
           develop_tests=7
           expected="$(for count in "$app_tests" "$picture_tests" "$develop_tests"; do
@@ -97,10 +105,19 @@ jobs:
           # Shared print tests, Darwin owner tests and the native File > Print route.
           check_suite ./build/test_src print 9
           check_suite ./build/test_src darwin_close_ 2
+          check_suite ./build/test_src detached_view_keeps_owner_drawing_and_saves 1
+          check_suite ./build/test_src detached_storage_retries_without_a_visible_owner 1
           check_suite ./build/test_src devtools_ 4
           check_suite ./build/test_src native_paths_keep_their_roots_and_names 1
           check_suite ./build/test_src native_hidden_path_reopens_from_saved_preferences 1
           check_suite ./build/test_src restart_launches_after_profile_close 1
+          check_suite ./build/test_src darwin_restart_keeps_picture_work_open 1
+          check_suite ./build/test_src startup_profile_loads_before_host_and_saves_on_close 1
+          check_suite ./build/test_src preference_writer_wakes_the_idle_loop 1
+          check_suite ./build/test_src opening_a_file_leaves_settings_and_applies_the_edit 1
+          check_suite ./build/test_src final_shutdown_retries_storage_without_windows 1
+          check_suite ./build/test_src shutdown_watchdog_covers_native_destroy 1
+          check_suite ./build/test_src final_shutdown_obeys_the_last_preference_write 1
 
           # Trame exercises cancellation during native sheet attachment with no printer job.
           ./build/galerietool test trame-print 2>&1 | tee "$profile/trame-print.log"

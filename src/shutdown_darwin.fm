@@ -1,84 +1,11 @@
 #+build darwin
 #module galerie
 
-log :: #import "std:log"
-time :: #import "std:temporal"
-#import "trame:host"
-#import "trame:platform"
 #import "trame:setup"
-#import "trame:ui"
 
-// Give pending native completions and final writes time to finish, but bound a stalled PrintCore call or disk.
-@(private = "file") DARWIN_SHUTDOWN_BOUND :: 10 * time.Second
-
-launch_restart :: proc(executable, document: string) -> bool {
-	arguments := ["--", document]
-	return setup.launch(executable, arguments[:] if document != "" else nil)
-}
-
-app_close_darwin :: proc(app: ^App, program: ^host.Program_Start, run: proc(work: proc(data: rawptr), data: rawptr, bound: time.Duration = 0) -> bool = platform.run_shutdown) -> bool {
-	for window := app.shared.hosts; window != nil; window = window.next {
-		darwin_close_host_begin(window)
-	}
-
-	work := App_Shutdown {.app, .program}
-	if !run(app_join_workers, &work, DARWIN_SHUTDOWN_BOUND) {
-		log.error("galerie: the shutdown worker could not start")
-		return false
-	}
-	if !work.joined do return false
-
-	app_close_hosts(app)
-	if !run(app_finish_shutdown, &work, DARWIN_SHUTDOWN_BOUND) {
-		log.error("galerie: the storage shutdown worker could not start")
-		return false
-	}
-	return true
-}
-
-@(private = "file")
-darwin_close_host_begin :: proc(window: ^host.Host) {
-	// AppKit can run native completions while the worker borrows the State.
-	window.win.on_frame = nil
-	ui.post_close(&window.state)
-	platform.darwin_close_panels(window.win)
-}
-
-@(private = "file")
-Darwin_View_Close :: struct {
-	state:     ^ui.State,
-	discarded: bool,
-}
-
-view_close :: proc(user, handle: rawptr) {
-	view := (^host.View_Window)(handle)
-	app  := (^App)(view.host.user)
-	darwin_close_host_begin(&view.host)
-	close := Darwin_View_Close {state = &view.host.state}
-	if !platform.run_shutdown(proc(data: rawptr) {
-			close := (^Darwin_View_Close)(data)
-			close.discarded = ui.post_discard_closed(close.state)
-		}, &close) || !close.discarded {
-		log.error("galerie: the view shutdown worker could not discard replies")
-		// The view record is gone. Keep this host for app shutdown without scheduling any more frames.
-		view.host.close_asked = nil
-		view.host.win.closed  = true
-		host.host_hide(&view.host)
-		return
-	}
-
-	ui.file_pickers_destroy_begin(close.state, &app.shutdown_storage)
-	windows := host.view_windows((^host.Shared)(user))
-	windows.close(user, handle)
-	if !platform.run_shutdown(proc(data: rawptr) {
-			ui.storage_close_finish((^ui.Storage_Close)(data))
-		}, &app.shutdown_storage) {
-		log.error("galerie: the view storage shutdown worker could not start")
-	}
-}
-
-end_program :: proc(program: ^host.Program_Start) {
-	if !platform.run_shutdown(proc(data: rawptr) { host.program_end((^host.Program_Start)(data)) }, program, DARWIN_SHUTDOWN_BOUND) {
-		log.error("galerie: the program shutdown worker could not start")
-	}
+launch_restart :: proc(executable, document: string, launch: Restart_Launch) -> bool {
+	values    := ["--", document]
+	arguments := values[:] if document != "" else nil
+	if launch != nil do return launch(executable, arguments)
+	return setup.launch(executable, arguments)
 }

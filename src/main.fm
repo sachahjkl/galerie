@@ -8,14 +8,12 @@ fmt :: #import "std:format"
 #import "std:os"
 #import "std:strings"
 cli :: #import "trame:cli"
-devtools :: #import "trame:devtools"
 host :: #import "trame:host"
 instance :: #import "trame:instance"
 platform :: #import "trame:platform"
 prefs_page :: #import "trame:prefs_page"
 process :: #import "trame:process"
 setup :: #import "trame:setup"
-#import "trame:tasks"
 #import "native_path"
 
 APP_VERSION :: "0.7.1"
@@ -111,34 +109,18 @@ run :: proc(raw: []string) -> cli.Exit {
 	ctx.logger = p.logger
 	context    = ctx
 
-	prepared: App_Preparation
-	started := tasks.run_startup(app_prepare, &prepared)
-	app: ^App
-	if started && prepared.chores_ready {
-		app = app_open({.path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash}, prepared.server)
-	}
+	app := app_open({.path, pref_args = collections.to_slice(&prefs), last_crash = p.last_crash, executable = p.executable})
 	if app == nil {
-		if !started {
-			_ = os.write_standard_error("galerie: the startup worker could not start\n")
-		} else if !prepared.chores_ready {
-			_ = os.write_standard_error("galerie: the startup chores could not start\n")
-		} else {
-			devtools.stop_begin(prepared.server)
-			if !tasks.run_startup(app_discard_prepared, prepared.server) {
-				_ = os.write_standard_error("galerie: the startup cleanup worker could not start\n")
-			}
-		}
 		#if target.OS != .Darwin {
 			if outcome == .First { instance.owner_stop(&owner) }
 		}
 		_ = os.write_standard_error("galerie: no window could be opened\n")
-		#if target.OS == .Darwin { end_program(&p) }
-		else { host.program_end(&p) }
+		end_program(&p)
 		return .Failed
 	}
 	if app.quit {
 		#if target.OS != .Darwin { if outcome == .First { instance.owner_stop(&owner) } }
-		_ = app_close(app, &p)
+		_ = app_close_final(app, &p)
 		return .Failed
 	}
 	server: ^instance.Server
@@ -157,6 +139,6 @@ run :: proc(raw: []string) -> cli.Exit {
 		app_step(app)
 	}
 
-	if !app_close(app, &p, server) do return .Failed
+	if !app_close_final(app, &p, server) do return .Failed
 	return .Done
 }

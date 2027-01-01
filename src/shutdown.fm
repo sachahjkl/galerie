@@ -5,11 +5,14 @@ fmt :: #import "std:format"
 log :: #import "std:log"
 #import "std:memory"
 #import "std:os"
+time :: #import "std:temporal"
 #import "trame:base"
 #import "trame:config"
 #import "trame:crash_bar"
 #import "trame:devtools"
 #import "trame:host"
+#import "trame:instance"
+#import "trame:platform"
 #import "trame:prefs_page"
 #import "trame:render"
 #import "trame:tasks"
@@ -18,9 +21,109 @@ log :: #import "std:log"
 App_Shutdown :: struct {
 	app:     ^App,
 	program: ^host.Program_Start,
+	server:  ^instance.Server,
 	joined:  bool,
-	launch_restart: proc(executable, document: string, user: rawptr) -> bool,
-	launch_user:    rawptr,
+}
+
+Restart_Launch :: proc(executable: string, arguments: []string) -> bool
+Shutdown_Run :: proc(work: tasks.Work, data: rawptr, bound: time.Duration = 0) -> bool
+
+// One deadline covers both worker phases, native teardown and the last admission attempt.
+SHUTDOWN_BOUND :: 10 * time.Second
+// Leave time for the shared chores to free a queue slot before trying again.
+VIEW_STORAGE_RETRY_MS :: 50
+
+app_close_final :: proc(app: ^App, program: ^host.Program_Start = nil, server: ^instance.Server = nil,
+	run_shutdown: Shutdown_Run = platform.run_shutdown) -> bool {
+	return app_close(app, program, server, run_shutdown, retry = true)
+}
+
+app_close :: proc(app: ^App, program: ^host.Program_Start = nil, server: ^instance.Server = nil,
+	run_shutdown: Shutdown_Run = platform.run_shutdown, retry: bool = false) -> bool {
+	if !platform.is_main_thread() || app.shutdown_busy do return false
+	deadline := app.shutdown_deadline.? or_else time.monotonic_advance(time.monotonic_now(), SHUTDOWN_BOUND)
+	if !platform.shutdown_begin(deadline) do return false
+	defer platform.shutdown_end()
+
+	ctx := context
+	ctx.allocator = os.heap_allocator()
+	context       = ctx
+	if app.shutdown_deadline == nil {
+		app.shutdown_deadline = deadline
+		if !app.headless && app.main.win != nil { prefs_page.placement_keep(&app.placement, &app.prefs, app.main.win) }
+		app.quit = true
+		settings_close(app)
+		if run := app.export.run; run != nil { run.cancel.store(true, .Release) }
+		if request := app.export.print; request != nil { request.cancel.store(true, .Release) }
+		app.main.before_input = nil
+		devtools.stop_begin(app.devtools, &app.main.state)
+		platform.wait_deadline_clear(&app.view_storage)
+
+		host.hosts_withdraw(&app.shared)
+
+		#if target.OS != .Darwin { prefs_page.install_end_begin(&app.install) }
+		windows := app.views.windows
+		ui.views_destroy_begin(&app.views, &app.shutdown_storage)
+
+		// The backend can own a window that no view record owns.
+		for app.shared.views.count > 0 {
+			windows.close(windows.user, app.shared.views.data[app.shared.views.count - 1])
+		}
+
+		if app.main.win != nil {
+			ui.file_pickers_destroy_begin(&app.main.state, &app.shutdown_storage)
+			host.host_close_begin(&app.main)
+		}
+	}
+
+	work := App_Shutdown {.app, .program, .server}
+	return app_close_workers(&work, run_shutdown, retry)
+}
+
+@(private = "file")
+app_close_workers :: proc(work: ^App_Shutdown, run_shutdown: Shutdown_Run, retry: bool) -> bool {
+	app := work.app
+	if !app.shutdown_hosts_closed {
+		if !(run_shutdown(app_join_workers, work) || retry && run_shutdown(app_join_workers, work)) {
+			log.error("galerie: the shutdown worker could not start")
+			return false
+		}
+		if !work.joined {
+			app.shutdown_busy = true
+			return false
+		}
+		app_close_hosts(app)
+		app.shutdown_hosts_closed = true
+	}
+
+	// Native events can still run while the worker closes the program logger.
+	previous  := context
+	ctx       := context
+	ctx.logger = {}
+	context    = ctx
+	if !(run_shutdown(app_finish_shutdown, work) || retry && run_shutdown(app_finish_shutdown, work)) {
+		context = previous
+		log.error("galerie: the storage shutdown worker could not start")
+		return false
+	}
+	return true
+}
+
+@(private)
+view_close :: proc(user, handle: rawptr) {
+	window := (^host.View_Window)(handle)
+	app    := (^App)(window.host.user)
+	ui.file_pickers_destroy_begin(&window.host.state, &app.view_storage)
+	backend := host.view_windows((^host.Shared)(user))
+	backend.close(user, handle)
+}
+
+@(private)
+view_storage_step :: proc(app: ^App, submit: proc(close: ^ui.Storage_Close) -> bool = ui.storage_close_submit) {
+	storage := &app.view_storage
+	if storage.head == nil do return
+	pending := !submit(storage)
+	platform.wait_deadline_set(VIEW_STORAGE_RETRY_MS, pending ? proc(_: rawptr) {}: nil, storage)
 }
 
 app_join_workers :: proc(data: rawptr) {
@@ -32,6 +135,7 @@ app_join_workers :: proc(data: rawptr) {
 		ctx.logger = work.program.logger
 		context    = ctx
 	}
+	#if target.OS != .Darwin { instance.serve_stop(work.server) }
 	devtools.stop_finish(app.devtools)
 	app.devtools = nil
 	loader_join(app)
@@ -46,30 +150,20 @@ app_join_workers :: proc(data: rawptr) {
 	copy_reclaim(app)
 	tasks.stop(&app.pool, launch_lost)
 	prefs_page.updates_stop(&app.updates)
-	chores_bound := ui.CHORES_STOP_BOUND
-	// On macOS let the watchdog bound the whole join, including chores.
-	#if target.OS == .Darwin { chores_bound = 0 }
-	if !ui.chores_stop(bound = chores_bound) {
+	ui.storage_close_finish(&app.view_storage)
+	// The platform watchdog owns the deadline while this worker can still borrow the State.
+	if !ui.chores_stop(bound = 0) {
 		log.error("galerie: background work did not stop before exit")
 		return
 	}
 	#if target.OS != .Darwin { prefs_page.install_end_finish(&app.install) }
 
-	for window := app.shared.hosts; window != nil; window = window.next {
-		if !ui.post_discard_closed(&window.state) {
-			log.error("galerie: the shutdown worker could not discard replies")
-			return
-		}
-	}
+	if app.main.win != nil { host.host_close_wait(&app.main) }
 
 	work.joined = true
 }
 
 app_close_hosts :: proc(app: ^App) {
-	for window := app.shared.hosts; window != nil; window = window.next {
-		ui.file_pickers_destroy_begin(&window.state, &app.shutdown_storage)
-	}
-
 	ui.task_link_release(app.replies)
 	app.replies = nil
 	loader_destroy(app)
@@ -81,18 +175,14 @@ app_close_hosts :: proc(app: ^App) {
 	ui.open_with_destroy(&app.open_with)
 	prefs_page.changelog_destroy(&app.changelog)
 	crash_bar.destroy(&app.crash_bar)
-	// All view hosts are prepared. Let Trame release their handles with the views.
-	windows := host.view_windows(&app.shared)
-	ui.views_set_windows(&app.views, windows)
-	ui.views_destroy_begin(&app.views, &app.shutdown_storage)
-
-	// A refused detached close can leave a host without a view record.
-	for app.shared.views.count > 0 {
-		windows.close(windows.user, app.shared.views.data[app.shared.views.count - 1])
-	}
-
-	host.host_close(&app.main)
+	if app.main.win != nil { host.host_close_finish(&app.main) }
 	app_free_state(app, &app.shutdown_storage)
+}
+
+end_program :: proc(program: ^host.Program_Start) {
+	if !platform.run_shutdown(proc(data: rawptr) { host.program_end((^host.Program_Start)(data)) }, program, SHUTDOWN_BOUND) {
+		log.error("galerie: the program shutdown worker could not start")
+	}
 }
 
 app_finish_shutdown :: proc(data: rawptr) {
@@ -105,8 +195,15 @@ app_finish_shutdown :: proc(data: rawptr) {
 		context    = ctx
 	}
 	ui.storage_close_finish(&app.shutdown_storage)
-	if !config.user_writer_stop(&app.prefs_writer, &app.prefs) {
+	preferences_saved := config.user_writer_stop(&app.prefs_writer, &app.prefs)
+	if !preferences_saved {
 		log.error("galerie: the preferences could not be written")
+		if work.program != nil { work.program.restart = false }
+		#if target.OS != .Darwin {
+			allocator := app.install.allocator.procedure != nil ?app.install.allocator: context.allocator
+			memory.free(app.install.launch, allocator)
+			app.install.launch = ""
+		}
 	}
 	app_free_prefs(app)
 	#if target.OS != .Darwin {
@@ -117,6 +214,7 @@ app_finish_shutdown :: proc(data: rawptr) {
 	executable := app.launch_after
 	document   := app.restart_document
 	headless   := app.headless
+	launch     := work.program != nil ?work.program.launch: nil
 	heap       := os.heap_allocator()
 	defer memory.free(executable, heap)
 	defer memory.free(document, heap)
@@ -124,14 +222,7 @@ app_finish_shutdown :: proc(data: rawptr) {
 	memory.free(app, heap)
 	if work.program != nil { host.program_end(work.program) }
 
-	if executable == "" do return
-	launched: bool
-	if work.launch_restart != nil {
-		launched = work.launch_restart(executable, document, work.launch_user)
-	} else {
-		if headless do return
-		launched = launch_restart(executable, document)
-	}
+	if !preferences_saved || executable == "" || (headless && launch == nil) do return
 	// program_end closed the old logger before the replacement can open the same profile.
-	if !launched { _ = os.write_standard_error(fmt.temp("galerie: {} does not start\n", executable)) }
+	if !launch_restart(executable, document, launch) { _ = os.write_standard_error(fmt.temp("galerie: {} does not start\n", executable)) }
 }

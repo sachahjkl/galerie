@@ -18,11 +18,12 @@ galerie_update :: #import "update"
 updates_init :: proc(app: ^App) {
 	prefs_page.updates_start(&app.updates, {
 			product = galerie_update.PRODUCT, repository = "sachahjkl/galerie", version = APP_VERSION,
-			prefs = &app.prefs, install = &app.install, state = &app.main.state, window = app.main.win,
+			prefs = &app.prefs, install = target.OS == .Darwin ? nil: &app.install, window = app.main.win,
 		})
 }
 
 // At each turn of the loop: what changed is said.
+@(nonblocking)
 app_updates_follow :: proc(app: ^App) {
 	changed, st := prefs_page.updates_follow(&app.updates)
 	if changed {

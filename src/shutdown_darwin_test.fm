@@ -4,7 +4,6 @@
 #import "std:os"
 #import "std:testing"
 #import "trame:base"
-session :: #import "trame:testkit/session"
 #import "trame:ui"
 
 @(private = "file")
@@ -48,48 +47,4 @@ darwin_close_discards_full_post_queue_on_worker :: proc(t: ^testing.T) {
 }
 
 @(test)
-darwin_close_detached_view_leaves_main_replies_connected :: proc(t: ^testing.T) {
-	probe: Close_Probe
-	s, app := start(t, sample_path(samples(t), .Dusk))
-	session.wait_until(s, app, shown_ready, "the main picture is ready")
-	// Force a new draw after closing the view so an old frame cannot satisfy the readback.
-	app.main.partial_redraw = false
-	session.frame(s)
-	before  := session.capture(s)
-	centre  := [2]int {before.width / 2, before.height / 2}
-	color   := session.pixel(before, centre.x, centre.y)
-	chores  := ui.chores()
-	windows := app.views.windows
-	// Make the detached view a different size to detect a stale render target after close.
-	VIEW_SIZE :: [320, 240]
-	state, _, handle := windows.open(windows.user, {owner_state = &app.main.state, title = "Close test", size = VIEW_SIZE})
-	if !testing.expect(t, state != nil && handle != nil, "the offscreen view opens") do return
-	link := ui.task_link(state)
-	defer ui.task_link_release(link)
-	deliver :: proc(data: rawptr, _: u64) { (^Close_Probe)(data).delivered += 1 }
-
-	lost :: proc(data: rawptr) {
-		probe         := (^Close_Probe)(data)
-		probe.dropped += 1
-		probe.worker   = os.current_thread_id()
-	}
-	ui.task_link_post(link, deliver, &probe, lost)
-
-	windows.close(windows.user, handle)
-	testing.expect(t, !app.quit && app.shared.hosts == &app.main, "only the detached host closes")
-	testing.expect_value(t, ui.chores(), chores)
-	testing.expect_value(t, probe.delivered, 0)
-	testing.expect_value(t, probe.dropped, 1)
-	testing.expect(t, probe.worker != os.current_thread_id(), "the detached view discards on a worker")
-	ui.task_link_post(app.replies, deliver, &probe, lost)
-	_ = ui.drain_posts(&app.main.state)
-	testing.expect_value(t, probe.delivered, 1)
-	testing.expect_value(t, probe.dropped, 1)
-
-	frame := app.frame
-	session.frame(s)
-	testing.expect(t, app.frame > frame, "the main host still builds after the detached host closes")
-	after := session.capture(s)
-	testing.expect_value(t, [2]int {after.width, after.height}, [2]int {before.width, before.height})
-	testing.expect_value(t, session.pixel(after, centre.x, centre.y), color)
-}
+darwin_close_detached_view_leaves_main_replies_connected :: proc(t: ^testing.T) { detached_view_keeps_owner_drawing_and_saves(t) }

@@ -57,10 +57,10 @@ darwin_print_shutdown_refusal_keeps_the_host_and_request :: proc(t: ^testing.T) 
 	testing.expect(t, app.install.prefs == nil && app.install.watch == 0, "macOS does not register Setup")
 	app.quit = true
 	refuse :: proc(work: proc(data: rawptr), data: rawptr, bound: time.Duration = 0) -> bool {
-		assert(work != nil && data != nil && bound > 0, "final shutdown must request a bounded worker")
+		assert(work != nil && data != nil && bound == 0, "the worker inherits the shutdown deadline")
 		return false
 	}
-	testing.expect(t, !app_close_darwin(app, nil, refuse), "shutdown reports refusal")
+	testing.expect(t, !app_close(app, run_shutdown = refuse), "shutdown reports refusal")
 	testing.expect_value(t, app.main.win, window)
 	testing.expect_value(t, app.replies, replies)
 	testing.expect_value(t, app.export.print, request)

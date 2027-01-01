@@ -446,11 +446,11 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 				saved := (^Saved)(data)
 				prefs: config.Prefs
 				defer config.prefs_destroy(&prefs)
-				_, _ = prefs_open(&prefs, nil, read_file = false)
+				_, _ = prefs_open(&prefs, nil)
 				config.set_from_string(&prefs, RECENT_PREF, saved.recent, .User)
 				if !config.save_user(&prefs, saved.profile) do return
 				config.prefs_destroy(&prefs)
-				_, _ = prefs_open(&prefs, nil, read_file = false)
+				_, _ = prefs_open(&prefs, nil)
 				config.load_file(&prefs, saved.profile, .User)
 				settings := prefs_read(&prefs)
 				defer settings_free(&settings)
@@ -471,6 +471,12 @@ finder_keeps_the_opening_picture_until_the_folder_replaces_it :: proc(t: ^testin
 }
 
 #if devtools.TRAME_DEVTOOLS {
+	@(private = "file")
+	app_discard_prepared :: proc(data: rawptr) {
+		devtools.stop_finish((^devtools.Server)(data))
+		assert(ui.chores_stop(), "the startup chores did not stop")
+	}
+
 	@(private = "file")
 	check_devtools_start :: proc(t: ^testing.T, close_immediately: bool) {
 		// These tests exercise admission and ownership without opening a socket.

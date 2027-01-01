@@ -7,7 +7,6 @@
 #import "std:collections"
 fmt :: #import "std:format"
 #import "std:os"
-#import "std:path"
 config :: #import "trame:config"
 i18n :: #import "trame:i18n"
 licence :: #import "trame:licence"
@@ -92,7 +91,7 @@ act_changelog :: proc(app: ^App) { launch(app, .Url, REPOSITORY_URL + "/releases
 
 // Where the settings are (prefs_file's folder).
 act_settings_folder :: proc(app: ^App) {
-	if app.prefs_path != "" { launch(app, .Folder, path.parent(app.prefs_path, syntax = .Native)) }
+	if app.files.config_dir != "" { launch(app, .Folder, app.files.config_dir) }
 }
 
 act_version_copy :: proc(app: ^App) {

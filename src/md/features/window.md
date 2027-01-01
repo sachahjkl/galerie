@@ -21,6 +21,9 @@ nonblocking: it does not enter the native title setter.
   The page uses the window width while the photo docks keep their layout. The backdrop preview uses the existing
   texture if a photo is ready, and a neutral tone target otherwise. It reads no file. The registry still drives
   search, shortcuts and linked settings from the command palette.
+  Leaving Settings cancels the rows of an import that have not applied and commits the active field.
+  The shortcut, title bar arrow and open commands use the same exit. Escape keeps Trame's editor-first behavior.
+  Final close leaves Settings after shutdown admission, while the registry can still receive the field's edit.
 - **The palette** (Ctrl+K): every command and setting; `@` the folder's pictures by name (Ctrl+G).
 - **The keys' sheet** (F1), the context menus, Open with (`ui.Open_With`), the system's shell acts (`ui.Shell_Menu`).
 - **Windows and Linux instance handoff** (`trame:instance`): a second start hands its path to the first.
@@ -41,27 +44,59 @@ Galerie owns the prepared server even when transport startup is pending, disable
 After a host opens, the interface submits startup once. The service hook leaves a pending server alone.
 If the host fails to open, the startup path releases the unsubmitted server before stopping the chores.
 
+The same worker resolves the profile paths, loads preferences and view memory, and opens the preference writer
+in the final App. The registry and writer keep their addresses through shutdown. The main thread selects the
+language after the worker returns and attaches the prepared state to the window. Offscreen sessions use memory-only
+paths. A refused host uses the same worker cleanup as final close, including closing the prepared writer.
+
+The interface binds the writer to the main window after it opens. The loop waits on this window even when a detached
+view is active. The writer retains only the wake target.
+Offer changes after the frame pumps events so the frame cannot consume the wake for its own refused batch.
+On each wake, retry pending preferences and report write failures even if no frame can draw.
+Once quit is decided, the final worker owns the remaining writes. A saver wake cannot start a frame during shutdown.
+
 On Windows and Linux, the first build opens an explicit `--setup` request inside the views frame.
 The install check still runs on the chores.
 
+## Detached view close
+
+Detach picker persistence before handing the window to Trame's retirement queue. The main picture keeps drawing
+while a retired view still has font work. Submit the detached writes between frames. If the chores refuse them,
+keep the same batch and set a platform wait deadline. The deadline returns control to the app loop even when
+the main window cannot draw. Clear it on submission or final shutdown. An empty batch sets no deadline.
+
 ## Final close
 
-After the last build, stop posts before a worker joins their producers. Keep the hosts and shared renderer alive
-until those producers and queued reply drop callbacks finish. Then release native resources on the interface thread.
-Finish detached storage writes on a worker.
+After shutdown admission, keep the main window's placement. Trame stops frames and closes all post queues
+before it withdraws any window or dismisses its AppKit panels. This also withdraws windows with a pending close.
+Native dismissal can release a producer for another window. After withdrawal, record the open views.
+Prepare their hosts for retirement on the interface thread before the first worker starts.
+Finish any refused detached-view writes before stopping the chores. Keep the hosts and shared renderer
+alive until the producers, queued reply drop callbacks and font jobs finish. Then release native resources on the
+interface thread. Finish the remaining storage writes on a worker after the last host closes.
+
+Run both workers through Trame's native pump on the main thread. The pump needs no window and builds no frame.
+Arm Trame's watchdog before changing any host or closing its queues. Keep it armed across native destruction,
+both worker phases and their admission retries. Each phase gets at most one retry. A refusal in the first phase
+does not spend the second phase's retry. The workers inherit one absolute deadline. A refused watchdog leaves
+the app unchanged. A refused worker leaves its inputs at the same phase. If a caller returns and retries, reuse
+the original deadline. Never join work or wait for the instance server on the interface thread.
 
 Detach DevTools on the interface thread with the main state, after the last build. This releases its capture and
 input state while both the window and renderer are live. The first shutdown worker consumes the detached server.
 
 Windows and Linux detach Setup from its preferences watch, dialog and renderer before the first worker starts.
-The worker finishes Setup on the same controller. Its pending launch runs after instance handoff and persistence
-finish. macOS does not register Setup.
+The worker finishes Setup on the same controller. macOS does not register Setup.
 
-Restart carries an owned executable path across shutdown. The worker finishes profile storage, releases the
-instance handoff where present, and closes the old crash session and log before it starts a replacement.
+Restart carries an owned executable path across shutdown. The last worker finishes the detached picker writes
+and closes the preference writer. Only its final result can permit a restart or Setup launch: the frame can
+already have consumed the write failure notification. If the final save fails, release both launch requests.
+In either case, release the instance handoff where present and close the old crash session and log.
 On macOS, Trame opens a new instance at the installed bundle's path through Launch Services.
 Pass the selected picture after the literal argument separator. Own the picture path because it can belong
 to a listing or a pending decode. The restart worker does not wait for the replacement to exit.
+Exercise the restart action through final close. Intercept the executable and its arguments at launch, after the
+last preference write. On Windows and Linux, try to acquire the old instance name from that launch callback.
 On macOS, defer restart while there are picture edits, an open drawing or crop, or pending edit, export or print work.
 A signed update can install while Galerie is open. It cannot discard picture edits by restarting Galerie.
 

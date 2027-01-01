@@ -6,10 +6,12 @@ fmt :: #import "std:format"
 #import "std:memory"
 #import "std:os"
 #import "std:strings"
+#import "std:sync"
 #import "std:testing"
 #import "trame:config"
 #import "trame:prefs_page"
 session :: #import "trame:testkit/session"
+#import "trame:testkit/update_fixture"
 ui :: #import "trame:ui"
 #import "trame:update"
 
@@ -18,19 +20,56 @@ updates_use_galerie_preferences_and_release :: proc(t: ^testing.T) {
 	heap := os.heap_allocator()
 	app  := memory.new(App, heap) or { testing.expect(t, false, "allocate the app"); return }
 	defer memory.free(app, heap)
-	_, _ = prefs_open(&app.prefs, nil, read_file = false)
+	_, _ = prefs_open(&app.prefs, nil)
 	defer config.prefs_destroy(&app.prefs)
 	testing.expect(t, config.ref_of(&app.prefs, prefs_page.UPDATE_AUTO_PREF) != config.NO_REF)
 	config.set_from_string(&app.prefs, prefs_page.UPDATE_AUTO_PREF, "false", .User)
+	#if target.OS != .Darwin { app.install.options = setup_options() }
+	pool := ui.chores()
+	if !testing.expect(t, pool != nil) do return
+	defer testing.expect(t, ui.chores_stop())
+	// Keep the worker from inspecting the executable before we observe policy publication.
+	sync.mutex_lock(&pool.lock)
 	updates_init(app)
+	updater := app.updates.updater
+	queued  := update_fixture.expect_start_queued(t, pool, updater)
+	sync.mutex_unlock(&pool.lock)
 	defer prefs_page.updates_stop(&app.updates)
+	if !queued do return
+	update_fixture.expect_started(t, pool, updater)
+	testing.expect(t, app.updates.mode_set && app.updates.mode == .Off)
 	testing.expect(t, has_updater(app) && !update_installed(app))
 	testing.expect_value(t, app.updates.options.product.name, APP_NAME)
 	testing.expect_value(t, app.updates.options.version, APP_VERSION)
 	testing.expect_value(t, app.updates.folder, update.latest_release_folder("sachahjkl/galerie", context.temp_allocator))
 	#if target.OS == .Darwin {
+		testing.expect(t, app.updates.options.install == nil, "bundle updates do not use Setup")
 		testing.expect_value(t, update.manifest_name(update.PLATFORM, "", context.temp_allocator), "update-macos-arm64.json")
+	} else {
+		manifest_name := app.install.options.identity.manifest_name
+		testing.expect(t, manifest_name != "", "Setup supplies an installation manifest name")
+		testing.expect_value(t, app.updates.location.identity.manifest_name, manifest_name)
 	}
+}
+
+@(test)
+opening_a_file_leaves_settings_and_applies_the_edit :: proc(t: ^testing.T) {
+	PREFERENCE :: prefs_page.EMOJI_FONT_PREF
+	DRAFT :: "fixture-emoji.ttf"
+	path   := sample_path(samples(t), .Dusk)
+	s, app := start(t, "")
+	settings_toggle(app)
+	prefs_page.show(&app.settings_page, &app.prefs, settings_options(app), PREFERENCE)
+	session.wait_box(s, "field")
+	session.click(s, "field")
+	session.type_text(s, DRAFT)
+	if !testing.expect(t, app.settings_open && prefs_page.editing(&app.settings_page), "the field still has focus") do return
+	if !testing.expect_value(t, config.string_of(&app.prefs, PREFERENCE), "") do return
+
+	// A file open can arrive without a click or focus change in Settings.
+	open_path(app, path)
+	testing.expect(t, !app.settings_open, "opening a file returns to the main view")
+	testing.expect_value(t, config.string_of(&app.prefs, PREFERENCE), DRAFT)
 }
 
 @(test)

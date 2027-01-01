@@ -2,14 +2,17 @@
 
 #import "base:target"
 #import "std:collections"
+fmt :: #import "std:format"
 #import "std:memory"
 #import "std:os"
-#import "std:strings"
+filepath :: #import "std:path"
 #import "std:testing"
 #import "trame:base"
 #import "trame:config"
 #import "trame:fsx"
 #import "trame:host"
+#import "trame:instance"
+#import "trame:platform"
 #import "trame:testkit"
 
 #if target.OS == .Darwin {
@@ -51,66 +54,64 @@
 
 @(test)
 restart_launches_after_profile_close :: proc(t: ^testing.T) {
-	heap    := os.heap_allocator()
-	dir     := testkit.temp_folder(t, "restart")
-	profile := fsx.path_join(dir, "preferences.txt", allocator = heap)
-	defer memory.free(profile, heap)
-	executable := fsx.path_join(dir, "Galerie.app/Contents/MacOS/galerie", allocator = heap)
-	defer memory.free(executable, heap)
-	app         := memory.new(App, heap) or { testing.expect(t, false, "allocate the app"); return }
-	app.headless = true
-	app.exe      = strings.clone(executable, heap) or_else ""
-	document    := fsx.path_join(dir, "-picture.png", allocator = heap)
-	defer memory.free(document, heap)
-	app.opening = strings.clone(document, heap) or_else ""
-	_, _        = prefs_open(&app.prefs, nil, read_file = false)
-	config.user_writer_start(&app.prefs_writer, &app.prefs, profile)
-	config.set_from_string(&app.prefs, REVERSE_PREF, "true", .User)
+	heap := os.heap_allocator()
+	dir  := testkit.temp_folder(t, "restart")
+	PROFILE :: "preferences.txt"
+	DOCUMENT :: "-picture with spaces.png"
+	EXECUTABLE :: "galerie"
+	MARKER :: "restarted"
+	INSTANCE_NAME :: "galerie.restart-test.{}"
+	executable := fsx.path_join(dir, EXECUTABLE, allocator = context.temp_allocator)
+	document   := fsx.path_join(dir, DOCUMENT, allocator = context.temp_allocator)
+	profile    := fsx.path_join(dir, PROFILE, allocator = context.temp_allocator)
+	marker     := fsx.path_join(dir, MARKER, allocator = context.temp_allocator)
 
-	program := host.Program_Start {allocator = heap, executable = strings.clone(executable, heap) or_else ""}
-	work    := App_Shutdown {.app, program = &program}
-	Probe :: struct {
-		work:       ^App_Shutdown,
-		profile:    string,
-		executable: string,
-		document:   string,
-		launches:   int,
-		thread:     int,
-		owner_gone: bool,
-		saved:      bool,
-		path_ok:    bool,
+	app := app_open({headless = true, path = document, .executable})
+	if !testing.expect(t, app != nil, "the offscreen application opens") do return
+	program := host.Program_Start {allocator = heap}
+	server: ^instance.Server
+	defer if app != nil { _ = app_close_final(app, &program, server) }
+	#if target.OS != .Darwin {
+		ownership      := instance.Instance_Options {name = fmt.temp(INSTANCE_NAME, os.pid())}
+		outcome, owner := instance.acquire(ownership, nil)
+		if !testing.expect_value(t, outcome, instance.Outcome.First) do return
+		server = instance.serve_start(owner, app_message, app, heap)
+		if !testing.expect(t, server != nil, "instance service starts") do return
 	}
-	expected_document := document if target.OS == .Darwin else ""
-	probe := Probe {work = &work, .profile, .executable, document = expected_document}
-	work.launch_user = &probe
-	work.launch_restart = proc(executable, document: string, user: rawptr) -> bool {
-		probe := (^Probe)(user)
-		probe.launches  += 1
-		probe.thread     = os.current_thread_id()
-		probe.owner_gone = probe.work.app == nil && probe.work.program.executable == ""
-		probe.path_ok    = executable == probe.executable && document == probe.document
 
+	config.user_writer_start(&app.prefs_writer, &app.prefs, profile)
+	_ = config.set_from_string(&app.prefs, REVERSE_PREF, "false", .User)
+	config.user_writer_save(&app.prefs_writer, &app.prefs)
+	_ = config.set_from_string(&app.prefs, REVERSE_PREF, "true", .User)
+	program.launch = proc(executable: string, arguments: []string) -> bool {
+		if platform.is_main_thread() || filepath.stem(executable, syntax = .Native) != EXECUTABLE do return false
+		dir := filepath.parent(executable, syntax = .Native)
+		#if target.OS == .Darwin {
+			if len(arguments) != 2 || arguments[0] != "--" || arguments[1] != fsx.path_join(dir, DOCUMENT, allocator = context.temp_allocator) do return false
+		} else {
+			if len(arguments) != 0 do return false
+			ownership      := instance.Instance_Options {name = fmt.temp(INSTANCE_NAME, os.pid())}
+			outcome, owner := instance.acquire(ownership, nil)
+			if outcome != .First do return false
+			instance.owner_stop(&owner)
+		}
 		prefs: config.Prefs
 		defer config.prefs_destroy(&prefs)
-		_, _ = prefs_open(&prefs, nil, read_file = false)
-		config.load_file(&prefs, probe.profile, .User)
+		_, _ = prefs_open(&prefs, nil)
+		config.load_file(&prefs, fsx.path_join(dir, PROFILE, allocator = context.temp_allocator), .User)
 		value, found := config.user_text(&prefs, REVERSE_PREF)
-		probe.saved   = found && value == "true"
-		return true
+		if !found || value != "true" do return false
+		marker := fsx.path_join(dir, MARKER, allocator = context.temp_allocator)
+		if os.exists(marker) do return false
+		return os.write_entire_file(marker, {1}) == .None
 	}
 
 	before := base.blocking_count_here()
 	action_run(app, .Restart)
-	testing.expect(t, app.quit && app.launch_after == executable, "Restart owns its request and asks to quit")
+	testing.expect(t, app.quit && app.launch_after == executable && !os.exists(marker), "Restart requests launch after close")
+	if !testing.expect(t, app_close_final(app, &program, server), "the application closes through both workers") do return
+	app = nil
 	testing.expect_value(t, base.blocking_count_here(), before)
-	testing.expect_value(t, probe.launches, 0)
-	// Closing the hosts releases both original paths.
-	memory.free(app.exe, heap)
-	app.exe = ""
-	memory.free(app.opening, heap)
-	app.opening = ""
-	if !testkit.run_worker(t, app_finish_shutdown, &work) do return
-	testing.expect_value(t, probe.launches, 1)
-	testing.expect(t, probe.thread != 0 && probe.thread != os.current_thread_id(), "the launcher runs on the worker")
-	testing.expect(t, probe.saved && probe.owner_gone && probe.path_ok, "the launcher gets the owned paths after the profile closes")
+	testing.expect(t, program.allocator.procedure == nil, "the old program session ends")
+	testing.expect(t, os.exists(marker), "launch gets the restart arguments, latest preference and released instance")
 }

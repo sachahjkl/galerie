@@ -18,7 +18,7 @@ on a shutdown worker before closing the preferences writer and releasing the pro
 view uses the same queue and picker sequence for its own host. It does not stop the application's workers or
 retire the main window's print owner. If a worker cannot start, keep the resources its work still needs.
 
-PrintCore can stall in a spool call even after the panel owner is invalidated. Trame bounds each final shutdown
-worker, including the print join and the storage flush, while AppKit processes completions. A refusal leaves the
-worker's inputs with the app. If an admitted worker exceeds the bound, Trame exits the process with code 124
+PrintCore can stall in a spool call even after the panel owner is invalidated. The final close shares one deadline
+across the print join, native teardown and storage flush while AppKit processes completions. A refusal leaves the
+worker's inputs with the app. If an admitted worker exceeds the deadline, Trame exits the process with code 124
 before the interface can free anything that worker still uses.

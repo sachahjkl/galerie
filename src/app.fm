@@ -1,9 +1,7 @@
 #module galerie
 
-// The program's state: the window, its settings, the folder, the loader and the view. Everything here belongs to the
-// interface's thread; the workers' answers arrive through ui.post.
-// Reading the preferences, the themes file and the last crash at the start is the one exception to "no file on this
-// thread": they size and style the window before it is shown. Whatever else waits on the system is a task.
+// The startup worker prepares the profile before the interface takes ownership. Later worker answers arrive
+// through ui.post.
 
 #import "base:target"
 #import "std:collections"
@@ -23,9 +21,7 @@ host :: #import "trame:host"
 i18n :: #import "trame:i18n"
 platform :: #import "trame:platform"
 prefs_page :: #import "trame:prefs_page"
-process :: #import "trame:process"
 render :: #import "trame:render"
-instance :: #import "trame:instance"
 tasks :: #import "trame:tasks"
 timefmt :: #import "trame:timefmt"
 ui :: #import "trame:ui"
@@ -57,7 +53,10 @@ App :: struct {
 	exe:     string, // this program's file, read once at the start (an update puts a new one in its place); owned
 	pool:    tasks.Pool, // what waits on the system: the launches, the applications of "Open with"
 	replies: ^ui.Task_Box,
-	shutdown_storage: ui.Storage_Close,
+	shutdown_storage:  ui.Storage_Close,
+	view\   _storage:  ui.Storage_Close,
+	shutdown_deadline: Maybe(time.Monotonic_Instant),
+	shutdown_hosts_closed, shutdown_busy: bool,
 	install: prefs_page.Install, // the install: its offer, its dialog, the settings' page
 	install_requested: bool, // open the dialog in the next build
 	opened:   collections.Array(string), // headless: what a launch would have started (owned)
@@ -66,7 +65,7 @@ App :: struct {
 	// the settings and what follows them
 	prefs:         config.Prefs,
 	prefs_writer:  config.User_Writer,
-	prefs_path:    string, // owned
+	files:         prefs_page.Program_Files,
 	settings:      Settings,
 	standard:      prefs_page.Standard_Watch,
 	themes_file:   prefs_page.Themes_File,
@@ -136,11 +135,40 @@ App_Options :: struct {
 	size:       [2]int, // the window's (0: the settings')
 	pref_args:  []string, // --pref name=value
 	last_crash: string, // the last session's crash report ("": none)
+	executable: string, // the program session's cached executable path
 }
 
 App_Preparation :: struct {
 	chores_ready: bool,
 	server:       ^devtools.Server,
+}
+
+App_Startup :: struct {
+	app:       ^App,
+	pref_args: []string,
+	files:     Maybe(prefs_page.Program_Files), // a test can transfer ownership of isolated paths
+	ready:     bool,
+}
+
+app_startup :: proc(data: rawptr) {
+	startup := (^App_Startup)(data)
+	app     := startup.app
+	if !app.headless {
+		preparation: App_Preparation
+		app_prepare(&preparation)
+		if !preparation.chores_ready do return
+		app.devtools = preparation.server
+	}
+	app.files    = startup.files.? or_else prefs_page.program_files(APP_FOLDER, memory = app.headless)
+	_, problems := prefs_open(&app.prefs, startup.pref_args, app.files)
+
+	for p in collections.to_slice(&problems) { log.warn(fmt.temp("galerie: {}", p)) }
+
+	app.settings = prefs_read(&app.prefs)
+	config.user_writer_start(&app.prefs_writer, &app.prefs, app.files.prefs)
+	// Load detached view storage before a window can borrow it.
+	ui.views_init(&app.views, {path = app.files.views})
+	startup.ready = true
 }
 
 app_prepare :: proc(data: rawptr) {
@@ -150,40 +178,36 @@ app_prepare :: proc(data: rawptr) {
 	preparation.server, _    = devtools.start_prepare(APP_NAME)
 }
 
-// The prepared server never had a window or a submitted job.
-app_discard_prepared :: proc(data: rawptr) {
-	devtools.stop_finish((^devtools.Server)(data))
-	if !ui.chores_stop() { log.error("galerie: startup chores did not stop") }
-}
-
-// Take ownership of the prepared server only after the host opens.
-app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
+// Offscreen DevTools tests transfer their own server after the host opens.
+app_open :: proc(o: App_Options, server: ^devtools.Server = nil, files: Maybe(prefs_page.Program_Files) = nil) -> ^App {
 	heap := os.heap_allocator()
 	ctx  := context
 	ctx.allocator = heap
 	context       = ctx
 	app         := memory.new(App, heap) or { return nil }
 	app.headless = o.headless
-	app.index    = -1
-	app.playing  = true
-	app.opened   = collections.array_make(string, 0, heap)
+	startup     := App_Startup {.app, pref_args = o.pref_args, .files}
+	if o.headless {
+		app_startup(&startup)
+	} else {
+		started := tasks.run_startup(app_startup, &startup)
+		if !started || !startup.ready {
+			log.error(started ?"galerie: the startup chores could not start": "galerie: the startup worker could not start")
+			memory.free(app, heap)
+			return nil
+		}
+		prefs_page.language_start(&app.prefs, PROGRAM_CATALOGUES)
+	}
+	app.index   = -1
+	app.playing = true
+	app.opened  = collections.array_make(string, 0, heap)
 	app.folder.entries = collections.array_make(Entry, 0, heap)
 	app.undo     = collections.array_make(Undo, 0, heap)
 	app.redo     = collections.array_make(Undo, 0, heap)
 	app.grid.ids = collections.array_make(u64, 0, heap)
-	// (read once: after an update the file is the new program, and a restart reads no file on this thread)
-	app.exe = strings.clone(process.executable_path(), heap) or_else ""
+	app.exe      = strings.clone(o.executable, heap) or_else ""
 	crash_bar.init(&app.crash_bar, o.last_crash)
-	_, problems := prefs_open(&app.prefs, o.pref_args, read_file = !o.headless)
-
-	for p in collections.to_slice(&problems) { log.warn(fmt.temp("galerie: {}", p)) }
-
-	app.settings = prefs_read(&app.prefs)
-	if !o.headless {
-		prefs_page.language_start(&app.prefs, PROGRAM_CATALOGUES)
-		app.prefs_path = prefs_file(heap)
-	}
-	prefs_page.themes_file_init(&app.themes_file, o.headless ?"": themes_file(), themes())
+	prefs_page.themes_file_init(&app.themes_file, app.files.themes, themes())
 	// (the tests read none of the person's associations: no application)
 	if o.headless { app.open_with.handlers_of = proc(_: string, _: Allocator) -> []desktop.Handler { return nil } }
 
@@ -192,13 +216,12 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 	size := o.size != [2]int {}?o.size: app.settings.size
 	// Metal has no software device. Offscreen tests still use a separate window without AppKit controls.
 	if !host.host_open(&app.main, &app.shared, { title = APP_TITLE, .size, integrated_title = !o.headless && !app.settings.system_title, headless = o.headless, headless_gpu = o.headless && target.OS == .Darwin }, view_build, app) {
-		app_free(app)
+		_ = app_close_final(app)
 		return nil
 	}
 	h := &app.main
-	app.devtools = server
-	// A refused window has no preferences writer to join during startup cleanup.
-	if !o.headless { config.user_writer_start(&app.prefs_writer, &app.prefs, app.prefs_path) }
+	_  = prefs_page.user_writer_wake_on(&app.prefs_writer, h.win)
+	if o.headless { app.devtools = server }
 	app.replies = ui.task_link(&h.state)
 	if app.replies == nil {
 		log.error("galerie: the window's reply link could not be allocated")
@@ -223,16 +246,11 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 	tasks.start(&app.pool, {threads = 1, grow = 2, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 	tasks.start(&app.edits, {threads = 1, submission_capacity = ui.POST_CAPACITY_DEFAULT})
 	tasks.start(&app.lister, {threads = 1, newest_first = true, submission_capacity = ui.POST_CAPACITY_DEFAULT})
-	if !o.headless {
-		ui.views_init(&app.views, {path = views_path()})
-	} else {
-		ui.views_init(&app.views, {})
-	}
 	// (the desktop's icons: one picture of the logo, in the title bar and wherever the toolkit draws it)
 	ui.set_logo(&h.state, {ICON_PNGS[1].png, ICON_PNGS[2].png, ICON_PNGS[3].png})
 	ui.set_views(&h.state, &app.views)
-	windows := host.view_windows(h.shared)
-	#if target.OS == .Darwin { windows.close = view_close }
+	windows      := host.view_windows(h.shared)
+	windows.close = view_close
 	ui.views_set_windows(&app.views, windows)
 	info_register(app)
 	ui.keymap_known(&app.keymap, slice.enumerated_array(&ACTIONS))
@@ -251,7 +269,7 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 	#if target.OS == .Darwin { platform.drop_target_effects(h.win, { .Copy }) }
 	if !o.headless {
 		// (what each file dialog remembers: read on the chores, written by its own thread)
-		ui.file_dialog_memory(&h.state, file_dialogs_path())
+		ui.file_dialog_memory(&h.state, app.files.file_dialogs)
 		prefs_page.placement_restore(&app.placement, &app.prefs, h.win)
 		updates_init(app)
 		app.changelog.english = CHANGELOG
@@ -279,13 +297,19 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil) -> ^App {
 
 // One turn of the program's loop after the wait: the window's frame and what the program follows between frames.
 app_step :: proc(app: ^App) {
+	if app.quit || platform.is_closed(app.main.win) do return
 	app_updates_follow(app)
-	if !app.headless {
-		prefs_page.placement_track(&app.placement, &app.prefs, app.main.win, ui.now_ms())
-		config.user_writer_save(&app.prefs_writer, &app.prefs)
-		if config.user_writer_failed(&app.prefs_writer) { say(app, i18n.tr("The preferences cannot be written")) }
+	app_frame(app)
+	if app.quit || platform.is_closed(app.main.win) do return
+
+	if !app.headless { prefs_page.placement_track(&app.placement, &app.prefs, app.main.win, ui.now_ms()) }
+	// Publish after the event pump so it cannot consume a wake for this batch.
+	config.user_writer_save(&app.prefs_writer, &app.prefs)
+	if config.user_writer_failed(&app.prefs_writer) {
+		say(app, i18n.tr("The preferences cannot be written"))
+		host.host_settle(&app.main)
 	}
-	if !app.quit && !platform.is_closed(app.main.win) { app_frame(app) }
+	view_storage_step(app)
 }
 
 app_frame :: proc(app: ^App) {
@@ -326,33 +350,7 @@ app_after_build :: proc(h: ^host.Host) {
 	edit_lut_upload(app)
 }
 
-app_close :: proc(app: ^App, program: ^host.Program_Start = nil, server: ^instance.Server = nil) -> bool {
-	heap := os.heap_allocator()
-	ctx  := context
-	ctx.allocator = heap
-	context       = ctx
-	app.quit      = true
-	if !app.headless && app.main.win != nil { prefs_page.placement_keep(&app.placement, &app.prefs, app.main.win) }
-	if r := app.export.run; r != nil { r.cancel.store(true, .Release) }
-	if request := app.export.print; request != nil { request.cancel.store(true, .Release) }
-	app.main.before_input = nil
-	devtools.stop_begin(app.devtools, &app.main.state)
-	#if target.OS == .Darwin {
-		return app_close_darwin(app, program)
-	} else {
-		return app_close_other(app, program, server)
-	}
-}
-
-@(private = "file")
-app_free :: proc(app: ^App) {
-	app_free_state(app)
-	if !app.headless { config.user_writer_stop(&app.prefs_writer, &app.prefs) }
-	app_free_prefs(app)
-	memory.free(app, os.heap_allocator())
-}
-
-app_free_state :: proc(app: ^App, storage: ^ui.Storage_Close = nil) {
+app_free_state :: proc(app: ^App, storage: ^ui.Storage_Close) {
 	heap := os.heap_allocator()
 	folder_destroy(&app.folder)
 	memory.free(app.opening, heap)
@@ -378,8 +376,7 @@ app_free_state :: proc(app: ^App, storage: ^ui.Storage_Close = nil) {
 
 	collections.destroy(&app.opened)
 	ui.drag_out_destroy(&app.drag_out)
-	if storage != nil { ui.palette_destroy_begin(&app.palette, storage) }
-	else { ui.palette_destroy(&app.palette) }
+	ui.palette_destroy_begin(&app.palette, storage)
 	ui.shortcuts_sheet_destroy(&app.sheet)
 	prefs_page.destroy(&app.settings_page)
 	prefs_page.themes_file_destroy(&app.themes_file)
@@ -392,7 +389,7 @@ app_free_state :: proc(app: ^App, storage: ^ui.Storage_Close = nil) {
 app_free_prefs :: proc(app: ^App) {
 	prefs_page.placement_keeper_destroy(&app.placement)
 	config.prefs_destroy(&app.prefs)
-	memory.free(app.prefs_path, os.heap_allocator())
+	prefs_page.program_files_destroy(&app.files)
 }
 
 // What each build is given: the theme of the settings and the base style.
@@ -430,8 +427,8 @@ open_path :: proc(app: ^App, given: string) {
 	// a script or a dialog was never equal to the listing's "C:\a\b.png", and the picture lost its place in its folder.
 	// What only the disk knows, a short 8.3 name or a case, the listing settles on its thread: listing_work)
 	p := native_path.clean(given, context.temp_allocator)
-	app.settings_open = false
-	app.recent        = false
+	settings_close(app)
+	app.recent = false
 	if picture.name_shows(p) {
 		memory.free(app.opening, heap)
 		app.opening = strings.clone(p, heap) or_else ""
