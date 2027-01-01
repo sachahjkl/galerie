@@ -3,6 +3,20 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.7.2] - 2027-01-01 04:44
+
+### Fixed
+- **Keep the last settings edit**: Leaving Settings applies the field you are editing and cancels any remaining import rows.
+- **Save preferences while idle**: Retry pending preference writes and report write failures without waiting for input.
+- **Restart after saving preferences**: Galerie closes without relaunching if it cannot save the latest preferences.
+Galerie loads the profile on a worker before opening the window.
+- **Detached view close**: Closing a detached view keeps the main window responsive and saves the view's picker settings.
+Galerie retries saving even while the main window is hidden.
+- **Close after the last window**: Finish pending saves and release background work even after the last window closes.
+When you quit, the app takes all windows and native dialogs off the screen before it waits for background work.
+The shutdown time limit also covers native window destruction.
+If both shutdown workers are temporarily unavailable, each gets a retry within the same time limit.
+
 ## [0.7.1] - 2026-12-31 18:27
 
 ### Added
@@ -170,6 +184,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.7.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.2
 [0.7.1]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.1
 [0.7.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.6.0
