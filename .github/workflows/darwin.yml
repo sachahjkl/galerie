@@ -170,6 +170,7 @@ jobs:
           id: software.froment.galerie
           version: ${{ steps.app.outputs.version }}
           icon: assets/logo.png
+          dmg-background: packaging/dmg-background.png
           documents: assets/documents.plist
           finder-test: build/galerietool
           finder-screenshot: "true"
