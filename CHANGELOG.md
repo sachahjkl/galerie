@@ -3,6 +3,17 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.7.3] - 2027-01-01 13:08
+
+### Added
+- **Seven-day trial.** The Licence page shows the time left. All features remain available after the trial expires.
+
+### Changed
+- **Mac installation.** Finder shows Galerie beside the Applications folder. The background shows where to drag the app.
+
+### Fixed
+- **Single-line fields.** Text stays visible as you type. On Windows, the caret and selection stay aligned with the text while fonts load.
+
 ## [0.7.2] - 2027-01-01 04:44
 
 ### Fixed
@@ -184,6 +195,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.7.3]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.3
 [0.7.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.2
 [0.7.1]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.1
 [0.7.0]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.0
