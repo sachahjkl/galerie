@@ -32,6 +32,8 @@ nonblocking: it does not enter the native title setter.
   Windows and Linux and the installed bundle on Apple Silicon.
 - **The licence** (`trame:licence`, its card on the settings' Licence page): a licence supports galerie; everything is in
   the one version without it. The shop on the site comes with galerie's Paddle product.
+- The Licence page shows a seven-day trial for the installed profile. Expiry leaves saving, closing and activation available.
+  Tests, captures and temporary profiles keep the licence in memory and never start the trial clock.
 - **The debug panel** (Ctrl+Alt+Shift+D): the folder, the loader's window, the caches, the view; acts to list again and
   drop the pictures.
 - **DevTools** (`trame:devtools`, from the environment): the live test drives the real program.

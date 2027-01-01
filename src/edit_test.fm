@@ -377,6 +377,8 @@ save_as_and_print :: proc(t: ^testing.T) {
 	recipe_set(app, current_path(app), {size = {120, 75}})
 	extension := image.webp_available() ?"webp": "png"
 	to        := fmt.temp("{}/copy.{}", testkit.temp_folder(t, "galerie-save"), extension)
+	testing.expect(t, app.licence.options.store.memory && app.licence.options.trial.program == "")
+	app.licence.trial = {ready = true, status = {state = .Expired}}
 	testing.expect(t, save_as(app, current_path(app), to))
 	session.wait_until(s, app, proc(s: ^session.Session, app: ^App) -> bool { return !export_running(app) }, "written")
 	data := testkit.read_fixture(t, to)

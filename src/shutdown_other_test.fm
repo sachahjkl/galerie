@@ -11,6 +11,8 @@
 close_finishes_setup_and_drops_replies_before_renderer :: proc(t: ^testing.T) {
 	app := app_open({headless = true})
 	if !testing.expect(t, app != nil, "the offscreen host opens") do return
+	testing.expect(t, app.licence.options.store.memory && app.licence.options.trial.program == "")
+	app.licence.trial = {ready = true, status = {state = .Expired}}
 	app_frame(app)
 	testing.expect(t, app.install.watch != 0, "Setup watches preferences during the frame")
 	// Match the owned string Setup keeps when it has read the executable path.

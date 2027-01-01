@@ -264,7 +264,7 @@ app_open :: proc(o: App_Options, server: ^devtools.Server = nil, files: Maybe(pr
 	h.after_build    = app_after_build
 	h.close_asked    = proc(h: ^host.Host) { (^App)(h.user).quit = true }
 	#if target.OS == .Darwin { h.menu_command = menu_command }
-	licence_init(app)
+	licence_init(app, memory = app.headless || files != nil)
 	platform.drop_target_enable(h.win, true)
 	#if target.OS == .Darwin { platform.drop_target_effects(h.win, { .Copy }) }
 	if !o.headless {
