@@ -3,6 +3,11 @@
 All notable changes to galerie are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the versions follow [semantic versioning](https://semver.org/).
 
+## [0.7.4] - 2027-01-02 11:14
+
+### Fixed
+- **Image viewport border**: A thin border frames the image viewport. The docked details share the window background, and the resize line stops at the viewport edges.
+
 ## [0.7.3] - 2027-01-01 13:08
 
 ### Added
@@ -195,6 +200,7 @@ camera's picture shows upright. Turn a picture (R), lossless for a JPEG; move it
 (Ctrl+Z); copy it; open it with another application; draw on a copy; full screen (F11) and slideshow (F5); order by
 name, date or size.
 
+[0.7.4]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.4
 [0.7.3]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.3
 [0.7.2]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.2
 [0.7.1]: https://github.com/sachahjkl/galerie/releases/tag/v0.7.1
