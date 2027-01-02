@@ -101,7 +101,7 @@ build_body :: proc(app: ^App, em: f32, full: bool) {
 		grid_build(app, em)
 	case:
 		if !full && !app.edit.crop.on { photo_tools(app, em) }
-		viewer_build(app)
+		viewer_build(app, framed = !full)
 		if strip_visible(app, full) {
 			folder_header(app, em, true)
 			strip_build(app, em)

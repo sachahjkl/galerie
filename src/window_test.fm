@@ -30,6 +30,22 @@ the_title_bar_spans_the_window_above_the_details :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_details_resize_from_above_the_viewport :: proc(t: ^testing.T) {
+	dir    := samples(t)
+	s, app := start(t, sample_path(dir, .Dusk))
+	session.wait_until(s, app, shown_ready, "the picture is shown")
+	handle  := session.wait_box(s, "view_handle_Right")
+	stage   := session.get(s, "stage")
+	start_x := stage.rect.max.x
+	from    := [2]f32 {session.center(handle).x, stage.rect.min.y - 4}
+	session.drag(s, from, from - {48, 0})
+	session.wait_until(s, start_x, proc(s: ^session.Session, before: f32) -> bool {
+			stage := session.find(s, "stage")
+			return stage != nil && stage.rect.max.x < before - 24
+		}, "the details panel widens")
+}
+
+@(test)
 a_thumbnail_click_updates_the_host_title :: proc(t: ^testing.T) {
 	dir    := samples(t)
 	s, app := start(t, sample_path(dir, .Dusk))

@@ -44,12 +44,59 @@ Picture_Draw :: struct {
 	filter_n: int,
 }
 
-viewer_build :: proc(app: ^App) {
+viewer_build :: proc(app: ^App, framed: bool) {
 	p := current_path(app)
 	s := slot_of(app, p)
 	ui.next({width = ui.fill(), height = ui.fill(), bg = backdrop_color(app), axis = .Y})
 	stage := ui.build_box({.Draw_Background, .Clip}, "###stage")
+	if framed { frame_viewport(stage) }
 	if ui.parent(stage) { stage_build(app, s, p) }
+}
+
+@(private = "file")
+Viewport_Edge :: struct {
+	stage: ^ui.Box,
+	paint: ui.Custom_Draw,
+	user:  rawptr,
+}
+
+@(private = "file")
+frame_viewport :: proc(stage: ^ui.Box) {
+	stage.flags += {.Draw_Side_Top, .Draw_Side_Bottom, .Draw_Side_Left, .Draw_Side_Right}
+	side_flags  := [2]ui.Box_Flags {{.Draw_Side_Left}, {.Draw_Side_Right}}
+
+	// A side splitter beside an enclosing dock box already supplies that edge.
+	// Limit its paint and focus ring without changing its layout or hit target.
+	for box := stage.parent; box != nil; box = box.parent {
+		for side, i in ([2]^ui.Box { box.prev, box.next }) {
+			if side == nil || side.custom == nil || side.a11y == nil ||
+			side.a11y.role != .Splitter || (side.a11y.orientation.? or_else .X) != .Y {continue}
+			stage.flags -= side_flags[i]
+			edge        := ui.frame_new(Viewport_Edge)
+			edge^        = {stage, side.custom, side.custom_user}
+			side.custom, side.custom_user = viewport_edge_draw, edge
+			side.ring_at = viewport_edge_ring
+		}
+	}
+}
+
+@(private = "file")
+viewport_edge_ring :: proc(box: ^ui.Box) -> (rect: ui.Rect, radii: [4]f32) {
+	stage     := ((^Viewport_Edge)(box.custom_user)).stage.rect
+	rect       = box.rect
+	rect.min.y = max(rect.min.y, stage.min.y)
+	rect.max.y = max(rect.min.y, min(rect.max.y, stage.max.y))
+	return
+}
+
+@(private = "file")
+viewport_edge_draw :: proc(box: ^ui.Box, user: rawptr, dc: ^draw.Context) {
+	edge    := (^Viewport_Edge)(user)
+	rect, _ := viewport_edge_ring(box)
+	if rect.max.y <= rect.min.y do return
+	draw.push_clip(dc, rect)
+	edge.paint(box, edge.user, dc)
+	draw.pop_clip(dc)
 }
 
 @(private = "file")

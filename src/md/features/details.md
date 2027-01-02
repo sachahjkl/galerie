@@ -2,6 +2,7 @@
 
 - A view of the toolkit, home at the window's right (`home = .Panel`): the person floats it, docks it elsewhere, opens
   it in a window of its own; the views remember it. Open at the first start, then as the person left it.
+- The docked details share the window background with the title and status bars. Floating details keep their own surface.
 - It reads what the loader and the listing hold: no file. A picture not decoded yet shows its file's lines only.
 - The modification date uses the wall-clock sample from Trame's time worker.
 - The inspector leads with the histogram and capture facts when the file has them. General file facts follow.

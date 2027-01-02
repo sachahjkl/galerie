@@ -29,7 +29,9 @@ The solid colours also expose a red and blue channel swap without depending on r
 - A picture with transparency lies on grey squares (a 2 × 2 texture tiled, drawn sharp), on the backdrop the settings
   choose: the theme's, or a neutral black, grey or white that does not tint what is seen.
 - The default look is a dark light table. The image uses the recessed palette surface; the toolbar and browser use
-  the page surface. The two surfaces separate roles without rules. The palette and the backdrop stay selectable.
+  the page surface. A thin theme border frames the image viewport in the window. Where a side dock meets the viewport,
+  its resize line forms that edge. Clip the line to the viewport so it does not divide the toolbar or filmstrip.
+  Keep the full dock resize target. The palette and the backdrop stay selectable.
 
 ## The pixel under the pointer
 

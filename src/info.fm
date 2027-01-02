@@ -41,10 +41,16 @@ info_toggle :: proc(app: ^App) {
 }
 
 @(private = "file")
-info_view :: proc(_: ^ui.View, app: ^App) {
+info_view :: proc(view: ^ui.View, app: ^App) {
 	em := ui.font_size()
-	ui.next({width = ui.fill(), height = ui.fill(), axis = .Y, bg = ui.color("card background")})
-	scroll := ui.build_box({.Draw_Background, .Clip, .View_Scroll_Y, .View_Clamp_Y, .Allow_Overflow_Y}, "###info_scroll")
+	flags: ui.Box_Flags = {.Clip, .View_Scroll_Y, .View_Clamp_Y, .Allow_Overflow_Y}
+	style := ui.Style_Mod {width = ui.fill(), height = ui.fill(), axis = .Y}
+	if view.presentation != .Panel {
+		style.bg = ui.color("card background")
+		flags   += {.Draw_Background}
+	}
+	ui.next(style)
+	scroll := ui.build_box(flags, "###info_scroll")
 	if ui.parent(scroll) {
 		ui.next({width = ui.fill(), height = ui.children_sum()})
 		if ui.row() {
