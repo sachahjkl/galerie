@@ -82,7 +82,7 @@ jobs:
           summary_pattern='^PASS [0-9]+ FAIL [0-9]+ TOTAL [0-9]+$'
           ./build/galerietool test 2>&1 | tee "$profile/all.log"
           # The tool runs src, picture and develop in that order.
-          app_tests=87
+          app_tests=88
           picture_tests=8
           develop_tests=7
           expected="$(for count in "$app_tests" "$picture_tests" "$develop_tests"; do
